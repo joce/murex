@@ -141,6 +141,28 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A wash changes on drying as the paints of handprint's measured drying
+  shifts do (murex-cjx.3, round 2): within 3.8 to 4.1 CIELAB units of its
+  rows on average over the palette's seven paints that have one, on
+  hot-pressed, cold-pressed and rough paper, and 5.7 to 6.0 over three
+  paints held out (cobalt blue, ivory black, cadmium red); 7.2 to 7.5 and
+  8.3 to 8.8 before. Cadmium yellow now darkens, and the palette loses 10
+  to 11 C* on average where it lost 7 (handprint's rows: 11.5). A wash is
+  seen through its surface (the Saunderson correction, `matter.seen`): wet,
+  the water's, which holds 0.475 of the light under it in and mirrors the
+  lamp away; dry, the matte skin of gum it dries to, which sends back 3.6%
+  of the light (deborah2022's darkest paint-outs) and holds more in the
+  higher its pigment's index (`matter.skin_index`, `SKIN_PIGMENT`), so
+  that the light, opaque, high-index paints darken. The ramp between the
+  two is the one the wet scattering already had. How much a grain scatters
+  wet, dry in gum and dry in air is Mie's, Q (1 - g), over a spread of
+  sizes and the bands (`matter.scattering`; the references are in
+  `docs/aquarelle/references.md`), in place of van de Hulst's limits; a
+  `Watercolour`'s absorption is solved so that a unit of
+  it, dry under its skin, has its colour (deborah2022's are dried
+  paint-outs). `matter.mirrors` and `matter.dry_index` are gone; `pack`'s
+  `mirror` is `skin`, the index of the skin (the pack's `MIRROR` part holds
+  it). Shared colour code (`murex.spectral`, `murex.pigment`) is unchanged.
 - The flow works on tiles of 16 px within reach of water, and holds the
   wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops
   at opposite corners of a quarter sheet dry in 0.9 s, twice one, where

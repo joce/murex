@@ -94,9 +94,9 @@ N = 24
 #: A pack of matter in the wet layer, per pixel and per class of particle:
 #: absorption over the bands (K), scattering dry (S) and with water between
 #: its grains (S_WET), its volume (V), the volume of it that water takes up
-#: again once it has dried (SOLUBLE), how much light its grains' surfaces
-#: send back where they meet air (MIRROR, the Fresnel reflectance times the
-#: volume), and three extensive properties of the particles, each times their
+#: again once it has dried (SOLUBLE), the mean index of the skin it dries
+#: to (MIRROR, times the volume: ``murex.matter.skin_index``), and three
+#: extensive properties of the particles, each times their
 #: volume: how fast they settle (SETTLE, mm/s), the share of them small
 #: enough to go into the fibres with the water (PASS), and how large they
 #: are (GRAIN, their diameter, um). Every part is extensive: summed over

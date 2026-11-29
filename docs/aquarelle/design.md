@@ -1,6 +1,6 @@
 # Wet media: design proposal
 
-<!-- cspell:ignore dryingshift eclecticlight -->
+<!-- cspell:ignore bohren dryingshift eclecticlight lekner twomey -->
 
 Status: accepted (issue `murex-cjx.1`, under the epic `murex-cjx`). The
 owner answered its seven questions on 2026-11-28; "Decisions" at the end
@@ -439,17 +439,44 @@ Where the model above left a choice, round 1 made it so
   and its transmittance (the adding method), not as one reflectance: the
   stain, under it in the fibres, can still grow under it, and it is still
   seen exactly as it was.
-- **Wet and dry**: water (1.333) between the grains in place of air (with
-  gum arabic, 1.47, in a quarter of the gaps, an estimate) lowers their
-  scattering by their index's contrast and their size against the
-  wavelength (van de Hulst's limits, joined smoothly: a coarse grain
-  scatters about as much wet as dry); and where dry grains meet the air on
-  top they send back white light, their Fresnel reflectance (the
-  Saunderson correction), which water takes away. On hot-pressed paper the
-  palette shifts on drying by +6.8 L* and -7.1 C* on average, against
-  handprint_dryingshift's +2.3 and -10.7: as much lightness as chroma,
-  where handprint has mostly chroma, and every paint lightens, where a
-  third of handprint's darken.
+- **Wet and dry**: drying changes two things.
+  - *How much the grains scatter.* What Kubelka-Munk's S counts is the
+    light a grain turns aside from straight on, Q (1 - g) (twomey1986), Q
+    its scattering efficiency and g the mean cosine of the angle it turns
+    light through, worked out by Mie's theory (bohren1983) for the grain's
+    index against what surrounds it and its size against the wavelength in
+    that medium, over a spread of sizes (log-normal, 1.5 either way, an
+    estimate) and murex's bands. Dry, a grain lies in gum arabic (1.47) in a
+    quarter of the wash and in air in the rest (an estimate); wet, in water
+    (1.333). Phthalocyanine (1.4) scatters a twentieth as much wet as dry,
+    the coarse grains a half to two thirds (they scatter further forward in
+    water), cadmium three quarters.
+  - *The surface it is seen through* (the Saunderson correction,
+    saunderson1942). Wet, the water's: smooth, it mirrors the lamp one way
+    (seen as its gloss, not from above: handprint measured at 45 degrees to
+    the lamp), and holds in 0.475 of the light going every way under it
+    (lekner1988). Dry, the matte skin of gum the paint dries to: it sends
+    back 3.6% of the light, its reflectance at normal incidence (the
+    darkest of deborah2022's dried paint-outs send back 3.6 to 4.5%), and
+    holds light in by the skin's mean index, three tenths of it the
+    pigment's (an estimate), as 1 - (1 - k1) / n2: 0.56 for a phthalo, 0.69
+    for a cadmium. So the skin whitens what is dark and dims what is bright,
+    the more the higher the pigment's index: the dark paints lighten, the
+    light, opaque, high-index ones darken (cadmium yellow, handprint's
+    chromium oxide and cadmiums), and all lose chroma.
+  The surface is the paint's as far as pigment covers the paper (COVER),
+  the water's as far as water fills what lies on top, the skin's as far as
+  it meets the air: ramps. A paint's colour is how a unit of it looks dry
+  (deborah2022's are dried paint-outs), so its absorption is solved for
+  that colour seen under its skin. Read wet after 45 s with water still
+  standing, as handprint read its swatches "still glistening", the palette
+  shifts by +5.5 to +6.3 L* and -9.9 to -10.8 C* on average on hot-pressed,
+  cold-pressed and rough paper (handprint's rows for these paints: +3.5 and
+  -11.5; its 75 paints: +2.3 and -10.7), 3.8 to 4.1 CIELAB units from
+  handprint per paint, and 5.7 to 6.0 for three paints held out (cobalt
+  blue, ivory black, cadmium red). CIELAB is read from the spectrum, as an
+  instrument reads it: clipped to sRGB, a wet paint's chroma reads less
+  (phthalo green, cadmium yellow), and so does its loss.
 - **Classes**: a pigment's particles are split between the fine and the
   heavy class by their Stokes speed (a ramp in its logarithm from 0.3 to 3
   um/s); each class carries the mean speed and the share that passes into

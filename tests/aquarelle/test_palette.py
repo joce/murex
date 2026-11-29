@@ -2,7 +2,7 @@
 make the paints settle, stain and change on drying in the order the
 references give."""
 
-# cspell:ignore hostaperm openstax dryingshift
+# cspell:ignore bohren hostaperm lekner openstax dryingshift twomey
 
 import csv
 from pathlib import Path
@@ -95,18 +95,42 @@ def test_the_small_particles_go_into_the_fibres():
 
 def test_water_between_the_grains_lowers_their_scattering_by_their_index():
     # (handprint_dryingshift: wet, a pigment sits in water of an index like
-    # its own; the closer, the less it scatters wet)
+    # its own; the closer, the less it scatters wet: Mie, bohren1983)
+    q, g = mt._mie(1.5, np.array([1.0]))
+    assert q[0] == pytest.approx(0.2151, abs=1e-4) and g[0] == pytest.approx(
+        0.199, abs=1e-3
+    )
     ratios = [mt.wet_scattering(n, 0.1) for n in (1.4, 1.5, 1.8, 2.3)]
-    assert ratios == sorted(ratios) and 0.0 < ratios[0] < ratios[-1] < 1.0
+    assert ratios == sorted(ratios) and 0.0 < ratios[0] < 0.1
     assert mt.wet_scattering(mt.WATER_INDEX, 0.1) == 0.0
-    # (and the larger the grain, the less it matters: a coarse grain
-    # scatters about as much wet as dry, handprint_attributes)
-    sizes = [mt.wet_scattering(1.8, d) for d in (0.1, 1.0, 10.0)]
-    assert sizes == sorted(sizes) and sizes[-1] > 0.9
-    # dry grains bare to the air send back white light, by their index
-    n0 = mt.dry_index()
-    assert mt.mirrors(1.5) == pytest.approx(((1.5 - n0) / (1.5 + n0)) ** 2)
-    assert mt.mirrors(2.3) > mt.mirrors(1.5) > mt.mirrors(1.4) > 0.0
+    assert mt.scattering(1.6, 1.6, 1.0) == 0.0
+    # a coarse grain scatters further forward in water than in air, and so
+    # counts for less (twomey1986), though it scatters about as much
+    assert mt.wet_scattering(1.8, 10.0) < 0.8
+    # (a grain is taken over a spread of sizes: no ripple of one size)
+    sizes = [mt.wet_scattering(1.8, d) for d in np.geomspace(0.5, 5.0, 12)]
+    assert np.abs(np.diff(sizes)).max() < 0.1
+
+
+def test_a_wash_is_seen_through_its_surface():
+    # (saunderson1942; lekner1988: water's surface holds 0.475 of the light
+    # going every way under it)
+    assert pytest.approx(0.475, abs=1e-3) == mt.WET_K2
+    assert mt.WET_WHITE == 0.0
+    assert pytest.approx(((1.47 - 1) / 2.47) ** 2) == mt.DRY_WHITE
+    # a skin holds more in as its pigment's index is higher
+    held = [mt.held_in(mt.skin_index(n)) for n in (1.4, 1.8, 2.3)]
+    assert held == sorted(held) and held[0] > mt.WET_K2
+    assert mt.held_in(mt.GUM_INDEX) == pytest.approx(
+        1.0 - (1.0 - mt.DRY_K1) / mt.GUM_INDEX**2
+    )
+    R = np.linspace(0.01, 0.9, 7)
+    assert np.allclose(mt.body(mt.seen(R, 0.1, 0.5, 0.03), 0.1, 0.5, 0.03), R)
+    # a paint's colour is how a unit of it looks dry, over white, under its skin
+    for paint in palette.ALL:
+        seen = mt.seen(sp.km_layer(paint.K, paint.S, 1.0), *mt.dry_surface(paint.index))
+        got = sp.reflectance_to_linear_rgb(seen)
+        assert np.allclose(got, sp.srgb_to_linear(paint.color), atol=1e-4), paint.name
 
 
 def test_a_watercolour_is_a_pigment_and_checks_its_particles():
@@ -140,7 +164,5 @@ def test_a_watercolour_is_a_pigment_and_checks_its_particles():
         mt.wet_scattering(-1.0, 1.0)
     with pytest.raises(ValueError, match="diameter"):
         mt.wet_scattering(1.5, 0.0)
-    with pytest.raises(ValueError, match="index"):
-        mt.mirrors(0.0)
     # (a particle no denser than water does not settle)
     assert mt.settling_speed(1.0, 0.5) == 0.0

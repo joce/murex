@@ -171,22 +171,20 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   0.9% (by 45% when each touch was counted as it came).
 - The surface renders from the paper up: the paper, its stain, what is
   buried, the strata and the wet layer, each by Kubelka-Munk; wet pigment
-  scatters less, and dry grains bare to the air send back white light, so a
-  wash loses chroma as it dries; standing water mirrors the lamp.
+  scatters less (Mie: by its index against water's, gum's and air's, and
+  its size), and a wash is seen through its surface (Saunderson): wet, the
+  water's, which holds light in and mirrors the lamp away; dry, the matte
+  skin of gum it dries to, which sends back some white light and holds in
+  the more the higher its pigment's index. So a wash loses chroma as it
+  dries, the dark paints lighten and the light, opaque, high-index ones
+  darken: within 3.8 to 4.1 CIELAB units of handprint_dryingshift's rows on
+  average over the palette, on hot-pressed, cold-pressed and rough paper,
+  and 5.7 to 6.0 over three paints held out of the fit (ivory black the
+  furthest, 10: the paint-out its colour comes from is a grey, handprint's
+  a black). Standing water mirrors the lamp.
 
 ## What is off
 
-- **Drying shift.** On drying the palette loses 7 C* on average and gains
-  6 to 7 L* (handprint_dryingshift: -10.7 and +2.3): as much lightness as
-  chroma, where handprint has mostly chroma, and every paint lightens
-  where handprint has a third of them darken (cadmium yellow +3 against
-  -4.5, burnt sienna +8 against 0), and phthalo green and cerulean lose
-  too little chroma. The model has no way for a paint to darken as it
-  dries: water lowers its scattering, and air at its surface adds white,
-  and both move lightness and chroma together. With more of the gaps
-  between the grains filled with gum (`matter.GUM_FILL` 0.25, 0.5, 0.75,
-  1), the shifts shrink together and the mean error per paint against
-  handprint grows: 8.1, 8.5, 10.3 and 15.7 CIELAB units.
 - **Drying time.** A 50 uL pool on cold-pressed paper dries in about 6800
   s, against the 2500 s of gonzalez2019's drop, which spreads.
 - **The front in the fibres** is 5% short of das2019's coefficient at 4

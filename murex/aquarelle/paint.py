@@ -21,9 +21,63 @@ from collections.abc import Sequence
 import numpy as np
 
 from .. import matter as mt
+from .. import spectral as sp
 from ..pigment import ColorLike, Pigment
 
 __all__ = ["Watercolour"]
+
+
+#: Newton's rounds :func:`_under` takes at most (the palette's take 6 to 8),
+#: and how near the colour it must come, in linear sRGB.
+UNDER_ROUNDS = 50
+UNDER_NEAR = 1e-10
+
+
+def _under(target: np.ndarray, k1: float, k2: float, white: float) -> np.ndarray:
+    """The smoothest reflectance that, seen under a surface of terms ``k1``,
+    ``k2`` and ``white`` (:func:`murex.matter.seen`), has the colour
+    ``target`` (linear sRGB): S. A. Burns' least slope of tanh, as
+    ``murex.spectral`` reconstructs a spectrum from a colour, with the
+    surface inside its constraint. Where none has it (a colour darker than
+    the surface's white, or brighter than it lets through), band by band
+    what that surface shows as the colour's own smooth spectrum
+    (:func:`murex.matter.body`)."""
+    want = np.asarray(target, dtype=np.float64)
+    T = sp.SPECTRUM_TO_RGB
+    n = T.shape[1]
+    D = 4.0 * np.eye(n) - 2.0 * np.eye(n, k=1) - 2.0 * np.eye(n, k=-1)
+    D[0, 0] = D[-1, -1] = 2.0
+    through = (1.0 - k1) * (1.0 - k2)
+    z = np.zeros(n)
+    lam = np.zeros(3)
+    with np.errstate(all="ignore"):
+        for _ in range(UNDER_ROUNDS):
+            th = np.tanh(z)
+            sech2 = 1.0 - th * th
+            R = 0.5 * (th + 1.0)
+            q = 1.0 - k2 * R
+            # (what is seen, and its first and second derivatives in z)
+            seen = white + through * R / q
+            d1 = through / (q * q) * 0.5 * sech2
+            d2 = 2.0 * through * k2 / q**3 * (0.5 * sech2) ** 2 - through / (
+                q * q
+            ) * (sech2 * th)
+            F = np.concatenate([D @ z + d1 * (T.T @ lam), T @ seen - want])
+            if not np.isfinite(F).all():
+                break
+            if np.abs(F[n:]).max() < UNDER_NEAR and np.abs(F[:n]).max() < 1e-9:
+                return R
+            J = np.zeros((n + 3, n + 3))
+            J[:n, :n] = D + np.diag(d2 * (T.T @ lam))
+            J[:n, n:] = d1[:, None] * T.T
+            J[n:, :n] = T * d1[None, :]
+            try:
+                delta = np.linalg.solve(J, -F)
+            except np.linalg.LinAlgError:
+                break
+            z += delta[:n]
+            lam += delta[n:]
+    return mt.body(sp.linear_rgb_to_reflectance(want), k1, k2, white)
 
 
 class Watercolour(Pigment):
@@ -66,7 +120,6 @@ class Watercolour(Pigment):
         index: float = 1.5,
         soluble: float | None = None,
     ):
-        super().__init__(color, opacity, strength, name)
         modes = tuple((float(d), float(share)) for d, share in sizes)
         if not modes:
             raise ValueError("sizes must give at least one size of particle")
@@ -91,6 +144,18 @@ class Watercolour(Pigment):
         self.density = float(density)
         self.index = float(index)
         self.soluble = float(soluble)
+        # (last: its absorption is solved under the skin its index makes)
+        super().__init__(color, opacity, strength, name)
+
+    def _from_color(self, color: ColorLike, opacity: float, strength: float) -> None:
+        """As a pigment's, but seen as a dried wash is: under the matte skin
+        of gum it dries to (:func:`murex.matter.dry_surface`), which sends
+        back some white light and holds some in. Its colour is how a unit of
+        it looks dry (the palette's are dried paint-outs, deborah2022), so
+        its absorption is that of what lies under that skin."""
+        super()._from_color(color, opacity, strength)
+        under = _under(sp.srgb_to_linear(self._color), *mt.dry_surface(self.index))
+        self.K = sp.solve_absorption(under, self.S / strength) * strength
 
     @classmethod
     def from_optics(cls, K, S, name: str | None = None) -> Watercolour:
@@ -136,7 +201,6 @@ class Watercolour(Pigment):
         """One unit of volume of it, split across the classes of particle:
         (3, :data:`murex.matter.WET_PACK`), a pack for each."""
         out = np.zeros((len(mt.CLASSES), mt.WET_PACK))
-        mirror = mt.mirrors(self.index)
         for d, share in self.sizes:
             wet = mt.wet_scattering(self.index, d)
             speed = mt.settling_speed(d, self.density)
@@ -150,7 +214,7 @@ class Watercolour(Pigment):
                     share * part,
                     wet=wet,
                     soluble=self.soluble,
-                    mirror=mirror,
+                    skin=mt.skin_index(self.index),
                     settles=speed,
                     passes=mt.passes(d),
                     grain=d,

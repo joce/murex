@@ -10,7 +10,7 @@ import pytest
 from murex import Air, Surface, papers
 from murex import matter as mt
 from murex import spectral as sp
-from murex.aquarelle import lay_wash, matter_of, palette
+from murex.aquarelle import Watercolour, lay_wash, matter_of, palette
 
 #: A room as gonzalez2019's: 22 C, 35% relative humidity, still air.
 ROOM = Air(humidity=0.35, temperature=22.0)
@@ -234,42 +234,110 @@ def test_the_palette_granulates_on_rough_paper_in_the_order_of_the_ratings():
 # -- 8. a wash is more saturated wet than dry ---------------------------------
 
 
-def _lab(reflectance: np.ndarray) -> np.ndarray:
-    return sp.srgb_to_lab(np.clip(sp.reflectance_to_srgb(reflectance), 0.0, 1.0))
+def _cielab(reflectance: np.ndarray) -> np.ndarray:
+    """CIELAB of a reflectance as an instrument reads it, from its XYZ: not
+    clipped to what sRGB holds (a wet paint is often more saturated)."""
+    xyz = sp._RGB_TO_XYZ @ sp.reflectance_to_linear_rgb(reflectance)
+    t = xyz / sp._D65_WHITE_XYZ
+    e = (6.0 / 29.0) ** 3
+    f = np.where(t > e, np.cbrt(np.maximum(t, e)), t / (3 * (6 / 29) ** 2) + 4 / 29)
+    return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
 
 
-@pytest.mark.parametrize(
-    "paper", [papers.HOT_PRESSED, papers.ROUGH], ids=["hot-pressed", "rough"]
-)
-def test_a_wash_loses_chroma_as_it_dries(paper):
-    # (handprint_dryingshift: 75 paints read glistening, 30 to 60 s after
-    # they were laid, and dry: chroma -10.7 C* on average, lightness +2.3
-    # L*, either way; cadmium yellow loses most chroma of the core paints,
-    # -17.3.) What the model holds to, with its numbers on hot-pressed and
-    # rough paper: seven of the eight paints lose more than 1 C* on
-    # hot-pressed (phthalo green 0.6), all eight on rough; -7.1 and -6.9 C*
-    # on average; and the yellow most
-    # (-21 and -20, the next -9 and -8). What it does not: every paint
-    # lightens (+3 to +11 L*; handprint has a third darken), +6.8 and +5.9
-    # on average, as much as it loses chroma where handprint has a fifth;
-    # bounded here only so that it grows no worse. See
-    # docs/aquarelle/README.md, "What is off".
+#: Three paints held out of everything the drying shift was built on, made as
+#: the palette's are: colours from deborah2022's sh3 (cobalt blue medium
+#: K45710, ivory black K12000, cadmium red light K21120), opacity from
+#: handprint's median Tr (2, 3 and 1, references.md's ratings table), sizes,
+#: densities and indices from handprint_attributes (cobalt blue 5 um, 4.0,
+#: 1.7; bone black 2.3 and 2.3, its size an estimate, 1 um, the table having
+#: no row for it; cadmium red 1 um, 5.0, 2.6).
+HELD_OUT = (
+    Watercolour(
+        "#286eb1", 0.45, name="cobalt blue", ci="PB28", sizes=((5.0, 1.0),),
+        density=4.0, index=1.7,
+    ),
+    Watercolour(
+        "#504d4c", 0.3, name="ivory black", ci="PBk9", sizes=((1.0, 1.0),),
+        density=2.3, index=2.3,
+    ),
+    Watercolour(
+        "#a7343f", 0.6, name="cadmium red", ci="PR108", sizes=((1.0, 1.0),),
+        density=5.0, index=2.6,
+    ),
+)  # fmt: skip
+#: handprint_dryingshift's rows (dL*, dC*) for these paints. Burnt sienna:
+#: its dark row (Daniel Smith), the palette's being a dark one (L* 36; its
+#: light row, W&N's, is 0.0 and -14.5); cerulean: W&N's (which handprint
+#: lists as PB36); cadmium red: the mean of its three rows.
+DRYING = {
+    "PB29": (7.3, -15.8),
+    "PB15": (6.9, -10.4),
+    "PG7": (6.4, -10.1),
+    "PR122": (4.6, -12.0),
+    "PBr7": (3.7, -12.7),
+    "PB35": (0.0, -2.3),
+    "PY35": (-4.5, -17.3),
+    "PB28": (6.5, -10.7),
+    "PBk9": (13.3, 1.5),
+    "PR108": (-0.43, -17.23),
+}
+
+
+def _drying_shifts(paper) -> dict[str, tuple[float, float]]:
+    """Each paint laid as a disc 10 mm across, read wet after 45 s (water
+    still stands over it, as handprint_dryingshift read its swatches "still
+    glistening moist", 30 to 60 s after they were laid), and dry: its dL*
+    and dC*, dry less wet, in CIELAB as an instrument reads it."""
     shifts = {}
-    for paint in palette.ALL:
+    for paint in palette.ALL + HELD_OUT:
         surface = Surface(48, 48, paper=paper, seed=1, air=ROOM)
         share, r = _disc(surface, 5.0)
         lay_wash(surface, paint, depth=0.15, load=1.0, where=share)
         surface.wait(45.0)
-        wet = _lab(surface.reflectance()[r < 3.5].mean(axis=0))
+        assert surface.standing[r < 3.5].min() > 0.01
+        wet = _cielab(surface.reflectance()[r < 3.5].mean(axis=0))
         surface.dry()
-        dry = _lab(surface.reflectance()[r < 3.5].mean(axis=0))
+        dry = _cielab(surface.reflectance()[r < 3.5].mean(axis=0))
         chroma = np.hypot(*dry[1:]) - np.hypot(*wet[1:])
-        shifts[paint.ci] = (dry[0] - wet[0], chroma)
-    lightness, chroma = np.array(list(shifts.values())).T
-    assert (chroma < -1.0).sum() >= 6
-    assert -12.0 < chroma.mean() < -4.0
-    assert shifts["PY35"][1] < np.sort(chroma)[1] - 5.0
-    assert lightness.mean() < 9.0
+        shifts[paint.ci] = (float(dry[0] - wet[0]), float(chroma))
+    return shifts
+
+
+@pytest.mark.parametrize(
+    "paper",
+    [papers.HOT_PRESSED, papers.COLD_PRESSED, papers.ROUGH],
+    ids=["hot-pressed", "cold-pressed", "rough"],
+)
+def test_a_wash_shifts_on_drying_as_handprint_s_paints_do(paper):
+    # (handprint_dryingshift: chroma -10.7 C* on average over 75 paints,
+    # lightness +2.3 L*, either way: the light, opaque, high-index paints
+    # darken, cadmium yellow by 4.5; the dark ones lighten.) The model's on
+    # hot-pressed, cold-pressed and rough paper: 4.1, 3.8 and 3.9 CIELAB
+    # units from handprint's rows on average over the seven paints of the
+    # palette that have one, and 5.7, 5.9 and 6.0 over the three held out
+    # (ivory black 10 of it: deborah2022's sh3 is a grey, L* 31 wet, where
+    # handprint's masstone is a black); 7.5, 7.2 and 7.2, and 8.8, 8.4 and
+    # 8.3, before a wash was seen through its surface, every paint lighter.
+    shifts = _drying_shifts(paper)
+    errors = {
+        ci: np.hypot(shifts[ci][0] - ref[0], shifts[ci][1] - ref[1])
+        for ci, ref in DRYING.items()
+    }
+    assert np.mean([errors[p.ci] for p in palette.ALL if p.ci in DRYING]) < 4.5
+    assert np.mean([errors[p.ci] for p in HELD_OUT]) < 6.5
+    chroma = np.array([shifts[p.ci][1] for p in palette.ALL])
+    # mostly chroma: every paint of the palette loses some, 10 to 11 C* on
+    # average (11.5 in handprint's rows for them)
+    assert (chroma < -2.0).all()
+    assert -13.0 < chroma.mean() < -7.0
+    # cadmium yellow darkens; the fine dark paints lighten most, more than
+    # coarse cerulean
+    assert shifts["PY35"][0] < -0.5
+    for ci in ("PB15", "PB29", "PG7"):
+        assert shifts[ci][0] > 5.0
+        assert shifts[ci][0] > shifts["PB35"][0] + 1.5
+    # a black lightens, and gains or loses next to no chroma
+    assert shifts["PBk9"][0] > 2.0 and abs(shifts["PBk9"][1]) < 2.0
 
 
 def test_standing_water_shines_and_dry_paint_does_not(tmp_path):
