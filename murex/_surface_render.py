@@ -144,32 +144,52 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
         if on.any():
             stratum = strata[..., k, : mt.SHARED_PACK].astype(np.float64)
             over.append(np.where(on[..., None], stratum, 0.0))
-    _surface(R, over, bare)
+    sheen = layers.sheen
+    under = None if sheen is None else part(layers.held, sheen).astype(np.float64)
+    _surface(R, over, bare, under)
 
 
-def _surface(R: np.ndarray, over: list[np.ndarray], bare: np.ndarray) -> None:
+def sheen(pack: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How far layers of pigment (packs, ..., SHARED_PACK) cover a pixel,
+    and how much light their grains' surfaces send back where they meet
+    the air (:func:`_surface`; a stratum baked into what is buried keeps
+    what these gave it, ``surface._bake``)."""
+    from .matter import COVER
+
+    vol = pack[..., mt.IV]
+    has = vol > 0.0
+    covered = np.where(has, -np.expm1(-vol / COVER), 0.0)
+    mirror = np.where(has, pack[..., mt.IMIR] / np.where(has, vol, 1.0), 0.0)
+    return covered, mirror
+
+
+def _surface(
+    R: np.ndarray,
+    over: list[np.ndarray],
+    bare: np.ndarray,
+    under: np.ndarray | None = None,
+) -> None:
     """Where pigment meets the air (``over``, its packs from the top down,
     as far as ``bare``), its grains' surfaces send back white light: each
     layer as far as it covers the pixel and those over it leave it bare
     (a ramp with its volume: a thin glaze leaves the sheen of what is under
     it), over what is seen through them, a layer reflecting that much both
-    ways (the Saunderson correction, :func:`murex.matter.mirrors`). In
-    place."""
-    from .matter import COVER
-
-    if not over:
+    ways (the Saunderson correction, :func:`murex.matter.mirrors`); and
+    under them all, what was baked into what is buried, as far as they
+    leave it bare (``under``: what the strata baked sent back, as
+    :func:`sheen` had it). In place."""
+    if not over and under is None:
         return
     rho = np.zeros(bare.shape)
     open_ = bare.copy()
     for pack in over:
-        vol = pack[..., mt.IV]
-        has = vol > 0.0
-        if not has.any():
+        if not (pack[..., mt.IV] > 0.0).any():
             continue
-        covered = np.where(has, -np.expm1(-vol / COVER), 0.0)
-        mirror = np.where(has, pack[..., mt.IMIR] / np.where(has, vol, 1.0), 0.0)
+        covered, mirror = sheen(pack)
         rho += open_ * covered * mirror
         open_ = open_ * (1.0 - covered)
+    if under is not None:
+        rho += open_ * under
     on = rho > 0.0
     if not on.any():
         return

@@ -1461,6 +1461,14 @@ class _Layers:
             return None
         return self.held.arrays["buried"]
 
+    @property
+    def sheen(self) -> np.ndarray | None:
+        """What the grains of the strata baked into what is buried send back
+        where they meet the air, as far as each lies bare of those baked
+        over it (``murex._surface_render.sheen``), or None until the first
+        is baked."""
+        return self.held.arrays.get("sheen")
+
     def make_buried(self) -> np.ndarray:
         """What is buried, made if nothing was: letting all through."""
         self._has_buried = True
@@ -2705,6 +2713,14 @@ def _bake(layers: _Layers, at) -> None:
     new[:, 1] = down + through * through * R_f / (1.0 - up * R_f)
     new[:, 2] = T_f * through / lies
     buried[at] = new.astype(np.float32)
+    # (and the sheen of the stratum baked, over that of those baked before,
+    # as far as it leaves them bare: as the render's chain has it)
+    from ._surface_render import sheen
+
+    covered, mirror = sheen(bottom[:, : mt.SHARED_PACK])
+    shine = layers.held.array("sheen", (), np.float32)
+    below = shine[at].astype(np.float64)
+    shine[at] = (covered * mirror + (1.0 - covered) * below).astype(np.float32)
     layers.buried_volume += float(np.sum(bottom[:, mt.IV]))
     for a in (layers.strata, *layers.parts):
         strata = a[at]
