@@ -4,7 +4,7 @@
 
 - `murex.fusain` draws with dry and semi-dry media (graphite and coloured pencils, charcoal, pastel, Conté and wax crayons, ballpoint pen) on a paper with tooth.
 - `murex.huile` paints in oils: brushes and knives lay, drag, mix and lift paint on a canvas, and a renderer lights the result. It was `oilpaint`.
-- `murex.aquarelle` will be the wet media (watercolour, gouache, inks, pens with liquid ink, felt-tip markers), on one surface that every medium will read and write: the epic `murex-cjx`; `docs/aquarelle/design.md`, a draft for the owner, says how. The owner has no wet media to paint swatches with: aquarelle is judged against the references in `docs/aquarelle/references.md` (its files in `docs/aquarelle/references/`, binaries in Git LFS), and a number taken from one names its entry there. One set, `cosentino2014`, is non-commercial (CC BY-NC 3.0, its licence beside it): kept by the owner's decision, not under murex's MIT licence, and never shipped (the wheel and the sdist leave `docs/` out).
+- `murex.aquarelle` is the wet media (watercolour now; gouache, inks, pens with liquid ink, felt-tip markers to come), on one surface that every medium will read and write: the epic `murex-cjx`; `docs/aquarelle/design.md`, accepted by the owner, says how. The owner has no wet media to paint swatches with: aquarelle is judged against the references in `docs/aquarelle/references.md` (its files in `docs/aquarelle/references/`, binaries in Git LFS), and a number taken from one names its entry there. One set, `cosentino2014`, is non-commercial (CC BY-NC 3.0, its licence beside it): kept by the owner's decision, not under murex's MIT licence, and never shipped (the wheel and the sdist leave `docs/` out).
 
 The epic `murex-9r5` says why it is one package and in what order the rest arrives.
 
@@ -62,6 +62,7 @@ uv run python tools/huile/bench.py --compare DIR   # compare byte for byte with 
 uv run python tools/huile/knife_probe.py ribs      # measure the ribs a dragging knife leaves (skim: what a knife barely touching lays; lumps: what a loaded pull along an earlier ridge drops; --finer K: in steps K times shorter)
 uv run python tools/huile/break_stats.py PICTURE --box x0,y0,x1,y1 --px-per-mm 2   # how a knife's white breaks over a dark
 uv run python tools/aquarelle/extract_spectra.py   # the core pigments' spectra, as CSV, out of the spectral data kept in LFS (needs it fetched)
+uv run python tools/aquarelle/benchmark.py         # how long washes on a quarter sheet take to dry, wall and processor time
 ```
 
 The first run of huile's tests compiles its kernels (about a minute).
@@ -74,9 +75,19 @@ What every medium shares is at the top of the package:
 - `spline.py`, `noise.py`, `filters.py`, `reference.py`, `png.py`: stroke paths, textures, small image filters, reference images and output. `_rounding.py`: counts worked out from lengths (`whole_floor`, `whole_ceil`), which must not hang on a last bit.
 - `paper.py`: the `Paper`, in millimetres: its tooth (drawn at a scale in px/mm), colour and what it does with water (sizing, the water its fibres hold, their direction), and the per-pixel maps a surface reads of it (`Paper.maps`: even for a machine-made paper; a varying one draws from a generator of its own, never the tooth's).
 - `papers.py`: the presets, dry and wet (hot-pressed, cold-pressed, rough, xuan).
-- `surface.py`: the shared `Surface` (step 1 of `murex-cjx`): a paper's tooth and maps at a scale (`px_per_mm`, 4 by default), the water standing on it and in its fibres, a clock, soaking in, evaporation in the `Air` over it, and drying; totals kept for conservation.
+- `surface.py`: the shared `Surface` (`murex-cjx`): a paper's tooth and maps at a scale (`px_per_mm`, 4 by default), the water standing on it and in its fibres, a clock, the `Air` over it and the board's `tilt`; the matter the water carries and the strata it leaves (`_Layers`, over the box that has been wet); `wait` and `dry`, which run the flow in steps as long as the water's movement allows (`_Run`, `_Work`); totals kept for conservation.
+- `matter.py`: matter in water, which every wet medium lays: the pack of each of the three classes of particle (dissolved, fine, heavy) and of a stratum, and the physics the flow reads of a pigment (Stokes settling, the share that goes into the fibres, the scattering lowered by water between the grains).
+- `_flow.py`: the flow's kernels, the only parallel ones in murex: the standing water's implicit thin-film flow (its edge on dry paper holding until the water behind it is near the capillary length deep, and running off the sheet's edge), the pigment it carries, soaking, wicking, evaporation faster at a wet edge, settling, lifting, sliding, and rolling by the water's drag.
+- `_surface_render.py`: how a surface is seen, from the paper up (paper, stain, what is buried, strata, the wet layer; the relief under a lamp and the gloss of standing water).
 
 A medium has a subpackage, and a folder of its name under `tests/`, `tools/`, `examples/` (scripts, and the images they write to `output/`) and `docs/` (its README, its design, its changelog from before it moved here).
+
+`murex/aquarelle/`:
+
+- `paint.py`: a `Watercolour`, a `murex.Pigment` with its particles' sizes and density, its refractive index and how soluble it is once dry; split across the classes of particle (`classes()`).
+- `palette.py`: the core paints, each number naming its entry in `docs/aquarelle/references.md`.
+- `wash.py`: `lay_wash`, water and paint under a mask (a stand-in for the wet brush).
+- `docs/aquarelle/README.md`: what is built; `design.md` the model; `references.md` the register.
 
 `murex/fusain/`:
 
@@ -103,15 +114,24 @@ A medium has a subpackage, and a folder of its name under `tests/`, `tools/`, `e
 For all of murex:
 
 - Imports point one way. Colour (`spectral`, `pigment`) imports nothing else of murex. The other shared modules import colour and each other, never a medium. A medium imports the shared modules (relatively: `from .. import spectral`), never another medium: media meet through what they share. Importing `murex` does not import a medium, so nobody compiles an engine they do not use. `tests/test_layers.py` checks all of this.
-- A compiled kernel reads no constant from another file: numba remakes a cached kernel only when the kernel's own file changes. A constant two files need is written out in each, and a test checks that they agree (`WHOLE_SLACK` in `_rounding.py`, `spline.py` and huile's `_engine.py`; the band count in `spectral.py` and huile's kernel files).
+- A compiled kernel reads no constant from another file: numba remakes a cached kernel only when the kernel's own file changes. A constant two files need is written out in each, and a test checks that they agree (`WHOLE_SLACK` in `_rounding.py`, `spline.py` and huile's `_engine.py`; the band count in `spectral.py`, `_flow.py` and huile's kernel files).
 - A count worked out from a ratio of lengths uses `whole_floor`/`whole_ceil` (`_rounding.py`), so that it does not hang on the last bit of an input. `tests/test_rounding.py` nudges inputs by an ulp.
 - What two media need goes in the shared modules, not in one of them.
 - The pictures depend on the numbers computed in the shared modules, and are checked to the bit. A change that alters a result of `spectral`, `spline`, `noise` or `filters` is a breaking change: say so in the changelog, and check every medium (fusain's fingerprints, huile's benchmark scenes).
-- Kernels are `@njit(cache=True, error_model="numpy")`, without `fastmath` and without `parallel` (in huile: without `parallel` in the stroke path), so that results repeat exactly.
+- Kernels are `@njit(cache=True, error_model="numpy")`, without `fastmath` and without `parallel` (in huile: without `parallel` in the stroke path), so that results repeat exactly. The one exception is the flow's kernels (`murex/_flow.py`), which are `parallel` (the owner's decision, `docs/aquarelle/design.md`): each pixel's new values come only from the previous values of it and its neighbours, `prange` runs over rows or over chunks of columns of a fixed width (never over a share that depends on the thread count), and nothing is summed across pixels inside a parallel loop (a kernel writes per-pixel or per-row values, summed or compared after, on one core, in a fixed order). `tests/test_flow.py` runs a wash on one thread and on several and requires the same bits. No other kernel is parallel.
 - "To the bit" means on one machine. On another processor, C library or NumPy build, a picture may differ in its last bits (NumPy's `exp`, `sin` and powers take SIMD paths that round per processor, numba's `math` is the C library's, BLAS sums in its own order): that is accepted, and compared within a tolerance if it must be. Making every machine agree was done and undone (`murex-krb`, `murex-9v4`; joce/murex#19 reverted, joce/murex#21 closed): it takes murex's own maths library and random draws, about 900 lines and NumPy's ziggurat tables, and a ban on ordinary NumPy calls, which this project is not worth. Don't bring it back unasked. So recorded hashes are those of the machine that recorded them: fusain's fingerprint test skips where the machine's arithmetic differs (`fingerprint.arithmetic()`), and the pins of computed values in `tests/test_bits.py` skip off x86-64 (on ARM eight of them differ).
 - A medium has no version of its own: murex's is the version.
 - Images (PNG, JPEG) are stored in Git LFS (`.gitattributes`), and `tests/test_repository.py` fails if one is committed as an ordinary file: without git-lfs installed, git stores it whole, and every clone downloads it for good. Commit images only from a machine with git-lfs. Beads' `pre-push` hook takes the place of git-lfs's (`git lfs install` then says "Hook already exists"), and a push of a new image is refused (GH008: unknown Git LFS objects): run `git lfs push origin BRANCH` before `git push`, or add `git lfs pre-push "$@"` to `.git/hooks/pre-push` outside beads' markers, giving it the refs the hook reads on standard input. Each new version of an image stays in LFS storage, which GitHub never reclaims: an image regenerated byte for byte adds nothing, so regenerate only what the rules below ask for. CI does not fetch the images (its checkouts get pointer files), and no test may need one.
 - ruff caps function complexity at 13 everywhere except `murex/huile/_render.py` and huile's example paintings.
+
+For the shared surface and `murex.aquarelle`:
+
+- A number in the wet media's code or tests names its entry in `docs/aquarelle/references.md` (the key after `####`), or says it is an estimate. Don't polish what has no reference (backruns, granulation strength): build it present and of the right sign.
+- Water and pigment are conserved, counted from the change in what is stored: laid = standing + in the fibres + evaporated + run off the sheet's edge; laid = suspended + settled + stain + strata + run off. What changes by small amounts at every step (water, the wet layer, what the fibres take while wet) is float64; what changes once, as a pixel dries (strata, stain), float32.
+- Every part of a step of the flow is exact or implicit, so a step's length is set by accuracy, not stability (`surface.STEP`, `MOVED`, `MOVED_MOST`, `WICK_COURANT`); the count of steps in a wait, and of sub-steps of the water, comes from `whole_ceil`. Whether water goes onto a pixel, and whether an edge of water on dry paper gives way, are ramps (over its wetness, over the depth behind the edge), not switches.
+- Tests of the wet media measure through `Surface.wait`, as a painter would, not by driving a kernel; where a number hangs on the tooth drawn, over several seeds.
+- How long the steps are, and so how a wait is cut, must show little in what a wash leaves: `tests/test_flow.py` cuts a minute into 100 waits. A change to the flow is also measured with every step limit in `surface.py` halved, and on a rough paper and a tilted board as well as a flat wash on cold-pressed: a mechanism that reads what a step moved (rolling reads the water's fluxes) can grow as the steps shorten. Water whose surface is level must not move.
+- A wash moved by whole pixels is the same to the bit: what the flow reads of the board's tilt is a fall per row, not a height per row (`tests/test_flow.py`).
 
 For `murex.fusain`:
 
@@ -136,4 +156,4 @@ For `murex.huile`:
 - A tool's angle is the one given on every heading, with `follow_path=False` as with `follow_path=True`, and turns the same way in both (`stroke._segment`; `tests/huile/test_brush_types.py`).
 - A knife's path lies on a grid (`stroke._PATH_GRID`, a millionth of a pixel), and so do the points its first and last steps are cut at: moved by whole pixels, on a stage or on a larger canvas, a knife's stroke is the same stroke to the bit.
 - A decision must not hang on the last bit of a computed value: counts worked out from ratios use `whole_floor`/`whole_ceil` (its kernels, the ones of `_engine.py`), and comparisons use a tolerance placed away from where values cluster (`ROUND_PX`, `EMPTY`). `tests/huile/test_rounding.py` nudges inputs by an ulp.
-- Changing the band count is three edits: `WAVELENGTHS` in `murex/spectral.py` (which then derives its tables instead of reading the stored ones) and `N` in `_engine.py` and `_render.py`; `_bands.py` refuses anything else.
+- Changing the band count is four edits: `WAVELENGTHS` in `murex/spectral.py` (which then derives its tables instead of reading the stored ones), `N` in the shared `murex/_flow.py`, and `N` in huile's `_engine.py` and `_render.py`; `_bands.py` and `murex.matter` refuse anything else.

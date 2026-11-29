@@ -427,9 +427,10 @@ def _python(env, code):
 
 
 def _to_16_bands(package, *files):
-    """Give spectral.py 16 bands (if it has not yet), and set N = 16 in each
-    of ``files``. Bytes in, bytes out: the files keep their line endings, and
-    so their size, on every platform."""
+    """Give spectral.py 16 bands (if it has not yet), with the flow's kernel
+    file, which every medium shares, and set N = 16 in each of ``files``.
+    Bytes in, bytes out: the files keep their line endings, and so their
+    size, on every platform."""
     spectral = package.parent / "spectral.py"
     spectral.write_bytes(
         spectral.read_bytes().replace(
@@ -437,10 +438,12 @@ def _to_16_bands(package, *files):
         )
     )
     assert b"np.linspace(400.0, 700.0, 16)" in spectral.read_bytes()
-    for name in files:
-        path = package / name
-        text, edits = re.subn(rb"(?m)^N = 24(?=\r?\n)", b"N = 16", path.read_bytes())
-        assert edits == 1, name
+    shared = [package.parent / "_flow.py"]
+    for path in shared + [package / name for name in files]:
+        text, edits = re.subn(
+            rb"(?m)^N = (24|16)(?=\r?\n)", b"N = 16", path.read_bytes()
+        )
+        assert edits == 1, path.name
         path.write_bytes(text)
 
 
@@ -533,6 +536,7 @@ def test_kernels_cached_by_bytecode_older_than_its_file_are_refused(
     assert first.returncode == 0 and first.stdout.split() == ["24", "24"], first
     files = [
         package.parent / "spectral.py",
+        package.parent / "_flow.py",
         package / "_engine.py",
         package / "_render.py",
     ]

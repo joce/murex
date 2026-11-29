@@ -2,10 +2,13 @@
 
 <!-- cspell:ignore dryingshift -->
 
-Status: draft (issue `murex-cjx.1`, under the epic `murex-cjx`), for the
-owner to accept, change or refuse. Nothing of it is built. The owner
-answered its seven questions on 2026-11-28; "Decisions" at the end records
-the answers, and the text follows them.
+Status: accepted (issue `murex-cjx.1`, under the epic `murex-cjx`). The
+owner answered its seven questions on 2026-11-28; "Decisions" at the end
+records the answers, and the text follows them. Built: step 1, the shared
+paper and a surface that holds water and dries (`murex-cjx.2`); and of step
+2 (`murex-cjx.3`), the fluid engine on the surface and watercolour laid as
+washes under a mask (round 1: see "As built" under "The fluid model"). The
+wet brush is next.
 
 `murex.aquarelle` simulates the wet media: watercolour, gouache, ink laid
 with a brush, pens with liquid ink, and felt-tip markers. It is also the
@@ -345,6 +348,111 @@ The rules of murex hold:
   wet enough to let water onto it is a ramp over a range of wetness, not a
   threshold, or the edge of a wash would hang on the last bit of the water
   in one pixel.
+
+### As built (round 1 of step 2)
+
+Where the model above left a choice, round 1 made it so
+(`murex/surface.py`, `murex/_flow.py`, `murex/matter.py`):
+
+- **The water's flow is the thin-film limit of Curtis's shallow water.** A
+  wash is a tenth of a millimetre deep: the viscous drag of the paper
+  outweighs the water's inertia by far (its Reynolds number is of order
+  0.01), so its velocity is what the pressure gradient and the drag
+  balance at, the lubrication flux g h3 / (3 nu) times the slope of the
+  free surface (the depth, the paper's relief and the board's tilt). No
+  momentum is kept. Water deeper than 0.25 mm moves no faster than water
+  that deep: past it its inertia, not the drag, would hold it (its
+  Reynolds number passes 10 on a board at 15 degrees). Surface tension
+  flattens the free surface as gravity does, at the scale of the tooth,
+  and its curvature at a wet edge (the meniscus) is not drawn; what it
+  does at an edge is: an edge on paper the water is not let onto holds
+  until the water behind it is half to six tenths of the capillary length
+  deep (1.4 to 1.6 mm, an estimate), then breaks through and runs on as a
+  drip, and off the sheet's edge, counted as run off. The slope's part of
+  the flux is taken on the depth at the face where that keeps the system
+  positive, upwind only as far as a slope too steep for the depth needs:
+  water whose surface is level does not move. (Taken upwind everywhere, it
+  had level water circulate between the sweeps along rows and along
+  columns, as fast at any length of step, and what the water rolled grew
+  as the steps shortened.)
+- **Wetness**: a pixel lets water on by a ramp over its fibres' fullness,
+  or the share of it water was laid on, or how near the depth standing on
+  it is to that of a drip's front: water running onto damp paper does not
+  open it further for itself, so it spreads the further the damper the
+  paper.
+- **Each part of a step is exact or implicit**, so that a step is as long
+  as accuracy allows: the water's flow and the pigment it carries
+  (implicit, upwind, along the rows and then along the columns: one
+  tridiagonal system per line, conserving and positive), the wicking
+  (implicit the same way, its diffusivity growing with how full the fibres
+  are, so the front is sharp, calibrated to Lucas-Washburn; Crank-Nicolson,
+  backward Euler on a line where that would leave a pixel's fibres below
+  empty: the front 5% short of das2019's coefficient at 4 px/mm, 3% at
+  8), soaking in (the sqrt law, closed form), settling and lifting (the
+  exact solution of the two rates).
+- **How long a step is**: no longer than 10 s while water stands, 20 s
+  once it is all in the fibres; while water stands, sized from the step
+  before (kept from one wait to the next, forgotten when water is laid or
+  the air or the tilt changes) to take about a quarter of any pixel's
+  water: an aim, not a bound (a step of a bead breaking through took
+  0.55). The water's part is tried first and cut into equal sub-steps where
+  the trial takes more than a tenth; they are not tried again (one took up
+  to 0.84 at 8 px/mm). Trying each and cutting it again until none took
+  more than a tenth would bring how much of a bead runs off to where it
+  converges, at 33 times the water's sweeps: not taken. The wicking moves
+  its front a quarter of a pixel a step at most, which sets the steps on
+  xuan. How long the steps are, and so how a wait is cut, shows a little:
+  with every limit halved three times over, granulation moves 0.6% on
+  cold-pressed and 3% on rough; a minute's wait cut in 100 moves a dried
+  wash by 0.7% of its deepest pigment on cold-pressed, 1.7% on a tilted
+  board, and how much of a bead runs off by 9%, as much as another seed.
+- **Edge darkening comes from evaporation faster at the edge**: a pixel
+  evaporates at the air's rate times 1 plus 2 times the share of the paper
+  within 2 mm of it that is dry, plus 4 times that within 0.5 mm (Deegan's
+  vapour escaping over the dry paper; the profile is his in kind, steeper
+  near the edge, not fitted). The water flowing out to replace it carries
+  the fine pigment, and rolls the settled heavy grains along as far as its
+  drag at a grain's height (Poiseuille, 3 d / h of its mean speed) beats a
+  grip of 0.2% of their weight: every paint rings, the heavy less, on
+  average over the tooth (a heavy paint's rim on cold-pressed or rough
+  paper can be lighter than its middle on one sheet, by up to 4%).
+- **Granulation**: every pigment that ends where its water was is denser
+  over the hollows, where the water stood deeper: the fine too, a third
+  denser there than on the bumps of cold-pressed paper, nine tenths on
+  rough. The heavy pigment settles while the water is deep, over the
+  hollows, and once settled slides down the tooth's slopes at its
+  Stokes speed times the slope's sine, less a grip of the fibres (sliding
+  is a ramp above a sine of 0.03, an estimate: a hot-pressed paper's
+  slopes are gentler), no faster than 10 um/s (an estimate: a larger grain
+  lodges among the fibres); the slope of the board does not pull it, the
+  fibres holding it there. The fine pigment does neither: it rides the
+  water, goes into the fibres with it and lands slowly. So a granulating
+  paint follows the tooth further than a fine one: ultramarine +0.52 on
+  cold-pressed and +1.0 on rough, phthalo +0.37 and +0.81. Without
+  settling, sliding and rolling the order across the palette reverses.
+- **Staining**: the particles smaller than the paper's pores go into the
+  fibres with the water that soaks in, in proportion; the others are left
+  in the water. The stain is rendered wet as far as the fibres are full.
+- **What is buried** is kept as a film's reflectance from above and below
+  and its transmittance (the adding method), not as one reflectance: the
+  stain, under it in the fibres, can still grow under it, and it is still
+  seen exactly as it was.
+- **Wet and dry**: water (1.333) between the grains in place of air (with
+  gum arabic, 1.47, in a quarter of the gaps, an estimate) lowers their
+  scattering by their index's contrast and their size against the
+  wavelength (van de Hulst's limits, joined smoothly: a coarse grain
+  scatters about as much wet as dry); and where dry grains meet the air on
+  top they send back white light, their Fresnel reflectance (the
+  Saunderson correction), which water takes away. On hot-pressed paper the
+  palette shifts on drying by +6.8 L* and -7.1 C* on average, against
+  handprint_dryingshift's +2.3 and -10.7: as much lightness as chroma,
+  where handprint has mostly chroma, and every paint lightens, where a
+  third of handprint's darken.
+- **Classes**: a pigment's particles are split between the fine and the
+  heavy class by their Stokes speed (a ramp in its logarithm from 0.3 to 3
+  um/s); each class carries the mean speed and the share that passes into
+  the fibres of what is in it, as extensive parts of its pack. The
+  dissolved class waits for inks and dyes.
 
 ## The wet brush
 
