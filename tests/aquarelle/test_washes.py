@@ -349,7 +349,10 @@ def test_standing_water_shines_and_dry_paint_does_not(tmp_path):
     lit, matte = surface.render(light=lamp), surface.render(light=lamp, gloss=0.0)
     flat = surface.render(lighting=False)
     standing = surface.standing > 0.05
-    assert (lit[standing] > matte[standing]).all()
+    # (brighter in all: wet ultramarine is more saturated than sRGB holds,
+    # and its red stays clipped at none under the gloss)
+    assert (lit[standing].sum(axis=-1) > matte[standing].sum(axis=-1)).all()
+    assert (lit[standing] >= matte[standing]).all()
     assert np.array_equal(lit[surface.standing == 0], matte[surface.standing == 0])
     assert flat.shape == (40, 40, 3)
     surface.dry()
