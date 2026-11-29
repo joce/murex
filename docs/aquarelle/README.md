@@ -89,7 +89,24 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   paper, the further the damper. On dry paper its edge holds until the
   water behind it is about as deep as water's capillary length; then it
   breaks through and runs on as a drip, and off the sheet's edge, counted
-  as run off (`water_run_off`, `pigment_run_off`).
+  as run off (`water_run_off`, `pigment_run_off`). An edge gives way by
+  the depth at it, led on from the two pixels behind.
+- No step of the water takes more than a quarter of any pixel's water, or
+  opens an edge onto dry paper by more than a tenth of its give-way (the
+  comment above `surface.STEP`): each is tried, and where it would go
+  past, it is taken again in sub-steps there alone, about the pixels that
+  move fast (a bead breaking through, a drip running), as finely as they
+  need, the rest of the sheet in its own steps. So when a bead breaks
+  through no longer hangs on how long the steps are, nor how much runs
+  off on the scale: the graded wash of `tests/test_flow.py` (160 uL laid
+  on cold-pressed paper) runs off 113, 111 and 112 uL in a minute on a
+  board at 15 degrees at 2, 4 and 8 px/mm, over three seeds (it ran 71,
+  71 and 57), within 3% of that with every step limit halved or
+  quartered, and 120, 122 and 123 uL at 30 degrees. A wash 11 mm across
+  on hot-pressed paper at 30 degrees runs off 15.4 and 15.9 uL of its 19
+  at 4 and 8 px/mm (9.2 and 11.0 before), and 11.5 at 2 px/mm (6.1),
+  where the bead it leaves at the sheet's edge, 2 mm tall, is four pixels.
+  Washes that move no faster than their steps are stepped as they were.
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
   along them from pixel to pixel (faster along the grain; the front within
   6% of das2019's coefficient at 4 px/mm, 4% at 8, once it is many
@@ -198,20 +215,6 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   s, against the 2500 s of gonzalez2019's drop, which spreads.
 - **The front in the fibres** is 5% short of das2019's coefficient at 4
   px/mm (3% of it the pixels', 2% the steps').
-- **A tilted board.** How much of a bead's water breaks through and runs
-  off is the least alike across scales, and not yet converged in either
-  the steps or the pixels: a wash 5.5 mm across on a board at 30 degrees
-  runs off 6.1, 9.2 and 11.0 uL in a minute at 2, 4 and 8 px/mm (three
-  seeds each); with every step limit a quarter as long, 8.4, 9.7 and
-  12.4. A bead's edge gives way by the depth of the pixel behind it, and
-  a bead is a few pixels across.
-- **Step control** is an aim (the comment above `surface.STEP`): under a
-  flat's strokes a step took up to 0.24 of a pixel's water on flat
-  cold-pressed paper, 0.32 on rough (8 steps of 61 over the aim of a
-  quarter) and 0.40 on a board at 15 degrees (15 of 247), and once they
-  were laid, 0.58 there as a bead broke through. Holding every sub-step
-  to its bound costs 33 times the sweeps of the water at a drip's front,
-  whose speed sets them.
 - **How a stroke is cut** shows little: slices of 0.025 to 0.2 s and
   steps of 0.25 to 4 px move a dried stroke by 1% of its pigment on
   average on cold-pressed and rough paper, and by at most 3 to 4% over

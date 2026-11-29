@@ -141,6 +141,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The water on a tilted board runs off differently (not fusain's
+  pictures, nor huile's; washes that move no faster than their steps are
+  as they were, to the bit).** A step of the water no longer only aims at
+  a quarter of a pixel's water: no step, and no sub-step, takes more
+  (`surface.MOVED_BOUND`), or opens an edge onto dry paper by more than a
+  tenth of its give-way (`OPENING`). Where a step would, it is taken
+  again in sub-steps about the pixels that move fast (a bead breaking
+  through, a drip running: `FAST_AROUND`), in one compiled kernel
+  (`murex._flow.fast_water`), the rest of the sheet in its own steps; the
+  water wets the paper as it goes there, and an edge gives way by the
+  depth at it, led on from the pixels behind (`murex._flow._at_face`). So
+  how much of a bead runs off no longer hangs on the steps or the scale:
+  RUNOFF_CHANGELOG. `Surface` keeps how far its steps kept to the bound
+  (`_bound`), which `tests/test_flow.py` checks.
 - The flow works on tiles of 16 px within reach of water, and holds the
   wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops
   at opposite corners of a quarter sheet dry in 0.9 s, twice one, where

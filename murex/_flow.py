@@ -34,7 +34,9 @@ that none limits the length of a step for stability:
 - the flow of the water standing on the paper, implicit along the rows and
   then along the columns (:func:`water_rows`, :func:`water_columns`), and
   the pigment it carries, implicit and upwind with the same fluxes
-  (:func:`carry_rows`, :func:`carry_columns`);
+  (:func:`carry_rows`, :func:`carry_columns`); where a step of it moves
+  too fast (:func:`opening_rows`), taken again in sub-steps about the
+  pixels that do (:func:`fast_water`, on one core: a region is small);
 - the wicking of the water in the fibres, implicit the same way
   (:func:`wick_rows`, :func:`wick_columns`);
 - evaporation (:func:`evaporate`), faster near the edge of the wet area
@@ -250,6 +252,14 @@ def openness(w, cap, laid, reach, frm, full, tiles, out):
                     continue
                 wet = max(w[r, c] / cap[r, c], laid[r, c])
                 out[r, c] = smooth((wet - frm) / span)
+
+
+@plain
+def _at_face(near, far):
+    """The depth of water at a face, from the pixel beside it (``near``) and
+    the next one back (``far``): led on to the face, half a pixel, as the
+    two have it (between none and twice the nearer)."""
+    return min(max(near + 0.5 * (near - far), 0.0), 2.0 * near)
 
 
 @plain
@@ -731,11 +741,17 @@ def _water_line(
         hf = 0.5 * (h0 + h1)
         if hf <= 0.0:
             continue
+        # (how deep the water is at the face, each side, as its depths
+        # behind lead there: an edge gives way by the depth at it, not a
+        # pixel's mean depth, which as a bead piles up behind it is the
+        # shallower the larger the pixel)
+        d0 = _at_face(h0, h[j - 2] if j > 1 else h0) if j > 0 else 0.0
+        d1 = _at_face(h1, h[j + 1] if j + 1 < n else h1) if j < n else 0.0
         if inside:
-            o = _face_open(op[j - 1], op[j], h0, h1, pin)
+            o = _face_open(op[j - 1], op[j], d0, d1, pin)
             rise = b[j] - b[j - 1] - drop
         else:  # (the sheet's edge: dry paper beyond, the board going on)
-            o = _gives(h0, h1, pin)
+            o = _gives(d0, d1, pin)
             rise = -drop
         if o <= 0.0:
             continue
@@ -1450,3 +1466,720 @@ def evaporate(h, w, boost, gone, dry_below, tiles, lost):
                 lost[k, y, x] = (stand - left) + (held - inside)
                 h[r, c] = left
                 w[r, c] = inside
+
+
+# -- where the water moves fast ----------------------------------------------
+
+#: ``murex._rounding.WHOLE_SLACK``, written out for the kernels below (a test
+#: checks that they agree).
+WHOLE_SLACK = 1e-6
+
+
+@plain
+def whole_ceil(x):
+    """``murex._rounding.whole_ceil``: ceil(x) for a count from a ratio, a
+    ratio within WHOLE_SLACK above a whole number counting as that number."""
+    return int(np.ceil(x - WHOLE_SLACK))
+
+
+@plain
+def _face_gives(h, j, n, pin):
+    """How far face ``j`` of a line of ``n`` pixels of water ``h`` (0 < j <
+    n) gives way: :func:`_gives` of the depths at it, as
+    :func:`_water_line` has them."""
+    near0, near1 = h[j - 1], h[j]
+    far0 = h[j - 2] if j > 1 else near0
+    far1 = h[j + 1] if j + 1 < n else near1
+    return _gives(_at_face(near0, far0), _at_face(near1, far1), pin)
+
+
+@plain
+def _face_rise(h0, h1, laid, j, n, pin):
+    """How much further face ``j`` of a line gives way at the depths ``h1``
+    than at ``h0`` (:func:`_face_gives`), as far as paper water has not
+    stood on lies beside it (1 less the lesser ``laid`` of its two pixels):
+    an edge opening onto dry paper. Nothing if it gives way less."""
+    if 1.5 * max(h1[j - 1], h1[j]) < pin[0]:
+        return 0.0  # (no depth at the face reaches the ramp)
+    rise = _face_gives(h1, j, n, pin) - _face_gives(h0, j, n, pin)
+    if rise <= 0.0:
+        return 0.0
+    return rise * (1.0 - min(laid[j - 1], laid[j]))
+
+
+@flow
+def opening_rows(h0, h1, laid, pin, lines, out):
+    """Along each row line, how much further each pixel's faces along the
+    row give way onto dry paper at the depths ``h1`` than at ``h0`` (the
+    most of :func:`_face_rise` over them, in ``out``)."""
+    for i in prange(lines.shape[0]):
+        r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
+        n = c1 - c0
+        for c in range(c0, c1):
+            out[r, c] = 0.0
+        a, z, wet = h0[r, c0:c1], h1[r, c0:c1], laid[r, c0:c1]
+        for j in range(1, n):
+            x = _face_rise(a, z, wet, j, n, pin)
+            if x > 0.0:
+                out[r, c0 + j - 1] = max(out[r, c0 + j - 1], x)
+                out[r, c0 + j] = max(out[r, c0 + j], x)
+
+
+@flow
+def opening_columns(h0, h1, laid, pin, chunks, out):
+    """:func:`opening_rows` down each chunk of columns, kept in ``out`` where
+    the faces down the columns open further."""
+    for i in prange(chunks.shape[0]):
+        c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
+        n = r1 - r0
+        for c in range(c0, c1):
+            a, z, wet = h0[r0:r1, c], h1[r0:r1, c], laid[r0:r1, c]
+            for j in range(1, n):
+                x = _face_rise(a, z, wet, j, n, pin)
+                if x > 0.0:
+                    out[r0 + j - 1, c] = max(out[r0 + j - 1, c], x)
+                    out[r0 + j, c] = max(out[r0 + j, c], x)
+
+
+@flow
+def still(fx, fy, tiles, out):
+    """Whether no water crossed any face of each pixel of ``tiles`` in the
+    fluxes ``fx``, ``fy`` (1, else 0, in ``out``)."""
+    for k in prange(tiles.shape[0]):
+        y0, x0 = tiles[k, 0] * TILE, tiles[k, 1] * TILE
+        for r in range(y0, y0 + TILE):
+            for c in range(x0, x0 + TILE):
+                calm = (
+                    fx[r, c] == 0.0
+                    and fx[r, c + 1] == 0.0
+                    and fy[r, c] == 0.0
+                    and fy[r + 1, c] == 0.0
+                )
+                out[r, c] = 1 if calm else 0
+
+
+@plain
+def _region_runs(rows, cols, n, width, height, lines, chunks):
+    """The runs of a region's ``n`` pixels (``rows``, ``cols``) along the
+    rows (``lines``: row, first column, past the last) and down the columns
+    (``chunks``: column, the next, first row, past the last), in the order
+    of the sheet. Returns how many of each."""
+    keys = np.empty(n, np.int64)
+    for i in range(n):
+        keys[i] = rows[i] * width + cols[i]
+    order = np.argsort(keys)
+    nl, i = 0, 0
+    while i < n:
+        r, c = rows[order[i]], cols[order[i]]
+        first = c
+        i += 1
+        while i < n and rows[order[i]] == r and cols[order[i]] == c + 1:
+            c += 1
+            i += 1
+        lines[nl, 0], lines[nl, 1], lines[nl, 2] = r, first, c + 1
+        nl += 1
+    for i in range(n):
+        keys[i] = cols[i] * height + rows[i]
+    order = np.argsort(keys)
+    nc, i = 0, 0
+    while i < n:
+        r, c = rows[order[i]], cols[order[i]]
+        first = r
+        i += 1
+        while i < n and cols[order[i]] == c and rows[order[i]] == r + 1:
+            r += 1
+            i += 1
+        chunks[nc, 0], chunks[nc, 1] = c, c + 1
+        chunks[nc, 2], chunks[nc, 3] = first, r + 1
+        nc += 1
+    return nl, nc
+
+
+@plain
+def parts(inside, rows, cols, n, size, label):
+    """The parts of a region of ``n`` pixels (``rows``, ``cols``; each
+    one's place among them plus one in ``inside``) that touch along a row
+    or a column: each pixel's part in ``label``, numbered in the order of
+    their first pixels. Returns how many."""
+    width, height = size
+    for i in range(n):
+        label[i] = -1
+    stack = np.empty(n, np.int64)
+    count = 0
+    for first in range(n):
+        if label[first] >= 0:
+            continue
+        label[first] = count
+        stack[0], top = first, 1
+        while top > 0:
+            top -= 1
+            i = stack[top]
+            for k in range(4):
+                r = rows[i] + (1, -1, 0, 0)[k]
+                c = cols[i] + (0, 0, 1, -1)[k]
+                if r < 0 or r >= height or c < 0 or c >= width:
+                    continue
+                j = inside[r, c] - 1
+                if j >= 0 and label[j] < 0:
+                    label[j] = count
+                    stack[top] = j
+                    top += 1
+        count += 1
+    return count
+
+
+@plain
+def _region_water(t, b, op, pin, size, tilt, k, runs, across, sx, sy, work):
+    """One sub-step of the water ``t`` over a region (its runs: ``lines``,
+    ``chunks`` and how many of each), closed at its edge but at the sheet's
+    (``size``: width, height): along the rows, then the columns, as
+    :func:`water_rows` and :func:`water_columns` do (``tilt``: its cosine,
+    and how far the board falls from a row to the next). The depths
+    between the two in ``across``, the fluxes in ``sx`` and ``sy``."""
+    lines, nl, chunks, nc = runs
+    width, height = size
+    cos_tilt, drop = tilt
+    for li in range(nl):
+        r, c0, c1 = lines[li, 0], lines[li, 1], lines[li, 2]
+        n = c1 - c0
+        if not _any_positive(t[r, c0:c1]):
+            for j in range(c0, c1 + 1):
+                sx[r, j] = 0.0
+        else:
+            _water_line(
+                t[r, c0:c1],
+                b[r, c0:c1],
+                0.0,
+                op[r, c0:c1],
+                pin,
+                c0 == 0,
+                c1 == width,
+                cos_tilt,
+                k,
+                sx[r, c0 : c1 + 1],
+                work[0][: n + 1],
+                work[1][: n + 1],
+                work[2][: n + 1],
+                work[3][:n],
+                work[4][:n],
+                work[5][:n],
+                work[6][:n],
+            )
+        for c in range(c0, c1):
+            across[r, c] = t[r, c]
+    depth, under, opened, crossing = work[7], work[8], work[9], work[10]
+    for ci in range(nc):
+        c, r0, r1 = chunks[ci, 0], chunks[ci, 2], chunks[ci, 3]
+        n = r1 - r0
+        busy = False
+        for j in range(n):
+            depth[j] = t[r0 + j, c]
+            under[j] = b[r0 + j, c]
+            opened[j] = op[r0 + j, c]
+            if depth[j] > 0.0:
+                busy = True
+        if not busy:
+            for j in range(n + 1):
+                sy[r0 + j, c] = 0.0
+            continue
+        _water_line(
+            depth[:n],
+            under[:n],
+            drop,
+            opened[:n],
+            pin,
+            r0 == 0,
+            r1 == height,
+            cos_tilt,
+            k,
+            crossing[: n + 1],
+            work[0][: n + 1],
+            work[1][: n + 1],
+            work[2][: n + 1],
+            work[3][:n],
+            work[4][:n],
+            work[5][:n],
+            work[6][:n],
+        )
+        for j in range(n):
+            t[r0 + j, c] = depth[j]
+        for j in range(n + 1):
+            sy[r0 + j, c] = crossing[j]
+
+
+@plain
+def _region_worst(t0, t, laid, rows, cols, n, runs, pin, floor):
+    """How far a sub-step of a region went: the largest share of any of its
+    ``n`` pixels' water it took (of ``floor`` mm, if one held less), and the
+    most it opened any face onto dry paper (:func:`_face_rise`), from the
+    depths ``t0`` to ``t``."""
+    lines, nl, chunks, nc = runs
+    moved = 0.0
+    for i in range(n):
+        r, c = rows[i], cols[i]
+        lost = t0[r, c] - t[r, c]
+        if lost > 0.0:
+            moved = max(moved, lost / max(t0[r, c], floor))
+    rise = 0.0
+    for li in range(nl):
+        r, c0, c1 = lines[li, 0], lines[li, 1], lines[li, 2]
+        a, z, wet = t0[r, c0:c1], t[r, c0:c1], laid[r, c0:c1]
+        for j in range(1, c1 - c0):
+            rise = max(rise, _face_rise(a, z, wet, j, c1 - c0, pin))
+    for ci in range(nc):
+        c, r0, r1 = chunks[ci, 0], chunks[ci, 2], chunks[ci, 3]
+        a, z, wet = t0[r0:r1, c], t[r0:r1, c], laid[r0:r1, c]
+        for j in range(1, r1 - r0):
+            rise = max(rise, _face_rise(a, z, wet, j, r1 - r0, pin))
+    return moved, rise
+
+
+@plain
+def _volume_at(M, slot, r, c):
+    """The volume of matter at pixel ``(r, c)`` of the pool ``M``."""
+    s = slot[r // TILE, c // TILE]
+    return M[s, r % TILE, c % TILE, IV] if s >= 0 else 0.0
+
+
+@plain
+def volume_rows(M, slot, lines):
+    """The volume of matter of the pool ``M`` along ``lines``."""
+    total = 0.0
+    for i in range(lines.shape[0]):
+        for c in range(lines[i, 1], lines[i, 2]):
+            total += _volume_at(M, slot, lines[i, 0], c)
+    return total
+
+
+@plain
+def volume_columns(M, slot, chunks):
+    """The volume of matter of the pool ``M`` over ``chunks``."""
+    total = 0.0
+    for i in range(chunks.shape[0]):
+        for r in range(chunks[i, 2], chunks[i, 3]):
+            for c in range(chunks[i, 0], chunks[i, 1]):
+                total += _volume_at(M, slot, r, c)
+    return total
+
+
+@plain
+def _carry_line(M, slot, depth, crossing, n, line, at, ends):
+    """Carry the matter of a line of a region (``n`` pixels deep ``depth``,
+    the water crossing its faces ``crossing``; ``line`` its room): along a
+    row (``at``: the row and its first column) or down a column (``at``:
+    its column, -1 and its first row). Returns the volume that left by its
+    ``ends``, the sheet's edges."""
+    held = 0.0
+    if ends:
+        for j in range(n):
+            held += _line_volume(M, slot, at, j)
+    if not _carry_factors(depth, crossing, line[0][:n], line[1][:n], line[2][:n]):
+        return 0.0
+    if at[1] >= 0:
+        _solve_row(M, slot, at[0], at[1], n, line[0][:n], line[2][:n], line[1][:n])
+    else:
+        _carry_chunk(M, slot, line.reshape((1,) + line.shape), at[0], at[0] + 1,
+                     at[2], at[2] + n, np.ones(1, np.bool_))  # fmt: skip
+    if not ends:
+        return 0.0
+    for j in range(n):
+        held -= _line_volume(M, slot, at, j)
+    return held
+
+
+@plain
+def _line_volume(M, slot, at, j):
+    """The volume of matter at the ``j``-th pixel of a line (``at``, as
+    :func:`_carry_line` has it)."""
+    if at[1] >= 0:
+        return _volume_at(M, slot, at[0], at[1] + j)
+    return _volume_at(M, slot, at[2] + j, at[0])
+
+
+@plain
+def _region_carry(M, slot, across, h, sx, sy, runs, size, work):
+    """Carry the matter of one class (``M``) with a sub-step of a region's
+    water (:func:`_region_water`), as :func:`carry_rows` and
+    :func:`carry_columns` do. Returns the volume of it that left by the
+    sheet's edges."""
+    lines, nl, chunks, nc = runs
+    width, height = size
+    gone = 0.0
+    for li in range(nl):
+        r, c0, c1 = lines[li, 0], lines[li, 1], lines[li, 2]
+        n = c1 - c0
+        if not _row_holds(M, slot, r, c0, c1):
+            continue
+        depth = work[3][:n]
+        for j in range(n):
+            depth[j] = across[r, c0 + j]
+        ends = (c0 == 0 and sx[r, 0] != 0.0) or (c1 == width and sx[r, width] != 0.0)
+        at = (r, c0, 0)
+        gone += _carry_line(M, slot, depth, sx[r, c0 : c1 + 1], n, work, at, ends)
+    for ci in range(nc):
+        c, r0, r1 = chunks[ci, 0], chunks[ci, 2], chunks[ci, 3]
+        n = r1 - r0
+        if not _column_holds(M, slot, c, r0, r1):
+            continue
+        depth, crossing = work[3][:n], work[4][: n + 1]
+        for j in range(n):
+            depth[j] = h[r0 + j, c]
+        for j in range(n + 1):
+            crossing[j] = sy[r0 + j, c]
+        ends = (r0 == 0 and sy[0, c] != 0.0) or (r1 == height and sy[height, c] != 0.0)
+        gone += _carry_line(M, slot, depth, crossing, n, work, (c, -1, r0), ends)
+    return gone
+
+
+@plain
+def _column_holds(M, slot, c, r0, r1):
+    """Whether any matter is held down column ``c`` from ``r0`` to ``r1`` of
+    the pool ``M``."""
+    for r in range(r0, r1):  # ruff: ignore[reimplemented-builtin]
+        if _volume_at(M, slot, r, c) > 0.0:
+            return True
+    return False
+
+
+@plain
+def _region_edges(runs, size, sx, sy):
+    """The water a sub-step of a region ran off the sheet's edges."""
+    lines, nl, chunks, nc = runs
+    width, height = size
+    gone = 0.0
+    for li in range(nl):
+        r, c0, c1 = lines[li, 0], lines[li, 1], lines[li, 2]
+        if c0 == 0:
+            gone -= sx[r, 0]
+        if c1 == width:
+            gone += sx[r, width]
+    for ci in range(nc):
+        c, r0, r1 = chunks[ci, 0], chunks[ci, 2], chunks[ci, 3]
+        if r0 == 0:
+            gone -= sy[0, c]
+        if r1 == height:
+            gone += sy[height, c]
+    return gone
+
+
+@plain
+def _add_faces(fx, fy, sx, sy, runs):
+    """Add a sub-step's fluxes ``sx``, ``sy`` over a region's runs to the
+    step's, ``fx``, ``fy``."""
+    lines, nl, chunks, nc = runs
+    for li in range(nl):
+        r, c0, c1 = lines[li, 0], lines[li, 1], lines[li, 2]
+        for c in range(c0, c1 + 1):
+            fx[r, c] += sx[r, c]
+    for ci in range(nc):
+        c, r0, r1 = chunks[ci, 0], chunks[ci, 2], chunks[ci, 3]
+        for r in range(r0, r1 + 1):
+            fy[r, c] += sy[r, c]
+
+
+@plain
+def _pack_at(M, slot, r, c):
+    """The pack of matter at pixel ``(r, c)`` of the pool ``M``."""
+    return M[slot[r // TILE, c // TILE], r % TILE, c % TILE]
+
+
+@plain
+def _lay_open(h, op, laid, paper, rows, cols, n, ramp):
+    """Water standing on a region's pixels wets the paper under it as far
+    as it stands deep against a drip's front (``ramp[2]``), and the paper
+    lets water on as :func:`openness` says (``ramp[:2]``; ``paper``: the
+    water in its fibres, what they hold, the step's reach)."""
+    w, cap, reach = paper
+    span = ramp[1] - ramp[0]
+    for i in range(n):
+        r, c = rows[i], cols[i]
+        wet = min(h[r, c] / ramp[2], 1.0)
+        if wet > laid[r, c]:
+            laid[r, c] = wet
+        if reach[r, c] == 0:
+            op[r, c] = -1.0
+        else:
+            op[r, c] = smooth((max(w[r, c] / cap[r, c], laid[r, c]) - ramp[0]) / span)
+
+
+@plain
+def _grow(h, op, pin, area, still_, inside, rows, cols, n, size):
+    """Take into a region the pixels about it that water of it would now
+    run onto and that no water crossed into or out of in the step's trial
+    (``still_``, and within the step's ``area`` of tiles): what the trial
+    left of them is as they were. Returns the region's new count, and
+    whether water would run onto a pixel out of the step's reach."""
+    width, height = size
+    m = n
+    blocked = False
+    for i in range(n):
+        r, c = rows[i], cols[i]
+        here = h[r, c]
+        if here <= 0.0:
+            continue
+        for k in range(4):
+            dr = (1, -1, 0, 0)[k]
+            dc = (0, 0, 1, -1)[k]
+            qr, qc = r + dr, c + dc
+            if qr < 0 or qr >= height or qc < 0 or qc >= width:
+                continue
+            if inside[qr, qc] > 0:
+                continue
+            br, bc = r - dr, c - dc
+            back = h[br, bc] if 0 <= br < height and 0 <= bc < width else here
+            fr, fc = qr + dr, qc + dc
+            there = h[qr, qc]
+            far = h[fr, fc] if 0 <= fr < height and 0 <= fc < width else there
+            d0, d1 = _at_face(here, back), _at_face(there, far)
+            if not area[qr // TILE, qc // TILE] or op[qr, qc] < 0.0:
+                if _gives(d0, d1, pin) > 0.0:
+                    blocked = True
+                continue
+            if still_[qr, qc] == 0:
+                continue
+            if _face_open(op[r, c], op[qr, qc], d0, d1, pin) > 0.0:
+                inside[qr, qc] = m + 1
+                rows[m], cols[m] = qr, qc
+                m += 1
+    return m, blocked
+
+
+@plain
+def fast_water(
+    sheet,
+    paper,
+    area,
+    still_,
+    inside,
+    rows,
+    cols,
+    n,
+    edges,
+    flux,
+    Ms,
+    nclass,
+    slot,
+    pin,
+    params,
+    size,
+    pieces,
+    rooms,
+    faces,
+    out,
+):
+    """The step of the water over a region where it moves fast, taken again
+    from its start in sub-steps.
+
+    The surface: ``sheet`` (the standing water, what it lies on, how far
+    each pixel lets water on and how far it is laid, over the sheet, ``size``
+    its width and height), ``paper`` (its fibres' water, what they hold, the
+    step's reach), ``area`` (the step's map of tiles), ``still_`` (where the
+    trial moved no water), ``Ms`` (``nclass`` pools of the matter suspended
+    in the water, ``slot`` their map). The region: its ``n`` pixels
+    (``rows``, ``cols``, with room for more; each one's place among them
+    plus one in ``inside``, 0 outside it), the faces of its edge (``edges``:
+    the region's pixel, the row and column of the one outside) and the water
+    the trial moved across each into it (``flux``, mm; less than none where
+    it left). ``params``: the trial's ``k`` (:func:`water_rows`) and length,
+    the cosine of the board's tilt and its fall from row to row, the bounds
+    on the share of a pixel's water a sub-step takes and on how far it opens
+    a face onto dry paper (:func:`_face_rise`), the depth under which a
+    share is of that depth, the shortest sub-step (a share of the step), the
+    ramp of :func:`openness`, the depth that wets the paper through, and
+    what share of the bounds a sub-step aims at.
+
+    Each sub-step is tried, and where it goes past a bound it is cut as
+    finely as would keep to it at its pace, the rest of the step with it
+    (the first cut in ``pieces``), unless it is as short as allowed; once
+    one is taken, the next is as long as would reach the aimed share of the
+    bounds at its pace, twice as long at most. What the trial moved across
+    the region's edge comes in, or leaves, a share in each sub-step (what
+    leaves as far as it is there, catching up after), with the matter of the
+    pixel it comes from (what comes in taken from the pixel outside first);
+    what could not leave stayed in the region, and is given back by the
+    pixel outside, which the trial gave it to. The water wets the paper as
+    it goes (:func:`_lay_open`), and the region takes in the pixels it runs
+    onto that the trial left still (:func:`_grow`).
+
+    ``rooms`` (the depths at the start of a sub-step, at its end, between
+    its two sweeps) and ``faces`` (a sub-step's fluxes, and the step's, to
+    which the region's are added) are arrays of the sheet. ``out``: the
+    water and the matter run off the sheet, the sub-steps taken, the most
+    any took of a pixel's water and opened a face, how many went past a
+    bound, the share of the step after which its water first met a pixel
+    out of the step's reach (1 if none), the region's count at the end, and
+    the water owed that neither the pixel outside nor the region's could
+    give back."""
+    h, b, op, laid = sheet
+    t0, t, across = rooms
+    sx, sy, fx, fy = faces
+    k, dt, cos_tilt, drop = params[0], params[1], params[2], params[3]
+    most, opening, floor, finest = params[4], params[5], params[6], params[7]
+    width, height = size
+    room = rows.shape[0]
+    lines = np.empty((room, 3), np.int64)
+    chunks = np.empty((room, 4), np.int64)
+    nl, nc = _region_runs(rows, cols, n, width, height, lines, chunks)
+    work = np.empty((11, max(width, height) + 1))
+    coming = _coming(h, t, edges, flux, Ms, nclass, slot)
+    due = np.abs(flux)  # (water still to come in, or to leave)
+    given = np.empty(edges.shape[0])
+    ahead, before = np.empty(room), np.empty(room)
+    region = (rows, cols, edges, flux, due, given)
+    subs, floors, worst_moved, worst_opened, met = 0, 0, 0.0, 0.0, 1.0
+    left, run_water, run_matter = dt, 0.0, 0.0
+    while left > 0.0:
+        last = pieces <= 1
+        piece = left if last else left / pieces
+        share = piece / dt
+        # (the water that comes in and leaves this sub-step, tried)
+        _sources(h, region, n, share, (dt - left + piece) / dt, last, ahead, before)
+        for i in range(n):
+            t0[rows[i], cols[i]] = ahead[i]
+            t[rows[i], cols[i]] = ahead[i]
+        runs = (lines, nl, chunks, nc)
+        k_piece, tilt = k * share, (cos_tilt, drop)
+        _region_water(t, b, op, pin, size, tilt, k_piece, runs, across, sx, sy, work)
+        moved, opened = _region_worst(t0, t, laid, rows, cols, n, runs, pin, floor)
+        worst = max(moved / most, opened / opening)
+        if worst > 1.0 and piece > dt * finest:
+            pieces = max(pieces, 1) * max(whole_ceil(worst), 2)
+            continue
+        # (taken: the water, what came in with it and what left, and the
+        # matter carried within)
+        subs, floors = subs + 1, floors + (1 if worst > 1.0 else 0)
+        worst_moved, worst_opened = max(worst_moved, moved), max(worst_opened, opened)
+        for i in range(n):
+            h[rows[i], cols[i]] = t[rows[i], cols[i]]
+        _exchange_edges(Ms, nclass, slot, region, coming, before, last)
+        for c in range(nclass):
+            run_matter += _region_carry(
+                Ms[c], slot, across, h, sx, sy, runs, size, work
+            )
+        run_water += _region_edges(runs, size, sx, sy)
+        _add_faces(fx, fy, sx, sy, runs)
+        _lay_open(h, op, laid, paper, rows, cols, n, params[8:11])
+        grown, blocked = _grow(h, op, pin, area, still_, inside, rows, cols, n, size)
+        if blocked and met >= 1.0:
+            met = (dt - left + piece) / dt
+        if grown > n:
+            n = grown
+            nl, nc = _region_runs(rows, cols, n, width, height, lines, chunks)
+        if last:
+            break
+        left -= piece
+        grow = min(2.0, params[11] / max(worst, 0.5 * params[11]))
+        pieces = max(whole_ceil(left / (piece * grow)), 1)
+    out[0], out[1], out[2], out[3] = run_water, run_matter, subs, worst_moved
+    out[4], out[5], out[6], out[7] = worst_opened, floors, met, n
+    out[8] = _give_back(h, region)
+
+
+@plain
+def _coming(h, t, edges, flux, Ms, nclass, slot):
+    """What comes into a region across its ``edges`` (:func:`fast_water`):
+    of the matter of the pixel outside, the share that the water it sent
+    was of its water as the trial left it, taken from it (``t``, a room of
+    the sheet, kept the water each pixel has left to give)."""
+    m = edges.shape[0]
+    parts = Ms[0].shape[3]
+    coming = np.zeros((m, max(nclass, 1), parts))
+    for e in range(m):
+        if flux[e] > 0.0:
+            t[edges[e, 1], edges[e, 2]] = h[edges[e, 1], edges[e, 2]]
+    for e in range(m):
+        if flux[e] > 0.0:
+            t[edges[e, 1], edges[e, 2]] += flux[e]
+    for e in range(m):
+        if flux[e] <= 0.0:
+            continue
+        orow, ocol = edges[e, 1], edges[e, 2]
+        share = flux[e] / t[orow, ocol]
+        t[orow, ocol] -= flux[e]
+        for c in range(nclass):
+            pack = _pack_at(Ms[c], slot, orow, ocol)
+            for p in range(parts):
+                x = pack[p] * share
+                coming[e, c, p] = x
+                pack[p] -= x
+    return coming
+
+
+@plain
+def _sources(h, region, n, share, done, last, ahead, before):
+    """The depths a sub-step of a region (:func:`fast_water`) starts from
+    (``ahead``): the water there, and what comes in and leaves across its
+    edge in it (``share`` of the step's, or all that is left at the
+    ``last``), what leaves as far as it is there and as much as is owed by
+    the time ``done`` (a share of the step); ``before`` what was there
+    before any left, and ``given`` (of ``region``) what crossed each face."""
+    rows, cols, edges, flux, due, given = region
+    for i in range(n):
+        ahead[i] = h[rows[i], cols[i]]
+    for e in range(edges.shape[0]):
+        if last:
+            give = due[e]
+        elif flux[e] > 0.0:
+            give = min(flux[e] * share, due[e])
+        else:
+            give = min(max(due[e] - (1.0 - done) * -flux[e], 0.0), due[e])
+        given[e] = give
+        if flux[e] > 0.0:
+            ahead[edges[e, 0]] += give
+    for i in range(n):
+        before[i] = ahead[i]
+    for e in range(edges.shape[0]):
+        if flux[e] < 0.0:
+            i = edges[e, 0]
+            given[e] = min(given[e], ahead[i])
+            ahead[i] -= given[e]
+
+
+@plain
+def _exchange_edges(Ms, nclass, slot, region, coming, before, last):
+    """The matter that came into a region with a sub-step's water (its
+    share of ``coming``, or all that is left at the ``last``), and left it
+    (as large a share of its pixel's as of the water ``before`` any left);
+    what is still to cross each face of its edge less what did."""
+    rows, cols, edges, flux, due, given = region
+    parts = Ms[0].shape[3]
+    for e in range(edges.shape[0]):
+        i = edges[e, 0]
+        if flux[e] > 0.0:
+            part = given[e] / due[e] if due[e] > 0.0 else 0.0
+            for c in range(nclass):
+                pack = _pack_at(Ms[c], slot, rows[i], cols[i])
+                for p in range(parts):
+                    x = coming[e, c, p] if last else coming[e, c, p] * part
+                    pack[p] += x
+                    coming[e, c, p] -= x
+        elif given[e] > 0.0:
+            part = given[e] / before[i]
+            before[i] -= given[e]
+            for c in range(nclass):
+                pack = _pack_at(Ms[c], slot, rows[i], cols[i])
+                there = _pack_at(Ms[c], slot, edges[e, 1], edges[e, 2])
+                for p in range(parts):
+                    x = pack[p] * part
+                    pack[p] -= x
+                    there[p] += x
+        due[e] -= given[e]
+
+
+@plain
+def _give_back(h, region):
+    """What could not leave a region by the end of its step stayed in it:
+    the pixel outside gives back what the trial gave it, and what it has
+    not is taken from the region's pixel. Returns what neither had."""
+    rows, cols, edges, flux, due, _ = region
+    short = 0.0
+    for e in range(edges.shape[0]):
+        if flux[e] < 0.0 and due[e] > 0.0:
+            orow, ocol = edges[e, 1], edges[e, 2]
+            i = edges[e, 0]
+            back = min(due[e], h[orow, ocol])
+            h[orow, ocol] -= back
+            rest = min(due[e] - back, h[rows[i], cols[i]])
+            h[rows[i], cols[i]] -= rest
+            short += due[e] - back - rest
+    return short

@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from murex import Bezier, CatmullRom, Polyline, _rounding, hair, noise, spline
+from murex import Bezier, CatmullRom, Polyline, _flow, _rounding, hair, noise, spline
 from murex._rounding import WHOLE_SLACK, whole_ceil, whole_floor
 
 
@@ -25,8 +25,13 @@ def test_a_ratio_a_hair_from_a_whole_number_counts_as_that_number():
 def test_the_kernel_of_spline_is_compiled_with_the_same_slack():
     # (written out in spline.py: its kernel compiles it in)
     assert spline._WHOLE_SLACK == _rounding.WHOLE_SLACK == WHOLE_SLACK
-    # (and in hair.py, for the hair field's kernel)
-    assert hair.WHOLE_SLACK == WHOLE_SLACK
+    # (and in hair.py, for the hair field's kernel; and in the flow's, which
+    # counts the sub-steps of a fast region with it)
+    assert hair.WHOLE_SLACK == WHOLE_SLACK == _flow.WHOLE_SLACK
+    for whole in (1.0, 2.0, 600.0):
+        for x in _nudged(whole):
+            assert _flow.whole_ceil(x) == whole_ceil(x) == whole
+    assert _flow.whole_ceil(7.5) == 8 and _flow.whole_ceil(8 + 6e-6) == 9
 
 
 def test_a_path_is_cut_into_as_many_points_whichever_way_its_length_rounds():

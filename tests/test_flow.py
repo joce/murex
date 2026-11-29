@@ -78,7 +78,10 @@ def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
     assert _flow.compiled_tile() == sf.TILE and sf.TILE % _flow.CHUNK == 0
 
 
-def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch):
+@pytest.mark.parametrize("steep", [False, True], ids=["gentle", "steep"])
+def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch, steep):
+    # (on a steep board a bead breaks through and runs off as a drip, in
+    # fast regions taken in sub-steps)
     threads = numba.get_num_threads()
     if threads < 2:
         pytest.skip("one core: nothing to compare")
@@ -88,10 +91,19 @@ def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch):
         monkeypatch.setattr(sf, "PARALLEL_FROM", 0 if parallel else 10**9)
         numba.set_num_threads(n)
         try:
-            surface = Surface(64, 48, papers.COLD_PRESSED, seed=3, air=ROOM, tilt=8.0)
-            _wash(surface, 0.2, 5.0)
-            surface.lay_water(0.1, _disc(surface, 2.0, (4.0, 5.0)))
+            if steep:
+                surface = Surface(
+                    48, 48, papers.HOT_PRESSED, seed=3, air=ROOM, tilt=30.0
+                )
+                _wash(surface, 0.2, 4.0, (6.0, 6.0))
+            else:
+                surface = Surface(
+                    64, 48, papers.COLD_PRESSED, seed=3, air=ROOM, tilt=8.0
+                )
+                _wash(surface, 0.2, 5.0)
+                surface.lay_water(0.1, _disc(surface, 2.0, (4.0, 5.0)))
             surface.wait(20.0)
+            assert (surface._bound[3] > 0) == steep
             middle = [a.copy() for a in _state(surface)]
             surface.air = Air(humidity=0.2, temperature=30.0, speed=3.0)
             surface.dry()
@@ -106,16 +118,30 @@ def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch):
         np.testing.assert_array_equal(one[2], other[2])
 
 
-def test_a_wash_moved_by_whole_pixels_is_the_same_to_the_bit():
+@pytest.mark.parametrize(
+    ("paper", "tilt", "row", "radius", "seconds"),
+    [
+        (papers.COLD_PRESSED, 5.0, 28, 3.5, 12.0),
+        (papers.HOT_PRESSED, 30.0, 30, 4.0, 20.0),
+    ],
+    ids=["gentle", "steep"],
+)
+def test_a_wash_moved_by_whole_pixels_is_the_same_to_the_bit(
+    paper, tilt, row, radius, seconds
+):
     # the same tooth under it: a second, larger sheet holds the first's
-    # tooth where the wash goes
-    small = Surface(64, 56, papers.COLD_PRESSED, seed=5, air=ROOM, tilt=5.0)
-    large = Surface(64 + 23, 56 + 9, papers.COLD_PRESSED, seed=6, air=ROOM, tilt=5.0)
+    # tooth where the wash goes, and the two sheets' bottom edges, which a
+    # drip runs off on the steep board, are the same
+    small = Surface(64, 56, paper, seed=5, air=ROOM, tilt=tilt)
+    large = Surface(64 + 23, 56 + 9, paper, seed=6, air=ROOM, tilt=tilt)
     large.tooth[9:, 23:] = small.tooth
     for surface, (dy, dx) in ((small, (0, 0)), (large, (9, 23))):
-        centre = ((28 + dy) / 4, (32 + dx) / 4)
-        _wash(surface, 0.2, 3.5, centre)
-        surface.wait(12.0)
+        centre = ((row + dy) / 4, (32 + dx) / 4)
+        _wash(surface, 0.2, radius, centre)
+        surface.wait(seconds)
+        # (on the steep board, fast regions: their pixels, not the tiles)
+        assert (surface._bound[3] > 0) == (tilt > 10.0)
+    assert small.water_run_off == large.water_run_off
     for a, b in zip(_state(small), _state(large), strict=True):
         np.testing.assert_array_equal(a, b[9:, 23:])
     small.dry()
@@ -279,12 +305,13 @@ def test_a_bead_at_the_foot_of_a_tilted_wash_breaks_through_and_runs_off():
 
 
 def test_a_tilted_wash_measures_the_same_at_every_scale():
-    # (the bounds: how the bead's first water breaks through, and so how
-    # much runs off, is the least alike: 65, 73 and 58 uL at 2, 4 and 8
-    # px/mm, of 160 laid, and so the water still standing a minute on, 60,
-    # 53 and 67 uL: -21% and +27% at most. A drip's front goes on a pixel a
-    # sweep of the water at most, and finer pixels hold it back more. How
-    # a wait is cut moves them less: see below.)
+    # (How much of the bead's water breaks through and runs off, of the 160
+    # uL laid: 112.0, 112.8 and 110.6 uL at 2, 4 and 8 px/mm, 107 to 116
+    # over three seeds at each, the beads breaking through when they would
+    # however the steps fall, and the drips running as fast as they would.
+    # The water still standing a minute on: 15.1, 14.8 and 16.9 uL. What
+    # is left of the beads is below the depth an edge gives way at: the
+    # deepest of it 0.92, 1.00 and 1.17 mm, 0.92 to 1.31 over the seeds.)
     found = []
     for px in (2.0, 4.0, 8.0):
         surface = _graded(px)
@@ -292,9 +319,46 @@ def test_a_tilted_wash_measures_the_same_at_every_scale():
             (surface.standing.max(), surface.water_run_off, surface.water_standing)
         )
     deepest, run_off, standing = np.array(found).T
-    assert deepest == pytest.approx(deepest[1], rel=0.05)
-    assert run_off == pytest.approx(run_off[1], rel=0.3)
-    assert standing == pytest.approx(standing[1], rel=0.4)
+    assert run_off == pytest.approx(run_off[1], rel=0.05)
+    assert standing == pytest.approx(standing[1], rel=0.2)
+    assert ((deepest > 0.5 * sf.PIN_FROM) & (deepest < sf.PIN_FROM)).all()
+
+
+def test_the_steps_of_the_water_keep_to_their_bounds():
+    # No step of the standing water, and no sub-step of a fast region, takes
+    # more than MOVED_BOUND of any pixel's water (of MOVED_DEPTH, if it held
+    # less) or opens a face onto dry paper by more than OPENING
+    # (surface.STEP's comment); none was taken at the shortest sub-step,
+    # past them. On a flat board the graded wash moves no faster than its
+    # steps; on a tilted one its beads break through and run as drips, in
+    # thousands of sub-steps.
+    for tilt in (0.0, 15.0, 30.0):
+        surface = _graded(2.0, tilt, 30.0)
+        moved, opened, past, subs = surface._bound
+        assert 0.0 < moved <= sf.MOVED_BOUND
+        assert opened <= sf.OPENING and past == 0
+        assert (subs > 1000) == (tilt > 0.0)
+        assert (opened > 0.5 * sf.OPENING) == (tilt > 0.0)
+        assert surface._short == 0.0
+
+
+def test_a_nudge_of_an_ulp_moves_what_runs_off_no_more_than_another_seed():
+    # Which pixels a step takes again in sub-steps, and how it cuts them,
+    # are decisions on computed values: the share of a pixel's water a
+    # trial takes, how far it opens a face. A nudge of an ulp in the depth
+    # laid can turn them, and so move where a drip runs (as it moved them
+    # before there were sub-steps), but how much runs off hardly. (The
+    # model's: 16.027, 16.031 and 16.030 uL, against 15.2 to 16.0 over three
+    # seeds; the pigment run off alike.)
+    found = []
+    for depth in (math.nextafter(0.2, 0.0), 0.2, math.nextafter(0.2, 1.0)):
+        surface = Surface(64, 64, papers.HOT_PRESSED, seed=1, air=ROOM, tilt=30.0)
+        _wash(surface, depth, 5.5, load=0.6)
+        surface.wait(60.0)
+        found.append((surface.water_run_off, surface.pigment_run_off))
+    water, pigment = np.array(found).T
+    assert water == pytest.approx(water[1], rel=0.01)
+    assert pigment == pytest.approx(pigment[1], rel=0.01)
 
 
 def test_an_unsized_paper_drinks_at_once_and_a_sized_one_lets_it_stand():
@@ -491,17 +555,19 @@ def test_how_a_wait_is_cut_hardly_moves_the_front_a_wash_dries_to(paper):
 def test_how_a_wait_is_cut_shows_little_in_what_runs_off():
     # A wash on a board at 30 degrees, whose bead breaks through and runs off
     # the sheet: where its drips run hangs on the last bits of everything
-    # before (a nudge of an ulp changes them), but how much runs off only
-    # as much as another seed's tooth changes it. (The model's: 8.9 uL of
-    # water at 1 wait, 8.8 at 10, 8.1 at 100, -9%; 9.7 on another seed,
-    # +8%. The pigment run off and the water left standing at 60 s, alike.)
+    # before (a nudge of an ulp changes them), but how much runs off less
+    # than another seed's tooth changes it. (The model's: 16.0 uL of the 19
+    # laid at 1 wait, 15.6 at 10, 15.4 at 100, -4%; 15.2 to 15.6 and 15.4 to
+    # 15.5 on two other seeds; the pigment run off alike. What still stands
+    # at 60 s is what is left of it: 1.2, 1.6 and 1.8 uL, and 1.6 to 2.0 on
+    # the other seeds, measured against what was laid.)
     whole, _, standing = _cut(papers.HOT_PRESSED, 30.0, 1)
-    assert whole.water_run_off > 0.0
+    assert whole.water_run_off > 0.5 * whole.water_laid
     for waits in (10, 100):
         cut, _, left = _cut(papers.HOT_PRESSED, 30.0, waits)
-        assert cut.water_run_off == pytest.approx(whole.water_run_off, rel=0.25)
-        assert cut.pigment_run_off == pytest.approx(whole.pigment_run_off, rel=0.25)
-        assert left == pytest.approx(standing, rel=0.25)
+        assert cut.water_run_off == pytest.approx(whole.water_run_off, rel=0.1)
+        assert cut.pigment_run_off == pytest.approx(whole.pigment_run_off, rel=0.1)
+        assert abs(left - standing) < 0.05 * whole.water_laid
 
 
 def test_how_many_steps_a_wait_takes_does_not_hang_on_its_last_bit():

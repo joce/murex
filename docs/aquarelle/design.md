@@ -497,6 +497,33 @@ Where the design above left a choice, round 2 made it so
   step than a fixed reach of every wet pixel. The wet layer stays float64,
   as the rule for what changes at every step has it: carried in float32,
   the small fluxes of a drying wash would stall, as the water did.
+- **How the flow is stepped.** Round 1 sized the steps to take about a
+  quarter of any pixel's water, an aim that a bead breaking through went
+  past (a step took up to 0.84 of a pixel's water at 8 px/mm), and an edge
+  on dry paper gave way by the depths at the start of a step, so a long
+  step opened it late: how much of a bead ran off a tilted board hung on
+  the steps and the scale. Now the aim is a bound, held by every step: no
+  step, and no sub-step, takes more than a quarter of a pixel's water, or
+  opens an edge onto paper water has not stood on by more than a tenth of
+  its give-way. A step of the water is tried; where it keeps to the bound
+  it stands (cut, as before, into equal sub-steps where it moves more
+  than a tenth, four at most, each tried in turn). Where it does not, it
+  stands everywhere but about the pixels that went past (2 px every way,
+  grown down the water's way until nothing outside was given more than it
+  holds), and there it is taken again from its start in sub-steps, each
+  tried and cut finer as the bound needs, in one compiled kernel
+  (`murex._flow.fast_water`), each part of the region that touches no
+  other on its own. What the trial moved across the region's edge comes
+  in or leaves a share at each sub-step, with the matter of the pixel it
+  comes from; within, the water wets the paper as it goes, so a drip's
+  trail opens behind its front, and the region takes in the still pixels
+  its water runs onto. The region is set by the pixels, never by the
+  tiles, so the same wash moved by whole pixels is the same to the bit;
+  it is worked on one core, so the bits do not hang on the threads. What
+  only shuts again (a drip draining once it has broken through, a pulse
+  at the sheet's edge) is not resolved: it passes on what comes to it.
+  Ordinary washes never go past the bound and are stepped as before, to
+  the bit. RUNOFF_DESIGN.
 - **The brush's water.** A brush holds what eclecticlight2015 weighed of a
   size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
   its belly. Its wetness is what it holds over that; the paper's, at a
