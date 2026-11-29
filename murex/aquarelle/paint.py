@@ -88,11 +88,22 @@ class Watercolour(Pigment):
         self.soluble = float(soluble)
 
     @classmethod
-    def from_optics(cls, K, S, name: str | None = None) -> Pigment:
-        """A plain :class:`murex.Pigment` (a mixture, or one built from
-        optics, has no particles of its own: lay watercolours together to
-        mix them in the water, as :func:`murex.aquarelle.lay_wash` does)."""
-        return Pigment.from_optics(K, S, name=name)
+    def from_optics(cls, K, S, name: str | None = None) -> Watercolour:
+        """Refused: a watercolour is made from a colour and its particles,
+        which optics alone do not give. (Make a :class:`murex.Pigment` with
+        ``Pigment.from_optics``.)"""
+        raise TypeError(
+            "a Watercolour is made from a colour and its particles; "
+            "use murex.Pigment.from_optics for a pigment from optics"
+        )
+
+    @classmethod
+    def mix(cls, *parts, name: str | None = None) -> Pigment:  # type: ignore[override]
+        """A plain :class:`murex.Pigment` of the paints mixed by volume: a
+        mixture has no particles of its own. To mix watercolours in the
+        water, lay them together, as :func:`murex.aquarelle.lay_wash`
+        does."""
+        return Pigment.mix(*parts, name=name)
 
     @property
     def settling(self) -> float:

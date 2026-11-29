@@ -119,6 +119,8 @@ def test_a_watercolour_is_a_pigment_and_checks_its_particles():
     # a mixture of watercolours is a plain pigment: they mix in the water
     mixed = Watercolour.mix(palette.ULTRAMARINE, palette.BURNT_SIENNA)
     assert type(mixed) is Pigment
+    with pytest.raises(TypeError, match="particles"):
+        Watercolour.from_optics(np.ones(sp.N_BANDS), 1.0)
     cases: list[tuple[dict[str, Any], str]] = [
         ({"sizes": ()}, "at least one"),
         ({"sizes": ((0.0, 1.0),)}, "um > 0"),
