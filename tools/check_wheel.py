@@ -1,6 +1,6 @@
 """Verify the installed wheel: it is imported from the environment (not the
 source checkout), it knows its version, its compiled colour science mixes,
-fusain's compiled engine draws and huile's paints.
+fusain's compiled engine draws, huile's paints and aquarelle's washes dry.
 
 Run through ``uv run tox -e wheel``.
 """
@@ -34,7 +34,8 @@ points, tangents, u, _ = CatmullRom([(0, 0), (30, 40)]).sample(1.0)
 assert len(points) == 51 and u[-1] == 1.0, (len(points), u[-1])
 
 # importing murex has loaded no medium
-assert not any(name.startswith(("murex.fusain", "murex.huile")) for name in sys.modules)
+media = ("murex.fusain", "murex.huile", "murex.aquarelle")
+assert not any(name.startswith(media) for name in sys.modules)
 
 fusain = importlib.import_module("murex.fusain")
 
@@ -60,4 +61,19 @@ image = canvas.render()
 assert image.shape == (80, 120, 3), image.shape
 r, g, b = image[40, 60]
 assert r > g + 0.2 and r > b + 0.2, (r, g, b)
-print(f"murex {murex.__version__}: the wheel imports, mixes, draws and paints.")
+aquarelle = importlib.import_module("murex.aquarelle")
+for name in aquarelle.__all__:
+    assert getattr(aquarelle, name) is not None, name
+
+# a wash of ultramarine on a small sheet: the flow's kernels compile, and it
+# dries blue, the water and the pigment all accounted for
+surface = murex.Surface(40, 30, paper=murex.papers.COLD_PRESSED, seed=1)
+aquarelle.lay_wash(surface, aquarelle.palette.ULTRAMARINE, depth=0.1, load=0.5)
+surface.dry()
+image = surface.render(lighting=False)
+r, g, b = image[15, 20]
+assert b > r + 0.1 and surface.water_on_sheet == 0.0, (r, g, b)
+assert (
+    abs(surface.pigment_on_sheet - surface.pigment_laid) < 1e-6 * surface.pigment_laid
+)
+print(f"murex {murex.__version__}: the wheel imports, mixes, draws, paints and washes.")

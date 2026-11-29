@@ -1,0 +1,144 @@
+"""The palette: each paint's numbers are what its references say, and they
+make the paints settle, stain and change on drying in the order the
+references give."""
+
+# cspell:ignore hostaperm openstax dryingshift
+
+import csv
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+import murex
+from murex import Pigment
+from murex import matter as mt
+from murex import spectral as sp
+from murex.aquarelle import Watercolour, palette
+
+SPECTRA = (
+    Path(murex.__file__).parent.parent
+    / "docs/aquarelle/references/spectra/deborah2022_core_murex24.csv"
+)
+#: The deborah2022 patch each paint's colour is taken from (its sh3).
+PATCHES = {
+    "PB29": "ultramarine_dark_K45010",
+    "PB15": "phthalo_blue_K23050",
+    "PG7": "phthalo_green_dark_K23000",
+    "PR122": "hostaperm_pink_E_K23153",
+    "PBr7": "burnt_sienna_france_K40470",
+    "PB35": "cobalt_cerulean_K45730",
+    "PY35": "cadmium_yellow_medium_K21040",
+    "PG18": "viridian_K44250",
+}
+
+
+def test_each_paint_s_colour_is_its_paint_out_s_in_deborah2022():
+    if not SPECTRA.is_file():  # (a source distribution leaves docs/ out)
+        pytest.skip("the reference spectra are not here")
+    with SPECTRA.open() as f:
+        rows = list(csv.reader(f))
+    head = [h.split("  ")[0] for h in rows[0]]
+    data = np.array([[float(x) for x in row] for row in rows[1:]])
+    for paint in palette.ALL:
+        spectrum = data[:, head.index(PATCHES[paint.ci] + "_sh3")]
+        colour = sp.to_hex(np.clip(sp.reflectance_to_srgb(spectrum), 0.0, 1.0))
+        assert paint.hex == colour, paint.name
+
+
+def test_the_palette_settles_in_the_order_of_its_particles():
+    # (Stokes, openstax_stokes: sizes and densities of handprint_attributes,
+    # handbook_mineralogy and gonzalez2019; a 5 um cobalt grain of 4.0
+    # settles at 41 um/s in openstax's arithmetic)
+    assert mt.settling_speed(5.0, 4.0) == pytest.approx(0.0407, rel=0.01)
+    order = sorted(palette.ALL, key=lambda p: -p.settling)
+    assert [p.ci for p in order] == [
+        "PB35",
+        "PG18",
+        "PB29",
+        "PBr7",
+        "PY35",
+        "PR122",
+        "PG7",
+        "PB15",
+    ]
+    # handprint_attributes' groups: cerulean, viridian and coarse ultramarine
+    # settle and granulate; the synthetic organics stay in suspension
+    for p in (palette.CERULEAN, palette.VIRIDIAN, palette.ULTRAMARINE):
+        assert p.heavy > 0.9
+    for p in (palette.PHTHALO_BLUE, palette.PHTHALO_GREEN, palette.QUINACRIDONE):
+        assert p.heavy == 0.0
+
+
+def test_the_small_particles_go_into_the_fibres():
+    # (handprint's median staining, HP St in references.md: PB15 4, PG7 4,
+    # PY35 3, PBr7 3, PB29 2, PB35 1.5, PG18 1; the share of a paint's
+    # particles small enough for the paper's pores ranks them alike)
+    rated = {
+        "PB15": 4,
+        "PG7": 4,
+        "PY35": 3,
+        "PBr7": 3,
+        "PB29": 2,
+        "PB35": 1.5,
+        "PG18": 1,
+    }
+    paints = {p.ci: p for p in palette.ALL}
+    shares = [paints[ci].staining for ci in rated]
+    ratings = list(rated.values())
+    for i in range(len(shares)):
+        for j in range(len(shares)):
+            if ratings[i] > ratings[j]:
+                assert shares[i] >= shares[j], (list(rated)[i], list(rated)[j])
+
+
+def test_water_between_the_grains_lowers_their_scattering_by_their_index():
+    # (handprint_dryingshift: wet, a pigment sits in water of an index like
+    # its own; the closer, the less it scatters wet)
+    ratios = [mt.wet_scattering(n, 0.1) for n in (1.4, 1.5, 1.8, 2.3)]
+    assert ratios == sorted(ratios) and 0.0 < ratios[0] < ratios[-1] < 1.0
+    assert mt.wet_scattering(mt.WATER_INDEX, 0.1) == 0.0
+    # (and the larger the grain, the less it matters: a coarse grain
+    # scatters about as much wet as dry, handprint_attributes)
+    sizes = [mt.wet_scattering(1.8, d) for d in (0.1, 1.0, 10.0)]
+    assert sizes == sorted(sizes) and sizes[-1] > 0.9
+    # dry grains bare to the air send back white light, by their index
+    n0 = mt.dry_index()
+    assert mt.mirrors(1.5) == pytest.approx(((1.5 - n0) / (1.5 + n0)) ** 2)
+    assert mt.mirrors(2.3) > mt.mirrors(1.5) > mt.mirrors(1.4) > 0.0
+
+
+def test_a_watercolour_is_a_pigment_and_checks_its_particles():
+    paint = palette.ULTRAMARINE
+    assert isinstance(paint, Pigment) and paint.ci == "PB29"
+    classes = paint.classes()
+    assert classes.shape == (3, mt.WET_PACK)
+    assert classes[:, mt.IV].sum() == pytest.approx(1.0)
+    assert classes[mt.DISSOLVED].sum() == 0.0
+    # a mixture of watercolours is a plain pigment: they mix in the water
+    mixed = Watercolour.mix(palette.ULTRAMARINE, palette.BURNT_SIENNA)
+    assert type(mixed) is Pigment
+    cases: list[tuple[dict[str, Any], str]] = [
+        ({"sizes": ()}, "at least one"),
+        ({"sizes": ((0.0, 1.0),)}, "um > 0"),
+        ({"sizes": ((1.0, 0.5),)}, "sum to 1"),
+        ({"density": -1.0}, "density"),
+        ({"index": 0.0}, "index"),
+        ({"soluble": 2.0}, "soluble"),
+    ]
+    for kwargs, message in cases:
+        with pytest.raises(ValueError, match=message):
+            Watercolour("#336699", **kwargs)
+    with pytest.raises(ValueError, match="diameter"):
+        mt.settling_speed(0.0, 2.0)
+    with pytest.raises(ValueError, match="density"):
+        mt.settling_speed(1.0, 0.0)
+    with pytest.raises(ValueError, match="index"):
+        mt.wet_scattering(-1.0, 1.0)
+    with pytest.raises(ValueError, match="diameter"):
+        mt.wet_scattering(1.5, 0.0)
+    with pytest.raises(ValueError, match="index"):
+        mt.mirrors(0.0)
+    # (a particle no denser than water does not settle)
+    assert mt.settling_speed(1.0, 0.5) == 0.0
