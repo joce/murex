@@ -160,6 +160,13 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   pigment spread, as their concentration differs: colour touched into a
   wet wash blooms out, the further the wetter the wash, the less the
   longer it has dried.
+- How a wait is cut shows little in what a wash leaves (each step is no
+  longer than a wait, and what a step changes hangs a little on its
+  length): a minute in 100 waits against one moves the pigment by 0.7% of
+  the deepest at most on cold-pressed paper, 1.7% on a tilted board, and
+  moves where a wash dries to (its pigment falling to half its rim's
+  peak) by 0.0024 px at most on cold-pressed and 0.014 px on xuan, where
+  the front of the water in its fibres sets it.
 - Water and pigment are conserved, to rounding: laid = standing + in the
   fibres + evaporated + run off + taken back by tools; laid = suspended +
   settled + stain + strata + run off + taken back. A brush's own books
@@ -205,13 +212,6 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   were laid, 0.58 there as a bead broke through. Holding every sub-step
   to its bound costs 33 times the sweeps of the water at a drip's front,
   whose speed sets them.
-- **How a wait is cut** shows a little in what a wash leaves (each step is
-  no longer than a wait, and what a step changes hangs a little on its
-  length): a minute in 100 waits against one, 0.7% of the deepest pigment
-  at most on cold-pressed paper, 1.7% on a tilted board; on xuan, 4.4% at
-  one pixel of the rim (0.3% on average over the ring), 2% with the
-  limit on wicking a quarter as long, 0.8% with it a sixteenth (at 16
-  times the steps).
 - **How a stroke is cut** shows little: slices of 0.025 to 0.2 s and
   steps of 0.25 to 4 px move a dried stroke by 1% of its pigment on
   average on cold-pressed and rough paper, and by at most 3 to 4% over

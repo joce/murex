@@ -6,6 +6,7 @@ by whole pixels, and measures the same in millimetres at every scale."""
 
 # cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift
 
+import itertools
 import math
 
 import numba
@@ -441,6 +442,50 @@ def test_how_a_wait_is_cut_shows_little_in_a_dried_wash(paper, tilt, most, mean)
         differs = np.abs(cut - whole)
         assert differs.max() < most * whole.max()
         assert differs.sum() < mean * whole.sum()
+
+
+def _fronts(pigment: np.ndarray, sectors: int = 16) -> np.ndarray:
+    """How far out, px, a wash's pigment (64 px square, centred) falls to
+    half its rim's peak, in each of ``sectors`` sectors about its middle:
+    its ring-averaged profile in half pixels, the crossing interpolated."""
+    y, x = np.mgrid[0:64, 0:64]
+    r = np.hypot(y + 0.5 - 32, x + 0.5 - 32)
+    angle = np.arctan2(y + 0.5 - 32, x + 0.5 - 32)
+    edges = np.arange(0.0, 32.5, 0.5)
+    out = []
+    for a in np.linspace(-np.pi, np.pi, sectors + 1)[:-1]:
+        inside = (angle >= a) & (angle < a + 2 * np.pi / sectors)
+        mids, profile = [], []
+        for lo, hi in itertools.pairwise(edges):
+            ring = inside & (r >= lo) & (r < hi)
+            if ring.any():
+                mids.append(0.5 * (lo + hi))
+                profile.append(pigment[ring].mean())
+        k = int(np.argmax(profile))
+        half, found = 0.5 * profile[k], np.nan
+        for i in range(k, len(profile) - 1):
+            if profile[i] >= half > profile[i + 1]:
+                share = (profile[i] - half) / (profile[i] - profile[i + 1])
+                found = mids[i] + share * (mids[i + 1] - mids[i])
+                break
+        out.append(found)
+    return np.array(out)
+
+
+@pytest.mark.parametrize(
+    "paper", [papers.XUAN, papers.COLD_PRESSED], ids=["xuan", "cold"]
+)
+def test_how_a_wait_is_cut_hardly_moves_the_front_a_wash_dries_to(paper):
+    # (where the dried pigment falls to half its rim's peak, in 16 sectors
+    # about the wash's middle: a minute in 100 waits against one moves it by
+    # 0.014 px at most on xuan, where the water's front in the fibres sets
+    # it, and 0.0024 px on cold-pressed; by 0.0002 and 0.001 px on average.
+    # A pixel of the rim on xuan moves by 4.4% of the deepest pigment.)
+    _, whole, _ = _cut(paper, 0.0, 1)
+    _, cut, _ = _cut(paper, 0.0, 100)
+    moved = np.abs(_fronts(cut) - _fronts(whole))
+    assert np.isfinite(moved).all()
+    assert moved.max() < 0.05
 
 
 def test_how_a_wait_is_cut_shows_little_in_what_runs_off():
