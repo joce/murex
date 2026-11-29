@@ -153,5 +153,6 @@ class Watercolour(Pigment):
                     mirror=mirror,
                     settles=speed,
                     passes=mt.passes(d),
+                    grain=d,
                 )
         return out

@@ -50,43 +50,50 @@ def reflectance(s: Surface) -> np.ndarray:
     layers = s.layers
     if layers is None:
         return out
-    held = layers.held
-    places = np.flatnonzero(held.tiles[: held.used, 0] >= 0)
-    if places.size == 0:
+    # (the tiles where anything is held: strata, or the wet layer)
+    tiles = [
+        pool.tiles[: pool.used][pool.tiles[: pool.used, 0] >= 0]
+        for pool in (layers.held, layers.wet)
+    ]
+    tiles = np.unique(np.concatenate(tiles), axis=0)
+    if tiles.size == 0:
         return out
     shape = s._standing.shape
     padded = np.zeros((*shape, N), np.float32)
     padded[: s.height, : s.width] = out
     cap = np.ones(shape, np.float64)
     cap[: s.height, : s.width] = s.maps.capacity
-    for first in range(0, places.size, BATCH):
-        batch = places[first : first + BATCH]
-        tiles = held.tiles[batch]
-        R = gather(padded, tiles).astype(np.float64)
-        _batch(s, layers, batch, tiles, R, gather(cap, tiles))
-        scatter(padded, tiles, R.astype(np.float32))
+    for first in range(0, len(tiles), BATCH):
+        batch = tiles[first : first + BATCH]
+        R = gather(padded, batch).astype(np.float64)
+        _batch(s, layers, batch, R, gather(cap, batch))
+        scatter(padded, batch, R.astype(np.float32))
     return padded[: s.height, : s.width].copy()
 
 
-def _batch(s: Surface, layers, batch, tiles, R, cap) -> None:
-    """Lay what is held over the tiles ``tiles`` (places ``batch`` of the
-    strata's pool) on their reflectance ``R``, in place."""
+def _batch(s: Surface, layers, tiles, R, cap) -> None:
+    """Lay what is held over the tiles ``tiles`` on their reflectance ``R``,
+    in place."""
     from .surface import FILL_DEPTH, STRATA, gather
 
-    wet_places = layers.wet.slot[tiles[:, 0], tiles[:, 1]]
-    has_wet = wet_places >= 0
     shape = R.shape[:3]
 
-    def wet_part(a):
-        """The wet layer's array ``a`` over the tiles (zeros where none)."""
-        out = np.zeros((*shape, a.shape[-1]))
-        out[has_wet] = a[wet_places[has_wet]]
+    def part(pool, a):
+        """The pool's array ``a`` over the tiles (zeros where none)."""
+        places = pool.slot[tiles[:, 0], tiles[:, 1]]
+        out = np.zeros((*shape, *a.shape[3:]), a.dtype)
+        out[places >= 0] = a[places[places >= 0]]
         return out
+
+    def wet_part(a):
+        return part(layers.wet, a).astype(np.float64)
+
+    has_wet = layers.wet.slot[tiles[:, 0], tiles[:, 1]] >= 0
 
     wet_w = gather(s._wet, tiles)
     h = gather(s._standing, tiles)
     # the stain, in the fibres: wet as far as they are full
-    stain = layers.stain[batch][..., : mt.SHARED_PACK].astype(np.float64)
+    stain = part(layers.held, layers.stain)[..., : mt.SHARED_PACK].astype(np.float64)
     if layers.soaked is not None:
         stain = stain + wet_part(layers.soaked)[..., : mt.SHARED_PACK]
     full = np.clip(wet_w / cap, 0.0, 1.0)
@@ -94,12 +101,16 @@ def _batch(s: Surface, layers, batch, tiles, R, cap) -> None:
     _lay(R, stain, stain[..., mt.IV] > 0.0, sigma)
     # what is buried
     if layers.buried is not None:
-        B = layers.buried[batch].astype(np.float64)
+        # (none where nothing is held: a film that lets all through)
+        B = part(layers.held, layers.buried).astype(np.float64)
+        B[..., 2, :] += (
+            layers.held.slot[tiles[:, 0], tiles[:, 1]][:, None, None, None] < 0
+        )
         up, down, through = B[..., 0, :], B[..., 1, :], B[..., 2, :]
         R[...] = up + through * through * R / (1.0 - down * R)
     # the strata
-    count = layers.count[batch]
-    strata = layers.strata[batch]
+    count = part(layers.held, layers.count)
+    strata = layers.strata.tiles(layers.held.slot[tiles[:, 0], tiles[:, 1]])
     for k in range(STRATA):
         on = count > k
         if on.any():

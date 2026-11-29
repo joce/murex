@@ -19,7 +19,7 @@ water's and air's (:func:`wet_scattering`). Numbers name their entries in
 ``docs/aquarelle/references.md``; estimates say so.
 """
 
-# cspell:ignore dryingshift openstax IALC ILOOSE IMIR IPASS ISET ISOL IWAX
+# cspell:ignore dryingshift openstax IALC IGRAIN ILOOSE IMIR IPASS ISET ISOL IWAX
 
 from __future__ import annotations
 
@@ -78,6 +78,7 @@ IS, ISW, IV, ISOL, IMIR, ISET, IPASS = (
     _flow.ISET,
     _flow.IPASS,
 )
+IGRAIN = _flow.IGRAIN
 WET_PACK = _flow.WET_PACK
 IALC, IWAX, ILOOSE = _flow.IALC, _flow.IWAX, _flow.ILOOSE
 STRATUM_PACK = _flow.STRATUM_PACK
@@ -273,6 +274,7 @@ def pack(
     mirror: float = 0.0,
     settles: float = 0.0,
     passes: float = 1.0,
+    grain: float = 0.0,
 ) -> np.ndarray:
     """A pack of matter (:data:`WET_PACK`): ``volume`` of a pigment of
     absorption ``K`` (per band) and scattering ``S`` per unit volume, which
@@ -280,7 +282,8 @@ def pack(
     ``soluble`` of the volume is taken up again by water once dry, whose
     grains' surfaces send back ``mirror`` of the light where they meet air
     (:func:`mirrors`), whose particles settle at ``settles`` mm/s and
-    ``passes`` of which go into the fibres with the water."""
+    ``passes`` of which go into the fibres with the water, and which are
+    ``grain`` um across."""
     out = np.zeros(WET_PACK)
     out[:N] = np.asarray(K, dtype=np.float64) * volume
     out[IS] = S * volume
@@ -290,4 +293,5 @@ def pack(
     out[IMIR] = mirror * volume
     out[ISET] = settles * volume
     out[IPASS] = passes * volume
+    out[IGRAIN] = grain * volume
     return out

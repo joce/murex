@@ -61,7 +61,7 @@ of at most :data:`CHUNK` columns that run over the same rows, all in one
 column of tiles. Tiles are (tile row, tile column, place in the pool).
 """
 
-# cspell:ignore IALC ILOOSE IMIR IPASS ISET ISOL IWAX openstax
+# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS ISET ISOL IWAX openstax
 
 from __future__ import annotations
 
@@ -96,12 +96,14 @@ N = 24
 #: its grains (S_WET), its volume (V), the volume of it that water takes up
 #: again once it has dried (SOLUBLE), how much light its grains' surfaces
 #: send back where they meet air (MIRROR, the Fresnel reflectance times the
-#: volume), and two extensive properties of the particles, each times their
-#: volume: how fast they settle (SETTLE, mm/s) and the share of them small
-#: enough to go into the fibres with the water (PASS). Every part is
-#: extensive: summed over the matter there.
+#: volume), and three extensive properties of the particles, each times their
+#: volume: how fast they settle (SETTLE, mm/s), the share of them small
+#: enough to go into the fibres with the water (PASS), and how large they
+#: are (GRAIN, their diameter, um). Every part is extensive: summed over
+#: the matter there.
 IS, ISW, IV, ISOL, IMIR, ISET, IPASS = N, N + 1, N + 2, N + 3, N + 4, N + 5, N + 6
-WET_PACK = N + 7
+IGRAIN = N + 7
+WET_PACK = N + 8
 #: A stratum (and the stain in the fibres) packs the whole of the wet
 #: layer's pack, so that water taking it up again finds its particles as
 #: they were, then what later tools ask of it: the volume soluble in
@@ -722,12 +724,12 @@ def _fluxes(h, a, cp, cm, faces):
 
 
 @flow
-def water_rows(h, b, op, pin, width, cos_tilt, k, faces, lines, work):
+def water_rows(h, b, op, pin, width, cos_tilt, k, faces, lines, rooms):
     """The implicit step of the standing water ``h`` along each row line, in
     place; ``faces`` (rows, cols + 1) the flux across each face (see
     :func:`_water_line`; a line's ends are the sheet's edges where it
     reaches them, ``width`` px wide). ``k`` is ``dt g / (3 nu dx2)`` for the
-    step. ``work`` is room to work in, (lines, 7, longest + 1)."""
+    step. ``rooms`` is how many rows of room a line works in (7)."""
     for i in prange(lines.shape[0]):
         r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
         n = c1 - c0
@@ -735,7 +737,7 @@ def water_rows(h, b, op, pin, width, cos_tilt, k, faces, lines, work):
             for j in range(c0, c1 + 1):
                 faces[r, j] = 0.0
             continue
-        line = work[i]
+        line = np.empty((rooms, n + 1))
         _water_line(
             h[r, c0:c1],
             b[r, c0:c1],
@@ -758,9 +760,9 @@ def water_rows(h, b, op, pin, width, cos_tilt, k, faces, lines, work):
 
 
 @flow
-def water_columns(h, b, drop, op, pin, height, cos_tilt, k, faces, chunks, work):
+def water_columns(h, b, drop, op, pin, height, cos_tilt, k, faces, chunks, rooms):
     """:func:`water_rows` down each chunk of columns: ``faces`` (rows + 1,
-    cols), ``work`` (chunks, CHUNK, 11, longest + 1). ``drop`` is how far
+    cols), ``rooms`` 11. ``drop`` is how far
     the board falls from one row to the next, mm (its tilt: written apart
     from the relief, so that a wash moved down by whole pixels is worked
     out to the same bits). Each column is copied into a line of its own and
@@ -768,8 +770,9 @@ def water_columns(h, b, drop, op, pin, height, cos_tilt, k, faces, chunks, work)
     for i in prange(chunks.shape[0]):
         c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
         n = r1 - r0
+        block = np.empty((c1 - c0, rooms, n + 1))
         for c in range(c0, c1):
-            line = work[i, c - c0]
+            line = block[c - c0]
             depth, under, opened, crossing = line[7], line[8], line[9], line[10]
             busy = False
             for j in range(n):
@@ -906,19 +909,18 @@ def _row_holds(M, slot, r, c0, c1):
 
 
 @flow
-def carry_rows(M, slot, h_new, unit, faces, lines, work):
+def carry_rows(M, slot, h_new, unit, faces, lines, rooms):
     """Carry the matter suspended in the water (``M``, a pool of one class;
     ``slot`` its map) along each row line with the water's fluxes ``faces``
     (from :func:`water_rows`), implicit and upwind, in place. Conserved: the
     matrix's columns sum to one. With ``unit``, every depth is taken as 1
-    (``faces`` are then shares of each pixel's matter). ``work``: (lines, 4,
-    longest + 1)."""
+    (``faces`` are then shares of each pixel's matter). ``rooms``: 4."""
     for i in prange(lines.shape[0]):
         r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
         n = c1 - c0
         if not _row_holds(M, slot, r, c0, c1):
             continue
-        line = work[i]
+        line = np.empty((rooms, n + 1))
         lower, upper, inv, depth = line[0][:n], line[1][:n], line[2][:n], line[3][:n]
         for j in range(n):
             depth[j] = 1.0 if unit else h_new[r, c0 + j]
@@ -956,14 +958,15 @@ def _solve_row(M, slot, r, c0, n, lower, inv, upper):
 
 
 @flow
-def carry_columns(M, slot, h_new, unit, faces, chunks, work):
+def carry_columns(M, slot, h_new, unit, faces, chunks, rooms):
     """:func:`carry_rows` down each chunk of columns; ``faces`` (rows + 1,
-    cols); ``work`` (chunks, CHUNK, 5, longest + 1). Each chunk goes
+    cols); ``rooms`` 5. Each chunk goes
     forward row by row over its columns, then back: the parts of a pixel lie
     side by side in memory, and so do the chunk's pixels."""
     for i in prange(chunks.shape[0]):
         c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
         n = r1 - r0
+        block = np.empty((c1 - c0, rooms, n + 1))
         moving = np.zeros(c1 - c0, np.bool_)
         any_moving = False
         tx = c0 // TILE
@@ -976,7 +979,7 @@ def carry_columns(M, slot, h_new, unit, faces, chunks, work):
                     break
             if not held:
                 continue
-            line = work[i, c - c0]
+            line = block[c - c0]
             depth, crossing = line[3], line[4]
             for j in range(n):
                 depth[j] = 1.0 if unit else h_new[r0 + j, c]
@@ -987,7 +990,7 @@ def carry_columns(M, slot, h_new, unit, faces, chunks, work):
             )
             any_moving = any_moving or moving[c - c0]
         if any_moving:
-            _carry_chunk(M, slot, work[i], c0, c1, r0, r1, moving)
+            _carry_chunk(M, slot, block, c0, c1, r0, r1, moving)
 
 
 @plain
@@ -1076,29 +1079,28 @@ def _disperse_factors(h, ramp, k, lower, upper, inv):
 
 
 @flow
-def disperse_rows(M, slot, h, ramp, k, lines, work):
+def disperse_rows(M, slot, h, ramp, k, lines, rooms):
     """What the water carries (``M``, a pool of one class) spreads in it
     along each row line, implicit (see :func:`_disperse_factors`), in
-    place: conserved, nothing below zero. ``work``: (lines, 4, longest +
-    1)."""
+    place: conserved, nothing below zero. ``rooms``: 4."""
     for i in prange(lines.shape[0]):
         r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
         n = c1 - c0
         if not _row_holds(M, slot, r, c0, c1):
             continue
-        line = work[i]
+        line = np.empty((rooms, n + 1))
         lower, upper, inv = line[0][:n], line[1][:n], line[2][:n]
         if _disperse_factors(h[r, c0:c1], ramp, k, lower, upper, inv):
             _solve_row(M, slot, r, c0, n, lower, inv, upper)
 
 
 @flow
-def disperse_columns(M, slot, h, ramp, k, chunks, work):
-    """:func:`disperse_rows` down each chunk of columns; ``work`` (chunks,
-    CHUNK, 5, longest + 1)."""
+def disperse_columns(M, slot, h, ramp, k, chunks, rooms):
+    """:func:`disperse_rows` down each chunk of columns; ``rooms`` 5."""
     for i in prange(chunks.shape[0]):
         c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
         n = r1 - r0
+        block = np.empty((c1 - c0, rooms, n + 1))
         moving = np.zeros(c1 - c0, np.bool_)
         any_moving = False
         tx = c0 // TILE
@@ -1111,7 +1113,7 @@ def disperse_columns(M, slot, h, ramp, k, chunks, work):
                     break
             if not held:
                 continue
-            line = work[i, c - c0]
+            line = block[c - c0]
             depth = line[3]
             busy = False
             for j in range(n):
@@ -1124,7 +1126,7 @@ def disperse_columns(M, slot, h, ramp, k, chunks, work):
                 )
             any_moving = any_moving or moving[c - c0]
         if any_moving:
-            _carry_chunk(M, slot, work[i], c0, c1, r0, r1, moving)
+            _carry_chunk(M, slot, block, c0, c1, r0, r1, moving)
 
 
 # -- wicking in the fibres ---------------------------------------------------
@@ -1229,16 +1231,16 @@ def _wick_try(w, cap, faces, theta, lower, diag, upper, change):
 
 
 @flow
-def wick_rows(w, cap, diff, dt, power, lines, work):
+def wick_rows(w, cap, diff, dt, power, lines, rooms):
     """The water in the fibres wicks along each row line for ``dt`` s (see
     :func:`_wick_line`). ``diff`` is the conductance of the face after each
-    pixel along the row, a second; ``work`` (lines, 5, longest + 1)."""
+    pixel along the row, a second; ``rooms`` 5."""
     for i in prange(lines.shape[0]):
         r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
         n = c1 - c0
         if not _any_positive(w[r, c0:c1]):
             continue
-        line = work[i]
+        line = np.empty((rooms, n + 1))
         _wick_line(
             w[r, c0:c1],
             w[r, c0:c1],
@@ -1255,15 +1257,15 @@ def wick_rows(w, cap, diff, dt, power, lines, work):
 
 
 @flow
-def wick_columns(w, cap, diff, dt, power, chunks, work):
+def wick_columns(w, cap, diff, dt, power, chunks, rooms):
     """:func:`wick_rows` down each chunk of columns; ``diff`` is the
-    conductance of the face below each pixel; ``work`` (chunks, CHUNK, 9,
-    longest + 1)."""
+    conductance of the face below each pixel; ``rooms`` 9."""
     for i in prange(chunks.shape[0]):
         c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
         n = r1 - r0
+        block = np.empty((c1 - c0, rooms, n + 1))
         for c in range(c0, c1):
-            line = work[i, c - c0]
+            line = block[c - c0]
             held, room, cond = line[5][:n], line[6][:n], line[7][:n]
             for j in range(n):
                 held[j] = w[r0 + j, c]

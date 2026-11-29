@@ -603,9 +603,11 @@ def test_a_glaze_mixes_as_layers_do_and_a_wash_laid_into_a_wet_one_as_paint(pape
 
 @SMOOTH_AND_ROUGH
 def test_a_wet_brush_over_a_dry_wash_disturbs_it_a_little(paper):
-    # (behaviour 7. The model's: a stroke of clear water over dried
-    # ultramarine moves 2% of its pigment on cold-pressed paper, 7% on
-    # rough, and lifts 1% and 2% of it into the brush.)
+    # (behaviour 7, no reference: present and of the right sign. The
+    # model's: a stroke of clear water over dried ultramarine moves 0.4% of
+    # its pigment on cold-pressed paper and 0.5% on rough, and lifts 0.04%
+    # of it into the brush: water works the top grains of a wash, and the
+    # pass is over before it has softened much.)
     surface = Surface(160, 120, paper, seed=1, air=ROOM)
     lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
     surface.dry()
@@ -617,7 +619,7 @@ def test_a_wet_brush_over_a_dry_wash_disturbs_it_a_little(paper):
     after = _pigment(surface)
     band = (slice(54, 66), slice(40, 120))
     moved = np.abs(after - before)[band].sum() / before[band].sum()
-    assert 0.005 < moved < 0.15
+    assert 0.002 < moved < 0.15
     assert held.pigment > 0.0
 
 
@@ -1095,3 +1097,243 @@ def test_a_stroke_runs_off_every_edge_of_the_sheet(wetness):
     assert st._span(-40, 65, 120) == (0, 65)
     assert st._span(100, 65, 120) == (55, 120)
     assert st._span(10, 65, 40) == (0, 40)
+
+
+# -- what joins the strata -----------------------------------------------------
+
+
+def _kept_apart(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sf, "_joins", lambda new, stack, count: np.zeros((len(new), sf.STRATA))
+    )
+
+
+@SMOOTH_AND_ROUGH
+def test_a_glaze_never_sinks_under_a_stratum_of_another_paint(paper, monkeypatch):
+    # (review 5, J1: ultramarine, a glaze of burnt sienna, then one of
+    # ultramarine, each dried: the third lies on the sienna, a stratum of
+    # its own, and is seen as one kept apart is; where it had joined the
+    # first, under the sienna, Delta E 7.4 at a load of 0.3)
+    def seen(load, apart):
+        surface = Surface(120, 100, paper, seed=1, air=ROOM)
+        for paint_, laid in (
+            (palette.ULTRAMARINE, 0.5),
+            (palette.BURNT_SIENNA, 0.15),
+            (palette.ULTRAMARINE, load),
+        ):
+            if apart and paint_ is palette.ULTRAMARINE and laid == load:
+                _kept_apart(monkeypatch)
+            lay_wash(surface, paint_, depth=0.15, load=laid)
+            surface.dry()
+        monkeypatch.undo()
+        layers = surface.layers
+        assert layers is not None
+        R = surface.reflectance()[25:75, 30:90].reshape(-1, sp.N_BANDS).mean(axis=0)
+        return _lab(R), layers.sheet("count")[25:75, 30:90]
+
+    for load in (0.05, 0.3):
+        lab, count = seen(load, False)
+        kept, _ = seen(load, True)
+        assert (count == 3).mean() > 0.99
+        assert np.abs(lab - kept).max() < 0.5
+
+
+def _stratum(paint_, volume: float) -> np.ndarray:
+    row = np.zeros(mt.STRATUM_PACK)
+    row[: mt.WET_PACK] = paint_.classes().sum(axis=0) * volume
+    return row
+
+
+def test_what_joins_moves_smoothly_with_the_deposit_over_strata_of_alike_paints():
+    # (review 5, J2: the deposit is taken as made of the strata by
+    # non-negative least squares, whose solution is unique: over strata of
+    # paints alike, deposits along a line, and nudged by an ulp, share out
+    # alike; where the best set was chosen by another measure than the
+    # least squares' own, the shares jumped by up to 0.5 across a gap of
+    # 6e-17)
+    rng = np.random.default_rng(5)
+    alike = [
+        [palette.ULTRAMARINE, palette.PHTHALO_BLUE, palette.CERULEAN],
+        [palette.PHTHALO_GREEN, palette.VIRIDIAN],
+        [palette.PHTHALO_BLUE, palette.ULTRAMARINE],
+        [palette.QUINACRIDONE, palette.BURNT_SIENNA, palette.CADMIUM_YELLOW],
+    ]
+    for paints in alike:
+        for _ in range(10):
+            stack = np.zeros((1, sf.STRATA, mt.STRATUM_PACK))
+            for k, paint_ in enumerate(paints):
+                stack[0, k] = _stratum(paint_, rng.uniform(0.05, 1.0))
+            count = np.array([len(paints)])
+            ends = rng.uniform(0.0, 1.0, (2, len(paints)))
+
+            def deposit(t, w0=ends[0], w1=ends[1], paints=paints):
+                row = np.zeros(mt.SHARED_PACK)
+                for p, a, b in zip(paints, w0, w1, strict=True):
+                    row += _stratum(p, 0.05 * ((1 - t) * a + t * b))[: mt.SHARED_PACK]
+                return row
+
+            line = np.array([deposit(t) for t in np.linspace(0.0, 1.0, 401)])
+            x = line[:, sf._SEEN]
+            vols = stack[0, :, mt.IV]
+            C = np.repeat(
+                stack[:, :, sf._SEEN] / np.maximum(vols, 1e-300)[None, :, None],
+                len(line),
+                0,
+            )
+            valid = np.repeat((np.arange(sf.STRATA) < count[0])[None], len(line), 0)
+            C[~valid] = 0.0
+            amounts = sf._made_of(x, C, valid)
+            steps = np.abs(np.diff(amounts, axis=0)).sum(axis=1)
+            assert steps.max() < 0.02 * 0.05
+            shares = sf._joins(
+                line, np.repeat(stack, len(line), 0), np.repeat(count, len(line))
+            )
+            nudged = sf._joins(
+                line * (1.0 + 2.0**-52),
+                np.repeat(stack, len(line), 0),
+                np.repeat(count, len(line)),
+            )
+            assert np.abs(shares - nudged).max() < 1e-9
+
+
+def _stack_of(surface: Surface, box) -> list[np.ndarray]:
+    """Each stratum's absorption per volume, over ``box``, where it lies."""
+    layers = surface.layers
+    assert layers is not None
+    strata = layers.sheet("strata")[box].astype(np.float64)
+    count = layers.sheet("count")[box]
+    out = []
+    for k in range(int(count.max())):
+        on = count > k
+        out.append(
+            strata[..., k, : sp.N_BANDS][on].sum(0) / strata[..., k, mt.IV][on].sum()
+        )
+    return out
+
+
+def _share_of(K: np.ndarray, under, over) -> float:
+    """The share of ``over``'s absorption in ``K`` (least squares over the
+    two paints')."""
+    A = np.stack([under.K, over.K], axis=1)
+    a = np.linalg.lstsq(A, K, rcond=None)[0]
+    return float(a[1] / a.sum())
+
+
+def test_each_stratum_takes_back_its_own_pigment():
+    # (review 5, J3: burnt sienna under ultramarine, then clear glazes and
+    # damp scrubs, each dried: each stratum takes back its own part of what
+    # the water lifted and laid again, and stays its own paint. What the
+    # water lifted from the sienna through the ultramarine dries over it,
+    # a veil of its own, which what is lifted of it later goes back to, and
+    # through which what is lifted of the ultramarine goes back to that:
+    # nothing is baked. Where each stratum took a share of the whole
+    # deposit, after twelve glazes the sienna held 0.0052 ultramarine and
+    # the ultramarine 0.0232 sienna.)
+    surface = Surface(120, 100, papers.COLD_PRESSED, seed=1, air=ROOM)
+    lay_wash(surface, palette.BURNT_SIENNA, depth=0.15, load=0.5)
+    surface.dry()
+    lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.2)
+    surface.dry()
+    box = (slice(30, 70), slice(30, 90))
+    start = _stack_of(surface, box)
+    first = _share_of(start[1], palette.BURNT_SIENNA, palette.ULTRAMARINE)
+    for _ in range(6):
+        surface.lay_water(0.2)
+        surface.dry()
+        layers = surface.layers
+        assert layers is not None and layers.buried is None
+    strata = _stack_of(surface, box)
+    assert _share_of(strata[0], palette.BURNT_SIENNA, palette.ULTRAMARINE) < 2e-3
+    now = _share_of(strata[1], palette.BURNT_SIENNA, palette.ULTRAMARINE)
+    assert abs(now - first) < 4e-3
+
+
+def _lift_of(paints, monkeypatch, apart: bool, paper=papers.COLD_PRESSED) -> float:
+    """``paints`` (paint, load), each dried over the one before (kept as
+    strata apart, or as they join): the share of the band's pigment a damp
+    scrub and a thirsty lift take."""
+    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    for k, (paint_, load) in enumerate(paints):
+        if apart and k:
+            _kept_apart(monkeypatch)
+        lay_wash(surface, paint_, depth=0.15, load=load)
+        surface.dry()
+    monkeypatch.undo()
+    band = (slice(54, 66), slice(40, 120))
+    before = _pigment(surface)[band].sum()
+    held = HeldBrush(brushes.ROUND_12)
+    held.rinse(0.35)
+    paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
+    held.rinse(0.05)
+    paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
+    surface.dry()
+    return float(1.0 - _pigment(surface)[band].sum() / before)
+
+
+@SMOOTH_AND_ROUGH
+def test_a_paint_lifts_as_much_joined_as_in_strata_apart(paper, monkeypatch):
+    # (review 5, J4: water works a dried wash to a depth of its grains
+    # (surface.SHIELD), into one stratum as into several: a paint glazed
+    # over itself, joined into one stratum or kept as two, gives up as
+    # much to a scrub, to a part in a thousand; where the top stratum gave
+    # up all its soluble part and the one under it was shielded, a mixture
+    # joined lifted 0.0144 and apart 0.0064)
+    for paints in (
+        [(palette.ULTRAMARINE, 0.3), (palette.ULTRAMARINE, 0.3)],
+        [(palette.CERULEAN, 0.4), (palette.CERULEAN, 0.2)],
+    ):
+        joined = _lift_of(paints, monkeypatch, False, paper)
+        apart = _lift_of(paints, monkeypatch, True, paper)
+        assert joined > 0.01
+        assert joined == pytest.approx(apart, rel=1e-3)
+    # (a mixture glazed over itself joins as far as the two layers' colours
+    # are alike; each layer holds the two paints as the staining sorted
+    # them, and joined they are one: the model's, joined against apart,
+    # 0.91 on cold-pressed and 0.89 on rough)
+    mixture = [(palette.ULTRAMARINE, 1.0), (palette.BURNT_SIENNA, 1.0)]
+    joined = _lift_of([(mixture, 0.3), (mixture, 0.3)], monkeypatch, False, paper)
+    apart = _lift_of([(mixture, 0.3), (mixture, 0.3)], monkeypatch, True, paper)
+    assert joined == pytest.approx(apart, rel=0.15)
+
+
+def test_alike_paints_join_only_as_far_as_they_are_one_paint(monkeypatch):
+    # (review 5, J5: a glaze joins the stratum it lies on as far as its
+    # colour and its grains are that stratum's: viridian over phthalo green,
+    # alike in colour but not in grain, ultramarine over phthalo blue and
+    # phthalo blue over ultramarine stay apart; and, joined or apart, a
+    # paint alike gives up as much: a blue a little greener than
+    # ultramarine, of its particles, over ultramarine. Where colour alone
+    # was weighed, viridian joined phthalo green wholly and lifted 20 to
+    # 26% more)
+    def count_of(under, over):
+        surface = Surface(120, 100, papers.COLD_PRESSED, seed=1, air=ROOM)
+        lay_wash(surface, under, depth=0.15, load=0.5)
+        surface.dry()
+        lay_wash(surface, over, depth=0.15, load=0.2)
+        surface.dry()
+        layers = surface.layers
+        assert layers is not None
+        return float((layers.sheet("count")[25:75, 30:90] == 2).mean())
+
+    for under, over in (
+        (palette.PHTHALO_GREEN, palette.VIRIDIAN),
+        (palette.PHTHALO_BLUE, palette.ULTRAMARINE),
+        (palette.ULTRAMARINE, palette.PHTHALO_BLUE),
+    ):
+        assert count_of(under, over) > 0.99
+    greener = Watercolour(
+        "#264eaf",
+        0.3,
+        sizes=palette.ULTRAMARINE.sizes,
+        density=palette.ULTRAMARINE.density,
+        index=palette.ULTRAMARINE.index,
+    )
+    # (it joins: 0.99 of it)
+    stack = np.zeros((1, sf.STRATA, mt.STRATUM_PACK))
+    stack[0, 0] = _stratum(palette.ULTRAMARINE, 0.5)
+    glaze = _stratum(greener, 0.2)[None, : mt.SHARED_PACK]
+    assert sf._joins(glaze, stack, np.array([1]))[0, 0] > 0.95
+    paints = [(palette.ULTRAMARINE, 0.3), (greener, 0.3)]
+    joined = _lift_of(paints, monkeypatch, False)
+    apart = _lift_of(paints, monkeypatch, True)
+    assert joined == pytest.approx(apart, rel=0.1)
