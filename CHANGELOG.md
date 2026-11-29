@@ -27,23 +27,43 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   (they were huile's `_geometry.py` and `_hair.py`; huile's pictures are
   unchanged, its bench identical on every scene).
 - `Surface.water_taken` and `pigment_taken`: what tools took back, in the
-  books. A stratum under standing water softens as far as it is soluble
-  (`SOFTEN_TIME`); what is lifted of it comes from its soluble part, so no
-  more is lifted than was soluble. The water running over pigment settled
-  and still wet lifts it (`LIFT_RUN`), and over a dried stratum no more
-  than 5% of its soluble part between two times it dries (`RUN_LIFTS`): a glaze
-  leaves the layer under it. A deposit drying on the strata goes back to
-  them as far as it is made of what they are made of (pigment the water
-  lifted from them: `JOINS`), and what is left of it joins the top one as
-  far as it is a negligible trace (`TRACE`); water reaches through every
-  stratum over another (`SHIELD`): a dried clear glaze does not shield the
-  wash under it, and a glaze of another paint, however pale, still dries
-  as a stratum of its own. The sheen of dry grains comes from each
-  stratum as far as those over it leave it bare: a thin glaze no longer
-  takes away the sheen of the wash under it. In water deep enough to shine, the fine
-  pigment spreads (`DISPERSE`). `Watercolour`'s `soluble` defaults to an
-  estimate from its particles' sizes (`matter.redissolves`): the paints
-  that stain are the less soluble once dry.
+  books; while a stroke is laid its books are kept per pixel and counted
+  once it is, so they show little how it was cut. The paper a stroke
+  meets has soaked, and its pigment settled, up to the time the brush
+  reaches it within the slice (`Surface._soak_to`): a dry brush and a
+  stroke on xuan show their slices by under 1.5%. A stratum under standing
+  water softens as far as it is soluble (`SOFTEN_TIME`); what is lifted of
+  it comes from its soluble part, so no more is lifted than was soluble,
+  and goes back into the water as the class it was laid in (each stratum
+  keeps its dissolved and its heavy part). Water works a dried wash to a
+  depth of its grains (`SHIELD`, `SHIELD_GRAIN`, the pack's new `GRAIN`):
+  the coarse paints lift the more readily, and a stratum gives up as much
+  as the same pigment in strata apart. The water running over pigment
+  settled and still wet lifts it (`LIFT_RUN`), and over a dried stratum
+  no more than 5% of its soluble part between two times it dries
+  (`RUN_LIFTS`): a glaze leaves the layer under it. A deposit drying on
+  the strata lies on the top one and joins them as far as its colour and
+  its grains are theirs, each stratum taking back its own part (`JOINS`,
+  `GRAINS`; non-negative least squares): pigment the water lifted from a
+  wash goes back to it, and a dried clear glaze does not shield the wash
+  under it. It reaches a stratum under the top one only through a veil
+  (`VEIL`), never through a stratum of another paint; what is left lies
+  as a stratum of its own, joining the top one only as rounding
+  (`TRACE`), or as a trace where a pixel is full (`TRACE_FULL`), where a
+  veil also joins the stratum under it before the bottom one is baked. A
+  glaze of another paint, however pale, dries as a stratum of its own,
+  and so does a paint alike in colour but not in grain. The sheen of dry
+  grains comes from each stratum as far as those over it leave it bare: a
+  thin glaze no longer takes away the sheen of the wash under it. In
+  water deep enough to shine, the fine pigment spreads (`DISPERSE`).
+  `Watercolour`'s `soluble` defaults to an estimate from its particles'
+  sizes (`matter.redissolves`): the paints that stain are the less soluble
+  once dry.
+- Memory: the strata are held only where matter has dried, a level at a
+  time, the wet layer's pool is made smaller as its tiles dry, and what
+  the flow reads of the paper is worked out a tile at a time where water
+  or a brush comes: a flat wash over a quarter sheet peaks at 1.8 GB
+  (round 1, 2.0), a stroke on a sheet of 4800 by 3200 px holds 0.47 GB.
 - `tools/aquarelle/benchmark.py` times two drops at opposite corners and a
   brush stroke across a quarter sheet, and with `--memory` the peak.
 
@@ -128,7 +148,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   over the whole sheet costs about a twentieth more than it did (what the
   running water now lifts and spreads). `Surface.layers`
   holds pools of tiles; `layers.sheet(name)` gives an array over the whole
-  sheet. A stratum keeps the whole of the wet layer's pack
+  sheet. A pack of matter gains the size of its grains (`matter.IGRAIN`,
+  times the volume; `matter.pack(..., grain=)`; `WET_PACK` is
+  `N_BANDS + 8`), and a stratum keeps the whole of it
   (`matter.STRATUM_PACK` is `WET_PACK + 3`). The wicking chooses its
   scheme for each run of wet pixels along a line, not for the whole line.
   A wash laid with `lay_wash` dries a little differently where its water

@@ -4,7 +4,7 @@ Lucas-Washburn says, and evaporates, the edge of the wet area faster; what it
 carries is conserved. It repeats to the bit on any number of threads, moved
 by whole pixels, and measures the same in millimetres at every scale."""
 
-# cspell:ignore IALC IMIR IPASS ISET dryingshift
+# cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift
 
 import math
 

@@ -27,7 +27,7 @@ The numbers here come from the references in ``docs/aquarelle/references.md``,
 each named by its key; the rest are estimates, and say so.
 """
 
-# cspell:ignore dryingshift openstax ISET ISOL
+# cspell:ignore dryingshift openstax IGRAIN ISET ISOL
 
 from __future__ import annotations
 
@@ -2576,7 +2576,8 @@ def _made_of(
     less)."""
     n = x.shape[0]
     scale = DAMP * np.einsum("nkj,nkj->n", C, C)
-    damp = scale[:, None] * (np.ones((n, STRATA)) if damp is None else damp)
+    weights = np.ones((n, STRATA)) if damp is None else damp
+    damping = scale[:, None] * weights
     best = np.einsum("nj,nj->n", x, x)  # (none of it taken: all left over)
     amounts = np.zeros((n, STRATA))
     for mask in range(1, 2**STRATA):
@@ -2585,7 +2586,7 @@ def _made_of(
         if not ok.any():
             continue
         A = C[ok][:, idx, :]
-        d = damp[ok][:, idx]
+        d = damping[ok][:, idx]
         G = A @ A.transpose(0, 2, 1) + np.eye(len(idx))[None] * d[:, :, None]
         a = np.linalg.solve(G, (A @ x[ok][:, :, None]))[:, :, 0]
         r = x[ok] - (a[:, :, None] * A).sum(axis=1)

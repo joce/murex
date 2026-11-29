@@ -524,9 +524,13 @@ def test_a_damp_brush_lifts_what_lies_on_the_fibres_and_leaves_the_stain():
     # (behaviour 6. How readily a paint lifts follows from its particles:
     # those small enough to go into the fibres stain, and once dry the
     # finest stay lodged there with the gum (matter.redissolves, an
-    # estimate). The model's lifted shares on cold-pressed paper: viridian
-    # 0.73, cerulean 0.65, ultramarine 0.64, burnt sienna 0.36, cadmium
-    # yellow 0.17, phthalo blue and green 0.09: in handprint's order.)
+    # estimate); and water works a wash to a depth of its grains, so the
+    # coarse give up more (surface.SHIELD). The model's lifted shares on
+    # cold-pressed paper: viridian 0.72, cerulean 0.66, ultramarine 0.59,
+    # burnt sienna 0.23, cadmium yellow 0.07, phthalo blue and green 0.01:
+    # in handprint's order, and near 1 - St / 4 of its ratings (0.75,
+    # 0.63, 0.5, 0.25, 0.25, 0), cadmium the furthest, which the makers'
+    # charts call less staining than handprint does.)
     lifted = {}
     for paint_ in palette.ALL:
         if paint_.ci not in STAINING:
@@ -590,9 +594,9 @@ def _glazed(paper, how: str):
 
 @SMOOTH_AND_ROUGH
 def test_a_glaze_mixes_as_layers_do_and_a_wash_laid_into_a_wet_one_as_paint(paper):
-    # (behaviour 7. The model's, cold-pressed: the glaze L* 66.8, C* 42.9,
-    # the wash laid wet into wet 62.6 and 39.4, the two mixed and laid as
-    # one 62.1 and 39.6. A glaze of cadmium yellow over phthalo reads green
+    # (behaviour 7. The model's, cold-pressed: the glaze L* 67.1, C* 42.8,
+    # the wash laid wet into wet 62.6 and 39.3, the two mixed and laid as
+    # one 62.2 and 39.7. A glaze of cadmium yellow over phthalo reads green
     # and more saturated than the mixture, as design.md has it, but
     # lighter, not deeper: the cadmium on top scatters, and Kubelka-Munk
     # shows the top layer most. No measurement settles which.)
@@ -672,8 +676,8 @@ def test_a_dry_brush_on_rough_paper_leaves_the_valleys_white(seed):
     # (behaviour 10, no reference: a brush near the end of its charge
     # touches only the peaks of the tooth about it, along the lanes of its
     # hair; the model's at a wetness of 0.08 on rough paper, seeds 1 to 5
-    # and 7: valleys 0.00 touched, peaks 0.69, 0.64, 0.65, 0.80, 0.72,
-    # 0.52. Wet, it covers all: 1.00 and 1.00.)
+    # and 7: valleys 0.00 touched, peaks 0.77, 0.74, 0.75, 0.81, 0.84,
+    # 0.56. Wet, it covers all: 1.00 and 1.00.)
     valleys, peaks = _dry_brush(papers.ROUGH, 0.08, seed)
     assert valleys < 0.05 and peaks > 0.4
     valleys, peaks = _dry_brush(papers.ROUGH, 1.0, seed)
@@ -935,13 +939,13 @@ def _lifted_after(glazes: int, paper) -> float:
 
 @SMOOTH_AND_ROUGH
 def test_a_dried_clear_glaze_does_not_shield_the_wash_under_it(paper):
-    # (clear water over a dried wash leaves a trace of what it lifted; a
-    # trace much thinner than the stratum under it joins it (surface.JOINS),
-    # and water reaches through a thin top stratum to the one under it
-    # (surface.SHIELD): ramps both. The model's, on cold-pressed and rough
-    # paper: 0.1223 and 0.1038 lifted with no glaze, the same under one, and
-    # 0.1223 and 0.1036 under three, where a stratum of its own for each
-    # trace had cut it a hundredfold.)
+    # (clear water over a dried wash leaves a trace of what it lifted, which
+    # goes back to the wash (surface.JOINS), and water works a wash to a
+    # depth of its grains, through a thin top stratum as through the top of
+    # a thick one (surface.SHIELD): ramps both. The model's, on cold-pressed
+    # and rough paper: 0.1039 and 0.0816 lifted with no glaze, 0.1039 and
+    # 0.0815 under one, 0.1039 and 0.0813 under three, where a stratum of its
+    # own for each trace had cut it a hundredfold.)
     bare = _lifted_after(0, paper)
     for glazes in (1, 3):
         assert _lifted_after(glazes, paper) > 0.7 * bare
@@ -951,8 +955,8 @@ def test_a_soluble_paint_scrubbed_and_dried_again_and_again_keeps_yielding():
     # (a paint a third soluble once dry, scrubbed and lifted, then dried, ten
     # times over: what it yields grows round after round, and no more of it
     # is lifted than its soluble share of what the brush works; the model's
-    # share of the sheet's pigment gone after 1, 5 and 10 rounds: 0.0038,
-    # 0.0151, 0.0239)
+    # share of the sheet's pigment gone after 1, 5 and 10 rounds: 0.0030,
+    # 0.0106, 0.0187)
     paint_ = Watercolour(
         "#274daf",
         0.3,
@@ -997,9 +1001,10 @@ def test_a_pale_glaze_then_a_clear_one_leaves_the_wash_within_reach():
     # one, then the lift: the wash's own pigment, laid again, goes back to
     # the strata it came from, and water reaches through a thin glaze. The
     # model's lifted share on cold-pressed paper, under ultramarine glazes
-    # at loads 0 to 0.14: 0.1223 at each; under burnt sienna at 0.02 and
-    # 0.06: 0.1108 and 0.0937; where a thin top stratum had cut it to
-    # 0.0012.)
+    # at loads 0, 0.02, 0.06 and 0.14: 0.1039, 0.1030, 0.1014 and 0.0980
+    # (the glaze joins the wash, which is that much thicker); under burnt
+    # sienna at 0.02 and 0.06: 0.0981 and 0.0863; where a thin top stratum
+    # had cut it to 0.0012.)
     def lifted(paint_, load):
         surface = Surface(160, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
         lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
@@ -1359,8 +1364,8 @@ def test_the_books_of_a_stroke_show_little_how_it_is_cut():
     # (a stroke's books are kept per pixel while it is laid, and counted
     # once it is: what it laid and took back at each pixel all told. A
     # loaded stroke and a thirsty one through a wet wash, in slices of 0.2
-    # and 0.01 s: the model's pigment laid 182.33 and 182.47, taken 58.04
-    # and 58.55, water laid 5.320 and 5.348 uL, taken 4.504 and 4.574;
+    # and 0.01 s: the model's pigment laid 182.39 and 182.47, taken 58.02
+    # and 58.55, water laid 5.323 and 5.348 uL, taken 4.502 and 4.573;
     # where each touch was counted as it came, the pigment taken grew by
     # 45%. The books balance either way.)
     def books(every):

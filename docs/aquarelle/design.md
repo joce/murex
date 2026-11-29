@@ -543,19 +543,47 @@ Where the design above left a choice, round 2 made it so
   within 8 mm of each step, whatever its size. The paper it opens to the
   water around grows with each pass's exposure, so that how a stroke is
   cut does not decide whether its edge's last row opens.
-- **A trace does not shield.** A deposit drying on the strata is taken as
-  made of what they are made of (least squares over their pigments, in
-  amounts not below 0); as far as that explains it (a ramp over what is
-  left unexplained, from 5% to 25% of it) each part goes back to its
-  stratum, and what is left joins the top one as far as it is under a
-  thousandth to a hundredth of it, or lies as a stratum of its own.
-  Water reaches through every stratum over another as exp(-V / 0.1), V
-  their volume. So pigment that water lifted from the strata and laid
-  again goes back to them: a dried glaze of clear water leaves a wash as
-  easy to lift as it was, and many do not bury it. A glaze of another
-  paint, however pale, lies as its own stratum (behaviour 7), and is
-  seen as one. The sheen of dry grains at the surface comes from each
-  stratum as far as those over it leave it bare.
+- **A trace does not shield.** Water works a dried wash to a depth of its
+  grains: what a scrub lifts of a stratum is its soluble part times the
+  mean, over its depth, of exp(-z / L), z the volume over (units of a
+  layer) and L = 0.5 times its grains' size over 3 um (estimates). A
+  stratum gives up as much as the same pigment in strata one over
+  another (to a part in a thousand), and a coarse paint more than a fine
+  one: five damp scrubs take viridian 0.72, cerulean 0.66, ultramarine
+  0.59, burnt sienna 0.23, cadmium yellow 0.07 and phthalo 0.01, near
+  1 - St / 4 of handprint's staining. What is lifted goes back into the
+  water as the class of particle it was laid in: each stratum keeps its
+  dissolved and its heavy part (its fine part is the rest).
+- **A deposit lies on the top stratum.** Drying on the strata, it is taken
+  as made of what they are made of (non-negative least squares over their
+  colours, damped by a billionth so that the solution is unique and moves
+  smoothly as the deposit does); as far as that explains it (a ramp over
+  what is left unexplained, from 5% to 25% of it) and its grains are as
+  large as theirs (within a factor of 2, none past 4), each stratum takes
+  back its own part, of its own colour. It reaches a stratum under the
+  top one only through a veil, strata over it holding 2% of its volume
+  (wholly) to 10% (not at all), never through a stratum of another
+  paint: ultramarine, burnt sienna and ultramarine again are three
+  strata. So pigment that water lifted from the strata and laid again
+  goes back to them: a dried glaze of clear water leaves a wash as easy
+  to lift as it was, and many do not bury it nor move the paint of one
+  stratum into another. What is left lies as a stratum of its own,
+  joining the top one only where it is rounding (a hundred-thousandth of
+  the strata), or, where a pixel holds three, a trace (a thousandth to a
+  hundredth); a fourth makes room by a veil joining the stratum under
+  it, else by burying the bottom one. A glaze of another paint, however
+  pale, lies as its own stratum (behaviour 7), and is seen as one; a
+  paint as coloured as a stratum but of other grains (viridian over
+  phthalo green) does too. The sheen of dry grains at the surface comes
+  from each stratum as far as those over it leave it bare.
+- **The paper a stroke meets.** Within a slice the brush meets the paper
+  as it is when it comes: the water standing where a step falls soaks
+  into the fibres, and what it carries settles, for the time since that
+  pixel was last brought on in the slice (Lucas-Washburn's times add),
+  and the flow after the slice does the rest of the slice's time there.
+  So a dry brush shows its slices by 0.5%, and a stroke on xuan, which
+  drinks in a millisecond, by 1.4%. A stroke's books are kept per pixel
+  while it is laid and counted once it is.
 - **The water's own stirring.** Three things a brush needs of the water,
   which every wet medium shares: the water running over pigment settled
   and still wet (the fine) or over a soft stratum lifts it back, as 1 -
