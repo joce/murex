@@ -111,15 +111,24 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
 - Where a pixel dries, what settled there becomes a stratum on the paper
   (three of them; a fourth buries the bottom one, baked into how it is
   seen), and what went into its fibres a stain.
-- Under water a dried stratum softens again, as far as it is soluble
-  (a watercolour's gum redissolves), in a couple of seconds; what is
-  soft, and the fine pigment settled and still wet, the water running
-  over it lifts back into itself (by the distance it runs), and a brush's
-  hair loosens. So a backrun works: a wetter brush pushes water into a
-  half-dry wash, which lifts the pigment settled there and lays it where
-  it stops, a pale middle with a darker, ragged edge. A wash laid over a
-  dried one is still a layer of its own; a wet brush passed over it
-  disturbs it a little.
+- Under water the soluble part of a dried stratum softens again (a
+  watercolour's gum redissolves), in a couple of seconds. How much of a
+  paint is soluble once dry follows from its particles: those small
+  enough to go into the fibres lodge there with the gum, and stay
+  (phthalo and quinacridone 0.2 soluble, cadmium yellow 0.29, burnt
+  sienna 0.53, ultramarine 0.86, cerulean and viridian 1). What is lifted
+  of a stratum is taken from its soluble part, so no more of it is ever
+  lifted than was soluble. A brush's hair loosens what is soft; the water
+  running over it alone lifts no more than 5% of the soluble part between
+  two times it dries. So a glaze leaves the layer under it nearly as it was:
+  clear water run down a board at 15 degrees over a dried wash moves 2 to
+  4% of the paints that lift most and under half a percent of phthalo,
+  and flat, under 0.3%. The fine pigment settled and still wet, the
+  running water lifts fully (by the distance it runs): so a backrun
+  works, a wetter brush pushing water into a half-dry wash, which lifts
+  the pigment settled there and lays it where it stops, a pale middle with
+  a darker, ragged edge. A wet brush passed over a dried wash disturbs it
+  a little.
 - In water deep enough to shine (0.15 to 0.3 mm) the fine and dissolved
   pigment spread, as their concentration differs: colour touched into a
   wet wash blooms out, the further the wetter the wash, the less the
@@ -181,22 +190,40 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   colour touched into a wash 0.15 mm deep, `lay_wash`'s default, reaches
   half a millimetre past the brush; into one 0.3 mm deep, 2 to 3 mm. No
   physical reference: handprint rates "diffusion" up to an inch.
-- **Lifting** ranks the palette against handprint's staining ratings at
-  0.58 (Spearman): the staining paints (phthalos, 0.37 lifted) lift less
-  than ultramarine (0.56) and burnt sienna (0.53), but cerulean, which
-  handprint finds lifts readily, lifts as little as the phthalos: its
-  coarse grains, loosened, settle again in a fifth of a second, and a
-  brush takes only what the water it takes back carries.
+- **Lifting** follows handprint's staining ratings in order (five damp
+  scrubs and a thirsty lift take viridian 0.73, cerulean 0.65,
+  ultramarine 0.64, burnt sienna 0.36, cadmium yellow 0.17, phthalo blue
+  and green 0.09), but through an estimate: how soluble a paint is once dry, worked
+  out from its particles' sizes (`matter.redissolves`: the finest, those
+  that stain, 0.2 soluble). It is not measured on any paint.
 - **A glaze** of cadmium yellow over phthalo reads green and more
   saturated than the two mixed, but lighter (+4.7 L*), not deeper as
   design.md has it: the cadmium on top scatters. No measurement settles
   which.
-- **Backruns** are present and of the right sign, a pale middle and a ring
-  17% darker than the wash a few millimetres out; how far they branch is
-  the paper's, not measured. No physical reference.
-- **The brush's sizes and how fast it gives** are estimates but for what
-  a size 12 round holds (eclecticlight2015) and the depth of the wash it
-  lays on average (0.023 mm against eclecticlight2015's 0.021).
+- **Backruns** are present and of the right sign: against the same wash
+  untouched, a middle a tenth as dark and a ring 5 to 15% darker a few
+  millimetres out; how far they branch is the paper's, not measured. No
+  physical reference.
+- **Estimates.** Of the brush, only what a size 12 round holds is
+  measured (eclecticlight2015); the rest is estimated, set so that the
+  wash it lays from full to spent is 0.023 mm deep on average against the
+  0.021 that eclecticlight2015's figures give: how fast it gives and takes
+  (`LAYS`, `POOL`, `FIBRES`, `SQUEEZE`), how its water mixes with the
+  paper's (`MIX`) and how hard its hair scrubs (`SCRUB`), when its hair
+  parts (`BRIDGED`, `PARTED`) and how far a dry brush reaches into the
+  tooth (`DRY_REACH`, `WET_REACH`, `PEAKS`, `LANES`), the sizes and pitch
+  of the ready-made brushes, the speed of the hand and the slices. Of the
+  surface, how a dried stratum softens (`SOFTEN_TIME`), what the running
+  water lifts (`LIFT_RUN`, `RUN_LIFTS`), how pigment spreads in deep water
+  (`DISPERSE`), and how soluble each paint is once dry
+  (`matter.redissolves`) are estimates; each says so where it is set.
+- **Mixing counts.** Where a brush's water and the paper's mix, what they
+  carry changes places and their water does not (it is not counted as laid
+  or taken). As a stroke is cut finer, more of the paint goes into the
+  paper and back into the brush, slice after slice, so the pigment counted
+  laid and taken back grows (by up to two thirds for a touch cut in 0.01
+  s slices against 0.2 s) while what stays on the paper, laid less taken,
+  moves by under 1%.
 
 ## What it costs
 
@@ -212,20 +239,31 @@ load moves them by a fifth), round 1's figures beside them:
 
 | Wash, laid and dried | round 2 | round 1 | steps | peak memory |
 | --- | --- | --- | --- | --- |
-| flat ultramarine on cold-pressed | 26 s | 25 s | 154 | 2.1 GB |
+| flat ultramarine on cold-pressed | 26 to 31 s | 25 to 43 s | 154 | 2.1 to 2.3 GB (1.8) |
 | graded burnt sienna, board at 15 degrees | 3 min 31 s | 3 min 22 s | 1305 | 2.0 GB |
 | granulating mixture on rough | 46 s | 42 s | 245 | 2.3 GB |
 | xuan, three drops of phthalo | 22 s | 53 s | 1227 | 0.6 GB |
 | two drops at opposite corners | 0.9 s | 15 s | 136 | 0.3 GB (1.8) |
 | one of those drops alone | 0.5 s | 0.5 s | 136 | 0.3 GB |
-| a round's stroke across the sheet, corner to corner | 3.7 s | | 117 | 0.6 GB |
+| a round's stroke across the sheet, corner to corner | 3.7 to 4.8 s | | 116 | 0.6 to 0.7 GB |
 
-Over a wash that covers the sheet, round 2 costs a twentieth more than
-round 1: what the water lifts and spreads as it runs (the spreading a
-tenth of the granulating mixture's time). Where water is only here and
-there it costs what that water costs: two drops at opposite corners twice
-one (32 times before). The memory is the process's peak (one wash each),
-of which some 0.3 GB is murex and numba themselves.
+The machine these were measured on is shared: the same flat wash ran in
+25 to 52 s of wall time from one run to the next (a reviewer's, loaded,
+took 22 s for the stroke). Its processor time moves less: over a wash
+that covers the sheet round 2 costs 15 to 26% more of it than round 1
+(what the water lifts and spreads as it runs; the spreading is a tenth
+of the granulating mixture's), and holds 17% more at its peak (1.8 GB
+then, 2.1 now: the wet pool's places, and the full strata pack). Where
+water is only here and there it costs what that water costs: two drops at
+opposite corners twice one (32 times before). The memory is the process's
+peak (one wash each), of which some 0.3 GB is murex and numba themselves.
+
+What the flow reads of the paper (how much its fibres hold, how fast they
+soak and wick, its relief: five numbers a pixel, float64) is worked out
+over the whole sheet the first time water is laid or a brush touches it:
+at 4800 by 3200 px, 0.6 GB at once (2.8 GB of the process's peak with the
+paper's own maps). Working it out tile by tile, as water reaches them,
+is left for when sheets that large are painted.
 
 A quarter sheet wet all over still holds about 2 GB: the wet layer is 31
 numbers a pixel for each class laid, in float64 (it changes at every step;
@@ -235,5 +273,6 @@ in float32 the small fluxes of a drying wash would stall).
 
 Alcohol as a second fluid (markers), gouache, inks and pens, masking and
 salt: each comes as the design's build order has it. A brush's stroke on
-xuan is not converged in its slices (above); lifting a coarse pigment, and
-how far wet-in-wet blooms in a shallow wash, are short of the references.
+xuan is not converged in its slices (above); how far wet-in-wet blooms in
+a shallow wash is short of the references, and how soluble each paint is
+once dry wants a measurement.

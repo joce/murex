@@ -188,6 +188,24 @@ def passes(diameter: float) -> float:
     return PASS_MOST * math.log(PORE / diameter) / math.log(PORE / small)
 
 
+#: Of the particles that go into the fibres, the share water takes up again
+#: once the paint has dried (an estimate): the gum of a watercolour
+#: redissolves, but the finest grains lodge among the paper's fibres with
+#: it and stay. Coarser grains lie on the fibres, and all of them redissolve.
+#: So a paint's solubility once dry (:func:`redissolves`) falls with how
+#: much of it is small enough to stain, as handprint-key's staining test
+#: finds a paint harder to lift the more it stains.
+LODGED_SOLUBLE = 0.2
+
+
+def redissolves(diameter: float) -> float:
+    """The share of particles ``diameter`` um across that water takes up again
+    once dried: 1 for those too large to go into the fibres, down to
+    :data:`LODGED_SOLUBLE` for the smallest, in proportion to
+    :func:`passes` (an estimate)."""
+    return 1.0 - (1.0 - LODGED_SOLUBLE) * passes(diameter) / PASS_MOST
+
+
 #: The wavelength a grain's size is compared with, um: the middle of the
 #: visible.
 WAVELENGTH = 0.55

@@ -1,5 +1,5 @@
-"""Laying a wash: water and paint under a mask, a stand-in for the wet brush
-(which comes with the next step, ``murex-cjx.3`` round 2)."""
+"""Laying a wash: water and paint under a mask, all at once (the wet brush
+lays them stroke by stroke, in time: :mod:`murex.aquarelle.stroke`)."""
 
 from __future__ import annotations
 

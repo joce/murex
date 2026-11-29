@@ -230,15 +230,17 @@ WICK_COURANT = 0.25
 ADSORB = (0.0, 1e-4, 0.0)
 LIFT = (0.0, 1e-4, 0.0)
 #: Under standing water a dried stratum softens again, as far as it is
-#: soluble (its SOLUBLE over its volume: the gum of a watercolour
-#: redissolves; an ink's shellac would not): the share of the top stratum
-#: that is soft grows towards that, as far as the water stands
-#: FILL_DEPTH deep over it, with a time constant of SOFTEN_TIME s
+#: soluble (its SOLUBLE volume: the gum of a watercolour redissolves; an
+#: ink's shellac would not): the share of its soluble part that is soft
+#: grows towards all of it, as far as the water stands FILL_DEPTH deep
+#: over it, with a time constant of SOFTEN_TIME s
 #: (handprint-key's staining test wipes a swatch "five times with a wet
 #: cotton swab", its blossom test wets a dried layer again: both find it soft
 #: at once; an estimate). What is soft stays where it is until something
-#: moves it: the water running over it (LIFT_RUN), or a tool. Strata
-#: lower down, and the stain in the fibres, do not soften.
+#: moves it: the water running over it (LIFT_RUN, RUN_LIFTS), or a tool.
+#: What is lifted of a stratum is its soluble part, so that no more of it
+#: is ever lifted than was soluble. Strata lower down, and the stain in
+#: the fibres, do not soften.
 SOFTEN_TIME = 2.0
 #: The water running over pigment settled and still wet, or over a soft
 #: stratum, lifts the fine particles back into it, the share 1 - exp(-d /
@@ -247,6 +249,14 @@ SOFTEN_TIME = 2.0
 #: out ahead of it, the backrun's pale centre and dark edge). The heavy
 #: grains are rolled instead (ROLL_DENSITY).
 LIFT_RUN = 2.0
+#: Of the soluble part of a dried stratum, the water running over it alone
+#: lifts no more than this share between two times it dries, by the same law: a
+#: dried wash's gum holds its grains to the paper against the water's drag,
+#: and what lifts it is a brush working it. (An estimate: clear water 0.2
+#: mm deep run down a board at 15 degrees over a dried wash moves 2 to 4%
+#: of the paints that lift most, under half a percent of phthalo, and
+#: flat, a few in a thousand at most: ``tests/aquarelle/test_brush.py``.)
+RUN_LIFTS = 0.05
 #: What the water carries spreads in it (the fine and the dissolved: the
 #: heavy settle in seconds), as the difference of its concentration, with a
 #: diffusivity of DISPERSE mm2/s where it stands DISPERSE_FULL mm deep or
@@ -293,7 +303,7 @@ ROLL_GRIP = 0.002
 #: between them over the minutes a wash stands).
 GRIP = 0.03
 ROLL_MOST = 0.01
-#: Boxes of fewer pixels than this are worked on one core: waking the
+#: Steps over fewer pixels than this are worked on one core: waking the
 #: threads would cost more than they save (the kernels are the same, and so
 #: are the bits).
 PARALLEL_FROM = 200 * 200
@@ -430,7 +440,7 @@ class Surface:
     float64, unlike the rest: a short wait evaporates less than a float32
     depth can tell, and the water would stall there while the books said it
     had gone. The matter the water carries, and the strata it leaves, are
-    held over the box of the sheet that has been wet (:class:`_Layers`),
+    held over the tiles of the sheet water has reached (:class:`_Layers`),
     from the first time it is laid. Its clock, ``time``, is in seconds.
     """
 
@@ -472,6 +482,9 @@ class Surface:
         # (the share of each pixel's top stratum that the water standing on
         # it has softened: SOFTEN_TIME)
         self._soft = np.zeros(padded)
+        # (and the share of its soluble part the running water alone has
+        # lifted since it was last dry: RUN_LIFTS at most)
+        self._washed = np.zeros(padded)
         self.standing = self._standing[:H, :W]
         self.wet = self._wet[:H, :W]
         #: The share of each pixel that water was laid on since it was last
@@ -541,8 +554,9 @@ class Surface:
         it holds, a (3, :data:`murex.matter.WET_PACK`) array of a pack for
         each class of particle (:mod:`murex.matter`; a wet medium makes it,
         as ``murex.aquarelle.lay_wash`` does), or None for clear water. It
-        joins what stands there; laying it takes no time. (A stand-in for a
-        wet brush, which comes with the next step.) Raises ValueError if a
+        joins what stands there; laying it takes no time (a wash under a
+        mask; ``murex.aquarelle``'s brush lays water stroke by stroke, in
+        time). Raises ValueError if a
         pixel would then hold more than :data:`DEEPEST` mm."""
         depth = float(depth)
         if not (math.isfinite(depth) and depth >= 0.0):
@@ -634,7 +648,8 @@ class Surface:
     @property
     def water_taken(self) -> float:
         """The water tools have taken back from the sheet (a thirsty brush),
-        in microlitres."""
+        in microlitres. (What a brush's water and the paper's swap as they
+        mix is neither laid nor taken: only what it carries moves.)"""
         return self._taken / self.px_per_mm**2
 
     @property
@@ -775,6 +790,7 @@ class Surface:
         *,
         scrub: np.ndarray | None = None,
         take: np.ndarray | None = None,
+        swap: np.ndarray | None = None,
         give: np.ndarray | None = None,
         matter: np.ndarray | None = None,
         wets: np.ndarray | None = None,
@@ -784,7 +800,11 @@ class Surface:
         ``scrub`` of what lies settled there and still wet, and of what of
         the top stratum is soft (:data:`SOFTEN_TIME`), into the water
         standing there. It takes ``take`` mm of that water (no more than
-        stands), and as large a share of what is suspended in it. It lays
+        stands), and as large a share of what is suspended in it. Its own
+        water takes the place of the share ``swap`` of the water left
+        standing (they mix): of what that carried, which it takes, and
+        carrying ``matter`` a mm, which it leaves; no water is laid or taken
+        by it. It lays
         ``give`` mm of water carrying ``matter`` a mm ((3, WET_PACK), as
         :meth:`lay` has it, or None for clear water), opening the pixels to
         the water around as far as ``wets`` (a share of each pixel, as
@@ -793,8 +813,10 @@ class Surface:
         over what it took). Takes no time. (For the tools of the media:
         ``murex.aquarelle``'s brush.)"""
         carried = _check_matter(matter)
+        self._check_give(rows, cols, take, give)
         layers = self.layers
-        if carried is not None and give is not None and give.any():
+        lays = (give is not None and give.any()) or (swap is not None and swap.any())
+        if carried is not None and lays:
             layers = self._ensure_layers()
             for c in range(len(mt.CLASSES)):
                 if carried[c].any():
@@ -809,10 +831,25 @@ class Surface:
         water, taken = 0.0, np.zeros((len(mt.CLASSES), mt.WET_PACK))
         if take is not None:
             water, taken = self._take_back(layers, rows, cols, take)
+        if swap is not None and swap.any():
+            taken += self._swap(layers, rows, cols, swap, carried)
         if give is not None and give.any():
             self._give(layers, rows, cols, give, carried, wets)
         self._flowed = None
         return water / self.px_per_mm**2, taken / self.px_per_mm**2
+
+    def _check_give(self, rows, cols, take, give) -> None:
+        """Refuse what a tool would lay that the sheet cannot hold, before
+        it changes anything."""
+        if give is None:
+            return
+        if not (np.isfinite(give).all() and give.min() >= 0.0):
+            raise ValueError("give must be depths of water, 0 or more")
+        h = self._standing[rows, cols]
+        if take is not None:
+            h = h - np.minimum(np.maximum(take, 0.0), h)
+        if give.any() and (h + give + self._wet[rows, cols]).max() > DEEPEST:
+            raise ValueError(f"the water would be deeper than {DEEPEST} mm")
 
     def _loosen(self, layers: _Layers, rows, cols, scrub) -> None:
         """Loosen the share ``scrub`` of what lies settled at the pixels, and
@@ -855,15 +892,38 @@ class Surface:
             self._pigment_taken += float(taken[c, mt.IV])
         return water, taken
 
+    def _swap(self, layers: _Layers | None, rows, cols, swap, carried):
+        """A tool's water takes the place of the share ``swap`` of the water
+        standing at the pixels: it takes what that carried, and leaves
+        ``carried`` a mm in the same depth. Returns what it took,
+        (3, WET_PACK)."""
+        taken = np.zeros((len(mt.CLASSES), mt.WET_PACK))
+        if layers is None:
+            return taken
+        h = self._standing[rows, cols]
+        share = np.clip(swap, 0.0, 1.0) * (h > 0.0)
+        at = layers.wet.at(rows, cols)
+        for c in layers.wet_classes():
+            M = layers.suspended[c]
+            assert M is not None
+            before = M[at]
+            after = before * (1.0 - share)[:, None]
+            if carried is not None and carried[c].any():
+                after = after + (share * h)[:, None] * carried[c]
+            M[at] = after
+            gone = before * share[:, None]
+            taken[c] = np.sum(gone, axis=0)
+            self._pigment_taken += float(taken[c, mt.IV])
+            if carried is not None and carried[c].any():
+                came = (share * h)[:, None] * carried[c]
+                self._pigment_laid += float(np.sum(came[:, mt.IV]))
+        return taken
+
     def _give(self, layers: _Layers | None, rows, cols, give, carried, wets) -> None:
         """Lay ``give`` mm of water at the pixels, carrying ``carried`` a mm
         (or nothing), opening them as far as ``wets``."""
-        if not (np.isfinite(give).all() and give.min() >= 0.0):
-            raise ValueError("give must be depths of water, 0 or more")
         h = self._standing[rows, cols]
         new = h + give
-        if (new + self._wet[rows, cols]).max() > DEEPEST:
-            raise ValueError(f"the water would be deeper than {DEEPEST} mm")
         self._standing[rows, cols] = new
         self._laid += float(np.sum(new - h))
         if wets is not None:
@@ -1149,6 +1209,10 @@ class _Layers:
         through) where nothing is held."""
         if name in ("strata", "count", "stain"):
             getattr(self, name)  # (made if it was not)
+        if name == "buried" and self.buried is None:
+            out = np.zeros((self.height, self.width, 3, sp.N_BANDS), np.float32)
+            out[..., 2, :] = 1.0
+            return out
         pool = self.held if name in self.held.arrays else self.wet
         a = pool.arrays[name]
         rows, cols = pool.slot.shape
@@ -1534,6 +1598,7 @@ class _Work:
             cols = self.tiles[k, 1] * TILE + x
             self.laid[rows, cols] = 0.0
             self.s._soft[rows, cols] = 0.0
+            self.s._washed[rows, cols] = 0.0
             if self.layers is not None:
                 _dry_out(self.layers, rows, cols, self.classes)
         if rate > 0.0:
@@ -1760,11 +1825,17 @@ class _Work:
         if k.size:
             rows = self.tiles[k, 0] * TILE + y
             cols = self.tiles[k, 1] * TILE + x
-            _lift_strata(self.s, layers, rows, cols, share[k, y, x])
+            # (no more, since the pixel was last dry, than RUN_LIFTS of the
+            # soluble part, and only of what is soft)
+            washed = self.s._washed[rows, cols]
+            soft = soft[k, y, x]
+            lifts = np.minimum((RUN_LIFTS - washed).clip(0.0) * share[k, y, x], soft)
+            self.s._washed[rows, cols] = washed + lifts
+            _lift_strata(self.s, layers, rows, cols, lifts / soft)
 
     def _soften(self, dt: float) -> None:
-        """Under the water standing on it, the top stratum of a pixel softens
-        as far as it is soluble (:data:`SOFTEN_TIME`)."""
+        """Under the water standing on it, the soluble part of the top
+        stratum of a pixel softens (:data:`SOFTEN_TIME`)."""
         layers = self.layers
         assert layers is not None
         held = layers.held.slot[self.tiles[:, 0], self.tiles[:, 1]]
@@ -1774,12 +1845,9 @@ class _Work:
         if k.size == 0:
             return
         top = layers.strata[held[k], y, x, count[k, y, x].astype(np.intp) - 1]
-        vol = top[:, mt.IV].astype(np.float64)
-        soluble = np.where(
-            vol > 0.0, top[:, mt.ISOL] / np.where(vol > 0.0, vol, 1.0), 0.0
-        )
+        soluble = top[:, mt.ISOL] > 0.0
         under = np.clip(h[k, y, x] / FILL_DEPTH, 0.0, 1.0)
-        target = np.minimum(soluble, 1.0) * under * under * (3.0 - 2.0 * under)
+        target = np.where(soluble, under * under * (3.0 - 2.0 * under), 0.0)
         rows = self.tiles[k, 0] * TILE + y
         cols = self.tiles[k, 1] * TILE + x
         soft = self.s._soft[rows, cols]
@@ -1889,30 +1957,43 @@ def _dry_out(
 
 def _lift_strata(s: Surface, layers: _Layers, rows, cols, share) -> None:
     """Lift ``share`` of what is soft of the top stratum of the pixels at
-    ``rows`` and ``cols`` into the water standing there: into the fine
-    class or the heavy by how fast its particles settle
-    (:func:`murex.matter.heavy_shares`). What leaves the stratum (float32)
-    is counted as it is stored, so that the books still balance."""
+    ``rows`` and ``cols`` into the water standing there. What is soft is a
+    share of its soluble part (its SOLUBLE volume), and what is lifted is
+    taken from that part: the rest of the stratum, what is left of it, is
+    the less soluble, and no more of it is ever lifted than was soluble.
+    It goes into the fine class or the heavy by how fast its particles
+    settle (:func:`murex.matter.heavy_shares`). What leaves the stratum
+    (float32) is counted as it is stored, so that the books still
+    balance."""
     soft = s._soft[rows, cols]
-    f = share * soft
     held = layers.held.at(rows, cols)
     count = layers.count[held].astype(np.intp)
-    on = (f > 0.0) & (count > 0)
+    on = (share * soft > 0.0) & (count > 0)
     if not on.any():
         return
-    rows, cols, f, soft = rows[on], cols[on], f[on], soft[on]
+    rows, cols, share, soft = rows[on], cols[on], share[on], soft[on]
     held = tuple(a[on] for a in held)
     top = (*held, count[on] - 1)
-    old = layers.strata[top]
-    new = (old.astype(np.float64) * (1.0 - f)[:, None]).astype(np.float32)
-    moved = old.astype(np.float64) - new.astype(np.float64)
-    layers.strata[top] = new
-    # (what is soft of what is left)
+    old = layers.strata[top].astype(np.float64)
+    vol, soluble = old[:, mt.IV], old[:, mt.ISOL]
+    lifted = np.minimum(share * soft * soluble, soluble)
+    f = np.where(vol > 0.0, lifted / np.where(vol > 0.0, vol, 1.0), 0.0)
+    new = old * (1.0 - f)[:, None]
+    # (what is lifted was all soluble)
+    new[:, mt.ISOL] = np.maximum(soluble - lifted, 0.0)
+    stored = new.astype(np.float32)
+    moved = old - stored.astype(np.float64)
+    layers.strata[top] = stored
+    # (what is soft of the soluble part left)
     s._soft[rows, cols] = np.where(
-        f < 1.0, (soft - f) / np.maximum(1.0 - f, 1e-300), 0.0
+        share * soft < 1.0,
+        soft * (1.0 - share) / np.maximum(1.0 - share * soft, 1e-300),
+        0.0,
     )
-    vol = moved[:, mt.IV]
-    speed = np.where(vol > 0.0, moved[:, mt.ISET] / np.where(vol > 0.0, vol, 1.0), 0.0)
+    lift = moved[:, mt.IV]
+    speed = np.where(
+        lift > 0.0, moved[:, mt.ISET] / np.where(lift > 0.0, lift, 1.0), 0.0
+    )
     heavy = mt.heavy_shares(speed)
     packs = moved[:, : mt.WET_PACK]
     for c, part in ((mt.FINE, 1.0 - heavy), (mt.HEAVY, heavy)):

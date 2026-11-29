@@ -367,9 +367,12 @@ def exchange(M, D, into, tiles, taken, h, dt, adsorb, lift, dry_below, empty):
         for y in range(TILE):
             for x in range(TILE):
                 _exchange_at(
-                    M[s, y, x],
-                    D[s, y, x],
-                    into[s, y, x],
+                    M,
+                    D,
+                    into,
+                    s,
+                    y,
+                    x,
                     h[y0 + y, x0 + x],
                     taken[k, y, x],
                     dt,
@@ -381,33 +384,32 @@ def exchange(M, D, into, tiles, taken, h, dt, adsorb, lift, dry_below, empty):
 
 
 @plain
-def _exchange_at(m_, d_, i_, depth, t, dt, adsorb, lift, dry_below, empty):
-    """:func:`exchange` at one pixel: its suspended ``m_``, settled ``d_``
-    and what its fibres took ``i_``, under ``depth`` mm of water, of which
-    the share ``t`` soaked in."""
-    parts = m_.shape[0]
-    vol = m_[IV]
-    small = m_[IPASS]
+def _exchange_at(M, D, into, s, y, x, depth, t, dt, adsorb, lift, dry_below, empty):
+    """:func:`exchange` at one pixel, ``(y, x)`` of place ``s`` in the pools:
+    under ``depth`` mm of water, of which the share ``t`` soaked in."""
+    parts = M.shape[3]
+    vol = M[s, y, x, IV]
+    small = M[s, y, x, IPASS]
     if t > 0.0 and vol > 0.0 and small > 0.0:
         share = t * min(small / vol, 1.0)
         for p in range(parts):
-            part = t * small if p == IPASS else m_[p] * share
-            m_[p] -= part
-            i_[p] += part
-        vol = m_[IV]
-    if vol <= 0.0 and d_[IV] <= 0.0:
+            part = t * small if p == IPASS else M[s, y, x, p] * share
+            M[s, y, x, p] -= part
+            into[s, y, x, p] += part
+        vol = M[s, y, x, IV]
+    if vol <= 0.0 and D[s, y, x, IV] <= 0.0:
         return
     if depth <= dry_below or vol < empty:
-        if vol > 0.0 or m_[IS] > 0.0:
+        if vol > 0.0 or M[s, y, x, IS] > 0.0:
             for p in range(parts):
-                d_[p] += m_[p]
-                m_[p] = 0.0
+                D[s, y, x, p] += M[s, y, x, p]
+                M[s, y, x, p] = 0.0
         if depth <= dry_below:
             return
         vol = 0.0
     speed = adsorb
     if vol > 0.0:
-        speed += max(m_[ISET] / vol, 0.0)
+        speed += max(M[s, y, x, ISET] / vol, 0.0)
     down = speed / depth
     rate = down + lift
     if rate <= 0.0:
@@ -416,10 +418,10 @@ def _exchange_at(m_, d_, i_, depth, t, dt, adsorb, lift, dry_below, empty):
     f = (1.0 - e) * down / rate  # (share of the suspended that settles)
     g = (1.0 - e) * lift / rate  # (share of the settled that lifts)
     for p in range(parts):
-        a, d = m_[p], d_[p]
+        a, d = M[s, y, x, p], D[s, y, x, p]
         moved = f * a - g * d
-        m_[p] = a - moved
-        d_[p] = d + moved
+        M[s, y, x, p] = a - moved
+        D[s, y, x, p] = d + moved
 
 
 @flow
@@ -1093,7 +1095,7 @@ def disperse_rows(M, slot, h, ramp, k, lines, work):
 @flow
 def disperse_columns(M, slot, h, ramp, k, chunks, work):
     """:func:`disperse_rows` down each chunk of columns; ``work`` (chunks,
-    CHUNK, 6, longest + 1)."""
+    CHUNK, 5, longest + 1)."""
     for i in prange(chunks.shape[0]):
         c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
         n = r1 - r0

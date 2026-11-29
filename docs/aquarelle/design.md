@@ -509,11 +509,20 @@ Where the design above left a choice, round 2 made it so
   both are wet its water and the paper's mix, 0.1 mm a pass each way.
 - **What a brush lifts.** Its hair loosens 0.4 of what lies settled, and
   of what is soft of the top stratum, into the water in a pass at full
-  pressure; what it takes back carries what is suspended. A dried stratum
-  under water softens as far as it is soluble, over 2 s; the stain does
-  not. A thirsty brush lifts what loosened is still in the water: a coarse
-  grain loosened settles again in a fifth of a second, so a cerulean lifts
-  less than handprint finds.
+  pressure; what it takes back carries what is suspended. Under water the
+  soluble part of a dried stratum softens over 2 s; the stain does not.
+  What is lifted of a stratum is taken from its soluble part: no more of
+  it is ever lifted than was soluble. How soluble a paint is once dry is
+  an estimate from its particles: the share small enough to go into the
+  fibres lodges there with the gum and stays (0.2 of them soluble), so
+  the paints that stain lift least, in handprint's order. The water
+  running over a dried stratum alone lifts no more than 5% of its soluble
+  part between two times it dries: a glaze is an ordinary stroke and must not
+  wash away the layer under it; lifting is a brush's work.
+- **Where a brush's water and the paper's mix** they change places, and
+  only what they carry moves (no water is laid or taken by it); the share
+  of the paper's water replaced is 1 - exp(-0.1 mm e / h), exact over a
+  step, so a touch into a wet wash shows its slices by 1% at most.
 - **Dry brush** is not a switch: as the brush's wetness falls from 0.3 to
   0.1 its water stops bridging the tooth's hollows, and it reaches into the
   tooth only 0.05 mm from its peaks at an ordinary pressure (twice at
@@ -521,12 +530,17 @@ Where the design above left a choice, round 2 made it so
   apart in sable, 0.7 in synthetic).
 - **Time.** A stroke takes its length over the speed of the hand (50
   mm/s), cut in slices of at most 0.1 s, each in steps of at most 2 px
-  (counts from ratios). A pixel's exposure is its share of a full pass,
-  from the footprint's chord tables, so the passes of a straight stroke
-  add to one however it is cut, and what a step gives is the exact
-  solution of the exchange for the brush as it is midway through the
-  step. Its way lies on a grid of 1/1024 px: moved by whole pixels, it is
-  the same stroke to the bit.
+  (counts from ratios; a stroke that would need more than 100 000 slices
+  or a million steps is refused). A pixel's exposure is its share of a
+  full pass, from the footprint's chord tables, measured along the way of
+  the path, so the passes of a stroke's steps add to one however finely
+  it is cut; and what a step gives is the exact solution of the exchange
+  for the brush as it is midway through the step. The mark's edge across,
+  a touch's outline, and how far it opens the paper are ramps over a
+  pixel. Its path and its steps lie on a grid of 1/1024 px, its pressure
+  read along the path on that grid: moved by whole pixels, it is the same
+  stroke to the bit. A dry brush rests on the highest 2% of the paper
+  about each step.
 - **The water's own stirring.** Three things a brush needs of the water,
   which every wet medium shares: the water running over pigment settled
   and still wet (the fine) or over a soft stratum lifts it back, as 1 -

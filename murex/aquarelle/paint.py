@@ -45,8 +45,10 @@ class Watercolour(Pigment):
     index:
         Their refractive index.
     soluble:
-        The share of it that water takes up again once it has dried: 1 for a
-        watercolour (gum arabic redissolves).
+        The share of it that water takes up again once it has dried (the gum
+        arabic redissolves, but the finest grains lodge among the fibres and
+        stay). Default: from the sizes of its particles
+        (:func:`murex.matter.redissolves`, an estimate).
     """
 
     __slots__ = ("ci", "density", "index", "sizes", "soluble")
@@ -62,7 +64,7 @@ class Watercolour(Pigment):
         sizes: Sequence[tuple[float, float]] = ((0.5, 1.0),),
         density: float = 2.0,
         index: float = 1.5,
-        soluble: float = 1.0,
+        soluble: float | None = None,
     ):
         super().__init__(color, opacity, strength, name)
         modes = tuple((float(d), float(share)) for d, share in sizes)
@@ -79,6 +81,9 @@ class Watercolour(Pigment):
             raise ValueError(f"density must be above 0 g/cm3, got {density!r}")
         if not (math.isfinite(index) and index > 0):
             raise ValueError(f"index must be a refractive index above 0, got {index!r}")
+        if soluble is None:
+            soluble = sum(share * mt.redissolves(d) for d, share in modes)
+        soluble = float(soluble)
         if not 0.0 <= soluble <= 1.0:
             raise ValueError(f"soluble must be between 0 and 1, got {soluble!r}")
         self.ci = ci

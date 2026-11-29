@@ -27,9 +27,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   unchanged, its bench identical on every scene).
 - `Surface.water_taken` and `pigment_taken`: what tools took back, in the
   books. A stratum under standing water softens as far as it is soluble
-  (`SOFTEN_TIME`); the water running over pigment settled and still wet, or
-  over a soft stratum, lifts it (`LIFT_RUN`); in water deep enough to
-  shine, the fine pigment spreads (`DISPERSE`).
+  (`SOFTEN_TIME`); what is lifted of it comes from its soluble part, so no
+  more is lifted than was soluble. The water running over pigment settled
+  and still wet lifts it (`LIFT_RUN`), and over a dried stratum no more
+  than 5% of its soluble part between two times it dries (`RUN_LIFTS`): a glaze
+  leaves the layer under it. In water deep enough to shine, the fine
+  pigment spreads (`DISPERSE`). `Watercolour`'s `soluble` defaults to an
+  estimate from its particles' sizes (`matter.redissolves`): the paints
+  that stain are the less soluble once dry.
 - `tools/aquarelle/benchmark.py` times two drops at opposite corners and a
   brush stroke across a quarter sheet, and with `--memory` the peak.
 

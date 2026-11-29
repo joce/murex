@@ -36,6 +36,7 @@ say so.
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass
 
 import numpy as np
@@ -116,16 +117,27 @@ BRIDGED, PARTED = 0.3, 0.1
 #: pressure a dry brush touches the highest quarter of rough paper, half of
 #: cold-pressed, all of hot-pressed.)
 DRY_REACH = 0.05
-#: The tooth's peaks a dry brush rests on, as a share of its relief from
-#: hollow to bump: about where the highest 2% of it begins on every preset
-#: (0.92, 0.92 and 0.94 of it on rough, cold-pressed and hot-pressed paper).
-PEAKS = 0.92
 DRY_RAMP = 0.02
 WET_REACH = 0.3
+#: The tooth's peaks a dry brush rests on: where this quantile of the relief
+#: of the paper about it begins, within twice its size (an estimate: the
+#: highest 2%).
+PEAKS = 0.98
+#: Where the hair field (0 a furrow, 1 a ridge: ``murex.hair``) holds its
+#: clumps, which a parted brush touches with: fully below LANES[0] minus
+#: LANES[1], not at all above LANES[0], a ramp between (estimates: about
+#: half the field, its furrows).
+LANES = (0.65, 0.3)
+#: A flat's hairs spread under pressure: the footprint's thickness is its
+#: aspect times FLAT_SPREAD[0] + FLAT_SPREAD[1] p (an estimate: half as
+#: thick lightly touched, half as thick again pressed hard).
+FLAT_SPREAD = (0.5, 1.0)
 #: How far apart a brush's clumps of hair lie when it parts, mm, and how
 #: stiff its hair is (0 soft, 1 stiff), by hair (estimates).
 HAIR_PITCH = {"sable": 0.4, "synthetic": 0.7}
 HAIR_STIFFNESS = {"sable": 0.3, "synthetic": 0.6}
+#: The largest brush, mm (a metre: past it what it holds is no number).
+LARGEST = 1000.0
 #: How much paint a full pass of a full brush lays, by its ``load``: this
 #: depth of its water carries ``load`` units of paint (a pass gives about
 #: this much).
@@ -169,13 +181,14 @@ class Brush:
                 f"hair must be one of {sorted(DELIVERS)}, got {self.hair!r}"
             )
         for name in ("width", "length"):
-            v = getattr(self, name)
-            if not (isinstance(v, (int, float)) and math.isfinite(v) and v > 0):
-                raise ValueError(f"{name} must be a size in mm above 0, got {v!r}")
-        if not math.isfinite(self.angle):
-            raise ValueError(
-                f"angle must be a finite number of degrees, got {self.angle!r}"
-            )
+            v = _number(name, getattr(self, name))
+            if not 0.0 < v <= LARGEST:
+                raise ValueError(
+                    f"{name} must be a size in mm above 0 and no more than "
+                    f"{LARGEST}, got {v!r}"
+                )
+            object.__setattr__(self, name, v)
+        object.__setattr__(self, "angle", _number("angle", self.angle))
 
     @property
     def holds(self) -> float:
@@ -213,8 +226,23 @@ class HeldBrush:
         if not isinstance(brush, Brush):
             raise TypeError(f"brush must be a Brush, got {brush!r}")
         self.brush = brush
-        self.water = 0.0
+        self._water = 0.0
         self.matter = np.zeros((len(mt.CLASSES), mt.WET_PACK))
+
+    @property
+    def water(self) -> float:
+        """The water in its belly, uL: no more than it holds."""
+        return self._water
+
+    @water.setter
+    def water(self, value: float) -> None:
+        value = _number("water", value)
+        holds = self.brush.holds
+        if not 0.0 <= value <= holds * (1.0 + 1e-12):
+            raise ValueError(
+                f"a brush holds from 0 to {holds:.6g} uL of water, got {value!r}"
+            )
+        self._water = min(value, holds)
 
     @property
     def wetness(self) -> float:
@@ -259,8 +287,19 @@ class HeldBrush:
         return self.matter / self.water
 
 
-def _share(name: str, value) -> float:
+def _number(name: str, value) -> float:
+    """``value`` as a float: a TypeError unless it is a real number (not a
+    bool), a ValueError unless it is finite."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise TypeError(f"{name} must be a number, got {value!r}")
     value = float(value)
-    if not (math.isfinite(value) and 0.0 <= value <= 1.0):
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return value
+
+
+def _share(name: str, value) -> float:
+    value = _number(name, value)
+    if not 0.0 <= value <= 1.0:
         raise ValueError(f"{name} must be between 0 and 1, got {value!r}")
     return value

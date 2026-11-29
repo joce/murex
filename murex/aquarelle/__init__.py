@@ -2,8 +2,10 @@
 
 Watercolour first (``murex-cjx.3``): paints that know their particles
 (:class:`Watercolour`), a palette of core pigments each number of which is
-sourced (:mod:`murex.aquarelle.palette`), and a wash laid under a mask
-(:func:`lay_wash`), the stand-in for a wet brush until it comes. The water
+sourced (:mod:`murex.aquarelle.palette`), the wet brush (:class:`Brush`,
+:class:`HeldBrush`, :mod:`murex.aquarelle.brushes`) with which strokes are
+laid in time (:func:`paint`, :func:`touch`), and a wash laid under a mask
+(:func:`lay_wash`). The water
 flows, settles, granulates, stains and dries on the surface itself
 (:meth:`murex.Surface.wait`), as every wet medium's will::
 

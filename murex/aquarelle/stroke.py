@@ -46,6 +46,10 @@ STEP = 2.0
 #: The points a stroke's steps are cut at lie on a grid of 1 / GRID px: a
 #: stroke moved by whole pixels is cut at the same points of the paper.
 GRID = 1024.0
+#: A stroke is cut into no more slices than this, nor steps over all its
+#: slices than MOST_STEPS: past them it is refused (it would not end).
+MOST_SLICES = 100_000
+MOST_STEPS = 1_000_000
 #: A touch of the brush held still for this long, s, passes as much as a
 #: stroke passes over a pixel (an estimate).
 TOUCH = 0.3
@@ -66,31 +70,46 @@ def paint(
     number, or several spread evenly along the stroke) and ``speed`` (mm/s).
     It takes its length over the speed: laid in slices of at most ``every``
     s with the flow between them, each cut in steps of at most ``step`` px.
-    ``seed`` draws the lanes of its hair."""
-    points = _points(path)
-    speed = _positive("speed", speed)
-    every = _positive("every", every)
-    step = _positive("step", step)
+    ``seed`` draws the lanes of its hair. Raises ValueError for a stroke cut
+    into more than :data:`MOST_SLICES` slices or :data:`MOST_STEPS` steps."""
+    brush = _held(brush)
     px = surface.px_per_mm
-    along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
-    length = float(along[-1])
-    if length <= 0.0:
+    given = _points(path)
+    if not np.diff(given, axis=0).any():
         raise ValueError(
             "a stroke's path must have a length: use touch() to hold it still"
         )
+    # (the path, in px, on the grid: moved by whole pixels, the same path)
+    points = np.round(given * px * GRID) / GRID
+    speed = _positive("speed", speed)
+    every = _positive("every", every)
+    step = _positive("step", step)
+    legs = np.diff(points, axis=0)
+    lengths = np.hypot(legs[:, 0], legs[:, 1])
+    along = np.concatenate([[0.0], np.cumsum(lengths)])
+    length = float(along[-1])
     pressures = _pressures(pressure)
-    seconds = length / speed
-    slices = max(whole_ceil(seconds / every), 1)
-    run = _Contact(surface, brush, length * px, seed)
+    if length <= 0.0:
+        # (shorter than the grid: it lays nothing, in as little time)
+        surface.wait(float(np.hypot(*np.diff(given, axis=0).T).sum()) / speed)
+        return
+    seconds = length / px / speed
+    slices = _count("slices", seconds / every, MOST_SLICES)
+    steps = _count("steps", length / slices / step, MOST_STEPS // slices)
+    run = _Contact(surface, brush, length, seed, points)
     for k in range(slices):
         s0, s1 = length * k / slices, length * (k + 1) / slices
-        steps = max(whole_ceil((s1 - s0) * px / step), 1)
         for j in range(steps):
             a = s0 + (s1 - s0) * j / steps
             b = s0 + (s1 - s0) * (j + 1) / steps
-            p0, p1 = _at(points, along, a), _at(points, along, b)
-            p = float(np.interp(0.5 * (a + b) / length, pressures[0], pressures[1]))
-            run.sweep(p0 * px, p1 * px, a * px, p, 1.0)
+            mid = 0.5 * (a + b)
+            # (the step goes the way of the leg of the path it is on)
+            leg = min(int(np.searchsorted(along, mid, side="right")) - 1, len(legs) - 1)
+            while lengths[leg] <= 0.0:
+                leg -= 1
+            way = legs[leg] / lengths[leg]
+            p = float(np.interp(mid / length, pressures[0], pressures[1]))
+            run.sweep(_at(points, along, a), _at(points, along, b), way, a, p, None)
         surface.wait(seconds / slices)
 
 
@@ -108,16 +127,38 @@ def touch(
     as much as a stroke passes over a pixel every :data:`TOUCH` s, in slices
     of at most ``every`` s with the flow between them (colour dropped into
     a wet wash)."""
-    point = np.asarray(_points([at, at])[0])
+    brush = _held(brush)
+    px = surface.px_per_mm
+    point = np.round(_points([at, at])[0] * px * GRID) / GRID
     seconds = _positive("seconds", seconds)
     every = _positive("every", every)
     pressure = bm._share("pressure", pressure)
-    px = surface.px_per_mm
-    slices = max(whole_ceil(seconds / every), 1)
-    run = _Contact(surface, brush, 0.0, seed)
+    slices = _count("slices", seconds / every, MOST_SLICES)
+    run = _Contact(surface, brush, 0.0, seed, point[None, :])
+    down = np.array([0.0, 1.0])
     for _ in range(slices):
-        run.sweep(point * px, point * px, 0.0, pressure, seconds / slices / TOUCH)
+        run.sweep(point, point, down, 0.0, pressure, seconds / slices / TOUCH)
         surface.wait(seconds / slices)
+
+
+def _held(brush) -> HeldBrush:
+    if not isinstance(brush, HeldBrush):
+        raise TypeError(
+            f"a stroke is laid with a HeldBrush (a Brush in the hand: "
+            f"HeldBrush(brush)), got {brush!r}"
+        )
+    return brush
+
+
+def _count(name: str, ratio: float, most: int) -> int:
+    """How many ``name`` a ratio of lengths or times makes: one at least,
+    and no more than ``most`` (a ValueError: a stroke that would not end)."""
+    if not ratio <= most:
+        raise ValueError(
+            f"the stroke would be cut into more than {most} {name}: "
+            "a longer slice, a longer step, or a shorter stroke"
+        )
+    return max(whole_ceil(ratio), 1)
 
 
 def _points(path) -> np.ndarray:
@@ -148,7 +189,7 @@ def _pressures(pressure) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _at(points: np.ndarray, along: np.ndarray, s: float) -> np.ndarray:
-    """The point ``s`` mm along the polyline ``points``."""
+    """The point ``s`` along the polyline ``points``."""
     return np.array(
         [np.interp(s, along, points[:, 0]), np.interp(s, along, points[:, 1])]
     )
@@ -158,7 +199,9 @@ class _Contact:
     """A brush passing over a surface in one stroke: where its footprint
     falls at each step, and what it gives and takes there."""
 
-    def __init__(self, surface: Surface, brush: HeldBrush, length_px: float, seed):
+    def __init__(
+        self, surface: Surface, brush: HeldBrush, length_px: float, seed, points
+    ):
         self.s, self.b = surface, brush
         spec = brush.brush
         px = surface.px_per_mm
@@ -180,12 +223,14 @@ class _Contact:
         # (the height of the tooth's peaks a dry brush rests on, mm: the
         # paper's, not the sheet's, so that it is the same on any sheet)
         self.relief = surface._statics().relief
-        self.peak = bm.PEAKS * sf.RELIEF * surface.paper.grain * surface.paper.depth
+        self.peak = 0.0
 
-    def sweep(self, p0, p1, s0: float, pressure: float, passes: float) -> None:
-        """One step of the brush, its centre from ``p0`` to ``p1`` (px; the
-        same point for a brush held still, which passes ``passes`` times
-        over what it covers), ``s0`` px along the stroke, at ``pressure``."""
+    def sweep(self, p0, p1, way, s0: float, pressure: float, passes) -> None:
+        """One step of the brush, its centre from ``p0`` to ``p1`` (px), going
+        ``way`` (a unit vector: the way of the path), ``s0`` px along the
+        stroke, at ``pressure``. A brush held still (``passes`` given: the
+        share of a full pass it makes over what it covers) has ``p1`` its
+        ``p0`` and its tip ``way``."""
         spec, s = self.b.brush, self.s
         px = s.px_per_mm
         # (the brush's way lies on a grid of GRID px, so that a stroke moved
@@ -195,12 +240,17 @@ class _Contact:
         R = 0.5 * spec.mark(pressure) * px
         if R <= 0.0:
             return
-        d = p1 - p0
-        L = float(math.hypot(d[0], d[1]))
-        t = d / L if L > 0.0 else np.array([0.0, 1.0])
+        t = np.asarray(way, float)
+        # (how far it goes along its way: steps follow one another along it,
+        # so their passes add up to one)
+        L = float((p1 - p0) @ t)
+        if passes is None and L <= 0.0:
+            return
         n = np.array([-t[1], t[0]])
         phi = math.radians(spec.angle) if spec.shape == "flat" else 0.0
-        aspect = self.aspect * (0.5 + pressure) if spec.shape == "flat" else self.aspect
+        aspect = self.aspect
+        if spec.shape == "flat":
+            aspect *= bm.FLAT_SPREAD[0] + bm.FLAT_SPREAD[1] * pressure
         grid, c_tab, h_tab, lmax, hmax = footprint.chord_table(
             self.outline, aspect, phi
         )
@@ -215,26 +265,33 @@ class _Contact:
         rx, ry = xx + 0.5 - p0[0], yy + 0.5 - p0[1]
         a = rx * t[0] + ry * t[1]
         lat = rx * n[0] + ry * n[1]
-        lu = lat / R
-        inside = np.abs(lu) <= lmax + 0.5 / R
-        cc = np.interp(np.clip(lu, -lmax, lmax), grid, c_tab)
-        hh = np.interp(np.clip(lu, -lmax, lmax), grid, h_tab)
+        # (its edge across, drawn smooth over a pixel: a pixel within half a
+        # pixel of it lies under the footprint in proportion, with the chord
+        # the footprint has half a pixel in from it)
+        edge = lmax * R
+        cover = np.clip(edge + 0.5 - np.abs(lat), 0.0, 1.0)
+        lu = np.sign(lat) * np.minimum(np.abs(lat), max(edge - 0.5, 0.0)) / R
+        cc = np.interp(lu, grid, c_tab)
+        hh = np.interp(lu, grid, h_tab)
         lo, hi = a - R * (cc + hh), a - R * (cc - hh)
-        if L > 0.0:
+        if passes is None:
             span = np.maximum(hi - lo, 1e-9)
             exposure = (
                 np.clip(np.minimum(hi, L) - np.maximum(lo, 0.0), 0.0, None) / span
             )
         else:
-            exposure = ((lo <= 0.0) & (hi >= 0.0)) * passes
-        # (how much of the pixel lies under the footprint across: its edge
-        # drawn smooth over a pixel)
-        cover = np.clip(lmax * R - np.abs(lat) + 0.5, 0.0, 1.0)
-        on = inside & (exposure > 0.0) & (cover > 0.0)
+            # (held still: as much of the pixel as lies under it along its
+            # way, a ramp over a pixel at its ends)
+            exposure = passes * np.clip(
+                np.minimum(hi, 0.5) - np.maximum(lo, -0.5), 0.0, 1.0
+            )
+        on = (exposure > 0.0) & (cover > 0.0)
         if not on.any():
             return
         rows, cols = yy[on], xx[on]
         e, cov = exposure[on], cover[on]
+        # (the tooth's peaks it rests on: the highest of the paper about it)
+        self.peak = float(np.quantile(self.relief[y0:y1, x0:x1], bm.PEAKS))
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
         self._exchange(rows, cols, e, cov, along, lat[on], pressure)
@@ -266,7 +323,7 @@ class _Contact:
             + f[i + 1, j + 1] * u * v
         )
         # (the clumps lie in the hair's furrows, where the field is low)
-        lanes = np.clip((0.65 - hair) / 0.3, 0.0, 1.0)
+        lanes = np.clip((bm.LANES[0] - hair) / bm.LANES[1], 0.0, 1.0)
         lanes = bridged + (1.0 - bridged) * lanes * lanes * (3.0 - 2.0 * lanes)
         return peaks * lanes
 
@@ -301,30 +358,38 @@ class _Contact:
         took = float(np.sum(take)) * area
         if took > room:
             take *= room / took
-        # (the two waters mixing, where both are: no more of the paper's than
-        # stands, and no more of the brush's than it has left, shared out)
-        mix = np.minimum(bm.MIX * e * touch * cov, h - take)
-        mix = np.minimum(
-            mix,
-            max(b.water - float(np.sum(give)) * area, 0.0) / area / max(rows.size, 1),
-        )
-        mix = np.maximum(mix, 0.0)
+        # (the two waters mixing, where both are: the share of the paper's
+        # water the brush's takes the place of, 1 - exp(-MIX e / h), the
+        # exact solution over the step, so that it shows no more as the
+        # stroke is cut; no more of the brush's water than it has)
+        left = h - take
+        rate = bm.MIX * e * touch * cov / np.where(left > 0.0, left, 1.0)
+        swap = np.where(left > 0.0, -np.expm1(-rate), 0.0)
+        mixed = float(np.sum(swap * left)) * area
+        spare = max(b.water - float(np.sum(give)) * area, 0.0)
+        if mixed > spare:
+            swap *= spare / mixed
         scrub = np.minimum(bm.SCRUB * 2.0 * pressure * e * touch * cov, 1.0)
         carries = b.carries()
-        # (it opens the paper to the water around only where it lays some)
-        wets = np.where(give + mix > 0.0, np.minimum(touch * cov, 1.0), 0.0)
+        # (it opens the paper to the water around where it touches, by a ramp
+        # over the water standing there once it has given: as far as it
+        # fills the grains. A thirsty brush on dry paper opens nothing.)
+        after = left + give
+        laying = np.clip(after / sf.FILL_DEPTH, 0.0, 1.0)
+        wets = np.minimum(touch * cov, 1.0) * laying
         water, matter = s._touch(
             rows,
             cols,
             scrub=scrub,
-            take=take + mix,
-            give=give + mix,
+            take=take,
+            swap=swap,
+            give=give,
             matter=carries,
             wets=wets,
         )
-        laid = float(np.sum(give + mix)) * area
+        laid = float(np.sum(give + swap * left)) * area
         if carries is not None:
             b.matter = b.matter - carries * laid
             np.maximum(b.matter, 0.0, out=b.matter)
-        b.water = max(b.water - laid + water, 0.0)
+        b.water = min(max(b.water - float(np.sum(give)) * area + water, 0.0), holds)
         b.matter = b.matter + matter
