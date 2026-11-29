@@ -225,16 +225,20 @@ class HeldBrush:
         brush.rinse()                       # clear water
         brush.blot(0.1)                     # a thirsty brush, to lift with
 
+    ``seed`` draws the lanes its hair parts in, stroke after stroke.
     ``water`` is the water in its belly, uL; ``matter`` what that water
     carries, a pack for each class of particle, (3, WET_PACK), summed over
     it (units of a layer times mm2, as the surface counts its pigment). A
     new brush is dry.
     """
 
-    def __init__(self, brush: Brush):
+    def __init__(self, brush: Brush, seed: int | None = 0):
         if not isinstance(brush, Brush):
             raise TypeError(f"brush must be a Brush, got {brush!r}")
         self.brush = brush
+        # (the lanes its hair parts in, a stroke after another: drawn from a
+        # generator of its own, so strokes differ and repeat)
+        self._hair = np.random.default_rng(seed)
         self._water = 0.0
         self.matter = np.zeros((len(mt.CLASSES), mt.WET_PACK))
 
@@ -287,6 +291,10 @@ class HeldBrush:
         if self.water > 0.0:
             self.matter = self.matter * (keep / self.water)
         self.water = keep
+
+    def hair_rng(self) -> np.random.Generator:
+        """A generator for the lanes of its hair in its next stroke."""
+        return np.random.default_rng(self._hair.integers(2**63))
 
     def carries(self) -> np.ndarray | None:
         """What each mm of its water carries, (3, WET_PACK), or None if it

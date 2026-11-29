@@ -672,6 +672,31 @@ def test_a_dry_brush_on_rough_paper_leaves_the_valleys_white(seed):
     assert valleys > 0.95 and peaks > 0.95
 
 
+def _dry_strokes(held: HeldBrush) -> list[np.ndarray]:
+    """Two dry strokes of ``held``, each on a sheet of its own (the same
+    paper), dipped alike: where each laid water."""
+    out = []
+    for _ in range(2):
+        surface = Surface(200, 120, papers.HOT_PRESSED, seed=1, air=ROOM)
+        held.rinse(0.0)
+        held.dip(palette.BURNT_SIENNA, load=0.15 / 0.1, wetness=0.1)
+        paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6)
+        out.append(surface.standing.copy())
+    return out
+
+
+def test_each_stroke_of_a_brush_lays_its_hair_afresh_and_a_brush_repeats():
+    # (the lanes of a brush's hair are drawn for each stroke from its own
+    # generator: two strokes alike lay their water along other lanes, and a
+    # brush made with the same seed strokes as this one did, to the bit)
+    first, second = _dry_strokes(HeldBrush(brushes.ROUND_12, seed=3))
+    assert first.any() and not np.array_equal(first, second)
+    again = _dry_strokes(HeldBrush(brushes.ROUND_12, seed=3))
+    assert np.array_equal(first, again[0]) and np.array_equal(second, again[1])
+    other = _dry_strokes(HeldBrush(brushes.ROUND_12, seed=4))
+    assert not np.array_equal(first, other[0])
+
+
 # -- where the flow works ------------------------------------------------------
 
 

@@ -62,6 +62,9 @@ paper, drops on xuan, and three paints seen wet and dry.
   of a dried wash the water has softened: it lifts. Near the end of its
   charge its hair parts into clumps, and it touches only the peaks of the
   tooth, along the lanes of its hair (the shared hair field): dry brush.
+  The lanes are drawn afresh for each stroke from the brush's own
+  generator (`HeldBrush(brush, seed)`): two strokes alike part their hair
+  differently, and a brush made with the same seed repeats them.
 - **Strokes in time** (`paint`, `touch`): a stroke takes its length over
   the speed of the hand (50 mm/s by default), and is laid in slices of its
   time (0.1 s) with the flow running between them, each cut in steps (2

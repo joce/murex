@@ -1093,7 +1093,9 @@ class _Pool:
         self._free.extend(int(p) for p in sorted(places.tolist(), reverse=True))
 
     def _grow(self, needed: int) -> None:
-        size = max(needed, 2 * len(self.tiles), 16)
+        # (a quarter more than it needs, not twice: a sheet wet all over
+        # holds its pool and, while it grows, a copy of it)
+        size = max(needed, len(self.tiles) + len(self.tiles) // 4, 16)
         tiles = np.full((size, 2), -1, np.int64)
         tiles[: len(self.tiles)] = self.tiles
         old = len(self.tiles)

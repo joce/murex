@@ -62,14 +62,16 @@ def paint(
     speed: float = SPEED,
     every: float = SLICE,
     step: float = STEP,
-    seed: int | None = 0,
+    seed: int | None = None,
 ) -> None:
     """Lay a stroke of ``brush`` on ``surface`` along ``path``, points (x,
     y) in mm (a polyline, y down the sheet), at ``pressure`` (0 to 1; one
     number, or several spread evenly along the stroke) and ``speed`` (mm/s).
     It takes its length over the speed: laid in slices of at most ``every``
     s with the flow between them, each cut in steps of at most ``step`` px.
-    ``seed`` draws the lanes of its hair. Raises ValueError for a stroke cut
+    The lanes of its hair are drawn from ``seed`` if given, else from the
+    brush's own generator (:class:`HeldBrush`), a stroke after another.
+    Raises ValueError for a stroke cut
     into more than :data:`MOST_SLICES` slices or :data:`MOST_STEPS` steps."""
     brush = _held(brush)
     px = surface.px_per_mm
@@ -119,7 +121,7 @@ def touch(
     pressure: float = 0.5,
     seconds: float = TOUCH,
     every: float = SLICE,
-    seed: int | None = 0,
+    seed: int | None = None,
 ) -> None:
     """Touch ``brush`` to ``surface`` at ``at`` (x, y in mm) and hold it
     there for ``seconds`` at ``pressure``, its tip pointing down the sheet:
@@ -215,7 +217,7 @@ class _Contact:
         # (the lanes of its hair over the stroke, in px)
         pitch = bm.HAIR_PITCH[spec.hair] * px
         half = 0.5 * spec.width * px
-        rng = np.random.default_rng(seed)
+        rng = brush.hair_rng() if seed is None else np.random.default_rng(seed)
         pad = (self.aspect + 1.0) * half + 4.0
         self.hair, self.hair_at = hair_field(
             pitch,

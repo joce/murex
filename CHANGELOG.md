@@ -18,7 +18,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   back where it is thirstier, mixes its water with what stands, loosens
   what lies settled or softened (lifting), and near the end of its charge
   touches only the peaks of the tooth along the lanes of its hair (dry
-  brush). Wet-in-wet, backruns, lifting, glazing and dry brush are
+  brush; the lanes drawn afresh for each stroke from the brush's own
+  generator). Wet-in-wet, backruns, lifting, glazing and dry brush are
   measured in `tests/aquarelle/test_brush.py`;
   `examples/aquarelle/brushwork.py` paints them.
 - `murex.footprint` and `murex.hair`: the shape of a tool where it touches
