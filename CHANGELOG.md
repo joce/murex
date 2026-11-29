@@ -8,6 +8,31 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The wet brush (murex-cjx.3, round 2): `murex.aquarelle.Brush` (a
+  pointed round, a flat, a mop or a rigger, in sable or synthetic hair,
+  which hold water as eclecticlight2015 weighed it), `HeldBrush` (the water
+  and pigment in its belly, kept from one stroke to the next, dipped,
+  rinsed and blotted) and `brushes`; `paint` lays a stroke in slices of
+  its time with the flow running between them, `touch` holds the brush
+  still. It gives water where it is wetter than the paper and takes it
+  back where it is thirstier, mixes its water with what stands, loosens
+  what lies settled or softened (lifting), and near the end of its charge
+  touches only the peaks of the tooth along the lanes of its hair (dry
+  brush). Wet-in-wet, backruns, lifting, glazing and dry brush are
+  measured in `tests/aquarelle/test_brush.py`;
+  `examples/aquarelle/brushwork.py` paints them.
+- `murex.footprint` and `murex.hair`: the shape of a tool where it touches
+  and the hair field of a brush, shared by huile's brushes and aquarelle's
+  (they were huile's `_geometry.py` and `_hair.py`; huile's pictures are
+  unchanged, its bench identical on every scene).
+- `Surface.water_taken` and `pigment_taken`: what tools took back, in the
+  books. A stratum under standing water softens as far as it is soluble
+  (`SOFTEN_TIME`); the water running over pigment settled and still wet, or
+  over a soft stratum, lifts it (`LIFT_RUN`); in water deep enough to
+  shine, the fine pigment spreads (`DISPERSE`).
+- `tools/aquarelle/benchmark.py` times two drops at opposite corners and a
+  brush stroke across a quarter sheet, and with `--memory` the peak.
+
 - `murex.aquarelle`, the wet media (murex-cjx.3, round 1): watercolour.
   `Watercolour` is a `murex.Pigment` that knows its particles (their sizes,
   density and refractive index, and how soluble the paint is once dry); a
@@ -82,6 +107,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The flow works on tiles of 16 px within reach of water, and holds the
+  wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops
+  at opposite corners of a quarter sheet dry in 0.9 s, twice one, where
+  they took 15 s, 32 times one, and hold a fifth of the memory. A wash
+  over the whole sheet costs about a twentieth more than it did (what the
+  running water now lifts and spreads). `Surface.layers`
+  holds pools of tiles; `layers.sheet(name)` gives an array over the whole
+  sheet. A stratum keeps the whole of the wet layer's pack
+  (`matter.STRATUM_PACK` is `WET_PACK + 3`). The wicking chooses its
+  scheme for each run of wet pixels along a line, not for the whole line.
+  A wash laid with `lay_wash` dries a little differently where its water
+  runs (the fine pigment it runs over is lifted): round 1's measured
+  behaviours hold, the rim and the granulation as they were within their
+  tests' bounds.
 - **The water on a `Surface` behaves differently (not fusain's pictures, nor
   huile's).** It flows, wicks and evaporates faster at a wet edge, so how
   long a sheet takes to dry hangs a little on how its water spreads, and a

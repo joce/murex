@@ -85,11 +85,17 @@ def test_a_sable_holds_three_times_the_water_of_a_synthetic():
 
     sable, synthetic = brushes.ROUND_12, brushes.SYNTHETIC_ROUND_12
 
-    assert sable.holds * (1 - bm.DISCHARGED) == pytest.approx(302 / 471 * 1000, rel=0.01)
-    assert synthetic.holds * (1 - bm.DISCHARGED) == pytest.approx(98 / 471 * 1000, rel=0.01)
+    assert sable.holds * (1 - bm.DISCHARGED) == pytest.approx(
+        302 / 471 * 1000, rel=0.01
+    )
+    assert synthetic.holds * (1 - bm.DISCHARGED) == pytest.approx(
+        98 / 471 * 1000, rel=0.01
+    )
     assert sable.holds / synthetic.holds == pytest.approx(3.0, rel=0.05)
     # (a brush holds as the volume of its belly)
-    assert brushes.ROUND_4.holds < brushes.ROUND_8.holds < sable.holds < brushes.MOP.holds
+    assert (
+        brushes.ROUND_4.holds < brushes.ROUND_8.holds < sable.holds < brushes.MOP.holds
+    )
     assert brushes.RIGGER.holds < brushes.ROUND_4.holds
     # a pointed round draws a fine line with its tip, a broad one pressed
     assert sable.mark(0.0) < 0.2 * sable.mark(1.0) == pytest.approx(sable.width * 0.2)
@@ -263,7 +269,7 @@ def _stroke(paper, tilt, slice_, step):
         held,
         [(6.0, 10.0), (30.0, 14.0), (44.0, 9.0)],
         pressure=0.7,
-        slice=slice_,
+        every=slice_,
         step=step,
     )
     surface.wait(30.0)
@@ -455,7 +461,15 @@ def test_a_brush_wetter_than_a_half_dry_wash_pushes_a_backrun_and_a_thirsty_one_
 #: the scale this test follows: it is the one measured as a lift (five wipes
 #: with a wet swab, handprint-key), where the makers' marks are closer to
 #: "hard to lift". PR122 has no handprint rating read, and is left out.
-STAINING = {"PB29": 2, "PB15": 4, "PG7": 4, "PBr7": 3, "PB35": 1.5, "PY35": 3, "PG18": 1}
+STAINING = {
+    "PB29": 2,
+    "PB15": 4,
+    "PG7": 4,
+    "PBr7": 3,
+    "PB35": 1.5,
+    "PY35": 3,
+    "PG18": 1,
+}
 
 
 def _lifted(paint_, paper=papers.COLD_PRESSED, soluble=None):
@@ -570,8 +584,7 @@ def test_a_glaze_mixes_as_layers_do_and_a_wash_laid_into_a_wet_one_as_paint(pape
     assert layers == 2 and one == 1
     hue = math.degrees(math.atan2(glaze[2], glaze[1]))
     assert 90.0 < hue < 150.0  # (green: between yellow's and blue's)
-    chroma = lambda lab: math.hypot(lab[1], lab[2])  # noqa: E731
-    assert chroma(glaze) > chroma(mixture) + 1.0
+    assert math.hypot(*glaze[1:]) > math.hypot(*mixture[1:]) + 1.0
     # wet into wet, it mixes as the paints mixed do
     assert np.abs(wet - mixture).max() < 4.5
 

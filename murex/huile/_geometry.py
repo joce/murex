@@ -13,7 +13,6 @@ import numpy as np
 from ..footprint import area, chord_table, chord_table_at, frozen, outline
 from . import _engine as eng
 
-
 # (the outlines and chord tables of a footprint are shared with the other
 # media: murex.footprint)
 _frozen = frozen

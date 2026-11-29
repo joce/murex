@@ -1,14 +1,15 @@
 # Wet media: design proposal
 
-<!-- cspell:ignore dryingshift -->
+<!-- cspell:ignore dryingshift eclecticlight -->
 
 Status: accepted (issue `murex-cjx.1`, under the epic `murex-cjx`). The
 owner answered its seven questions on 2026-11-28; "Decisions" at the end
 records the answers, and the text follows them. Built: step 1, the shared
 paper and a surface that holds water and dries (`murex-cjx.2`); and of step
 2 (`murex-cjx.3`), the fluid engine on the surface and watercolour laid as
-washes under a mask (round 1: see "As built" under "The fluid model"). The
-wet brush is next.
+washes under a mask (round 1: see "As built" under "The fluid model"), and
+the wet brush, its strokes laid in time (round 2: "As built" under "The wet
+brush").
 
 `murex.aquarelle` simulates the wet media: watercolour, gouache, ink laid
 with a brush, pens with liquid ink, and felt-tip markers. It is also the
@@ -335,8 +336,9 @@ The rules of murex hold:
   fixed order. A test runs the same wash on one thread and on several and
   requires the same bits; `AGENTS.md`'s rule gains this one exception when
   the flow is written. The strokes' kernels stay on one core.
-- **Only where it is wet.** The flow runs on the bounding box of the wet
-  pixels and a margin, not the whole sheet.
+- **Only where it is wet.** The flow runs on the tiles of the sheet (16
+  px) within reach of water, not the whole sheet (round 1 ran it on the
+  bounding box of the wet pixels and a margin).
 - **Counts from ratios.** The number of steps in a wait (the time over the
   step that keeps the flow stable) is a count from a ratio, so it uses
   `whole_ceil`. A test nudges the inputs by an ulp.
@@ -476,6 +478,70 @@ goes in the shared modules, they move to the kit when aquarelle's brush is
 written, checked by `tools/huile/bench.py --compare` staying identical on
 every scene. A constant both they and huile's kernels read is written out
 in each, with a test that they agree, as `WHOLE_SLACK` is.
+
+### As built (round 2 of step 2)
+
+Where the design above left a choice, round 2 made it so
+(`murex/aquarelle/brush.py`, `stroke.py`; `murex/surface.py`,
+`murex/_flow.py` for what every wet medium's tools share):
+
+- **Only where it is wet.** The sheet is cut in tiles of 16 px. A step
+  works on the tiles within 10 px (at 4 px/mm) of water: pointwise parts
+  tile by tile, the solves along the runs of tiles along each row and down
+  each column. The water and the paper are held over the whole sheet (a
+  number a pixel); the wet layer over the tiles near water (a pool, given
+  up as they dry); the strata over every tile ever wet. Nothing a step
+  does touches the whole sheet. Where the tiles fall changes no result:
+  the systems decouple where nothing crosses a face, each run of wet
+  pixels chooses its own wicking scheme, and water goes no further in a
+  step than a fixed reach of every wet pixel. The wet layer stays float64,
+  as the rule for what changes at every step has it: carried in float32,
+  the small fluxes of a drying wash would stall, as the water did.
+- **The brush's water.** A brush holds what eclecticlight2015 weighed of a
+  size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
+  its belly. Its wetness is what it holds over that; the paper's, at a
+  pixel, 0.3 for fibres full plus what stands over 0.2 mm. Over a pass it
+  gives (or takes) as the difference of the two (squeezed by the
+  pressure) times 0.2 mm, approached exponentially at 0.06 mm a pass: a
+  full brush lays 0.05 mm on dry paper in a pass, and from full to where
+  it parts (a sixth full) a wash 0.023 mm deep on average, against
+  eclecticlight2015's 0.021. It takes back only water that stands. Where
+  both are wet its water and the paper's mix, 0.1 mm a pass each way.
+- **What a brush lifts.** Its hair loosens 0.4 of what lies settled, and
+  of what is soft of the top stratum, into the water in a pass at full
+  pressure; what it takes back carries what is suspended. A dried stratum
+  under water softens as far as it is soluble, over 2 s; the stain does
+  not. A thirsty brush lifts what loosened is still in the water: a coarse
+  grain loosened settles again in a fifth of a second, so a cerulean lifts
+  less than handprint finds.
+- **Dry brush** is not a switch: as the brush's wetness falls from 0.3 to
+  0.1 its water stops bridging the tooth's hollows, and it reaches into the
+  tooth only 0.05 mm from its peaks at an ordinary pressure (twice at
+  full), along the lanes of its clumps (the shared hair field, 0.4 mm
+  apart in sable, 0.7 in synthetic).
+- **Time.** A stroke takes its length over the speed of the hand (50
+  mm/s), cut in slices of at most 0.1 s, each in steps of at most 2 px
+  (counts from ratios). A pixel's exposure is its share of a full pass,
+  from the footprint's chord tables, so the passes of a straight stroke
+  add to one however it is cut, and what a step gives is the exact
+  solution of the exchange for the brush as it is midway through the
+  step. Its way lies on a grid of 1/1024 px: moved by whole pixels, it is
+  the same stroke to the bit.
+- **The water's own stirring.** Three things a brush needs of the water,
+  which every wet medium shares: the water running over pigment settled
+  and still wet (the fine) or over a soft stratum lifts it back, as 1 -
+  exp(-d / 2 mm) of it after a run of d mm (backruns: a wetter brush
+  pushes water into a half-dry wash, which lifts the pigment there and
+  lays it where it stops); and the fine and dissolved pigment spread in
+  water 0.15 to 0.3 mm deep (a ramp), with a diffusivity of 0.3 mm2/s
+  where it is deepest (wet-in-wet: the further the wetter the wash). Both
+  are estimates. Spreading in shallower water too, or of the heavy, was
+  tried: any that made a bloom reach a millimetre in a wash 0.15 mm deep
+  erased the rim a drying wash lays (phthalo's 1.45 on hot-pressed fell to
+  1.02) and reversed the palette's order of granulation (the fine,
+  spreading into the deeper water over the hollows, followed the tooth
+  more than ultramarine). So in a wash as deep as `lay_wash`'s default the
+  colour touched into it blooms little; in a wash that shines it blooms.
 
 ## The media on the engine
 

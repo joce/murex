@@ -161,15 +161,21 @@ class Brush:
 
     def __post_init__(self):
         if self.shape not in SHAPES:
-            raise ValueError(f"shape must be one of {sorted(SHAPES)}, got {self.shape!r}")
+            raise ValueError(
+                f"shape must be one of {sorted(SHAPES)}, got {self.shape!r}"
+            )
         if self.hair not in DELIVERS:
-            raise ValueError(f"hair must be one of {sorted(DELIVERS)}, got {self.hair!r}")
+            raise ValueError(
+                f"hair must be one of {sorted(DELIVERS)}, got {self.hair!r}"
+            )
         for name in ("width", "length"):
             v = getattr(self, name)
             if not (isinstance(v, (int, float)) and math.isfinite(v) and v > 0):
                 raise ValueError(f"{name} must be a size in mm above 0, got {v!r}")
         if not math.isfinite(self.angle):
-            raise ValueError(f"angle must be a finite number of degrees, got {self.angle!r}")
+            raise ValueError(
+                f"angle must be a finite number of degrees, got {self.angle!r}"
+            )
 
     @property
     def holds(self) -> float:

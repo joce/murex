@@ -27,13 +27,14 @@ The numbers here come from the references in ``docs/aquarelle/references.md``,
 each named by its key; the rest are estimates, and say so.
 """
 
-# cspell:ignore dryingshift openstax ISET
+# cspell:ignore dryingshift openstax ISET ISOL
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -234,7 +235,7 @@ LIFT = (0.0, 1e-4, 0.0)
 #: that is soft grows towards that, as far as the water stands
 #: FILL_DEPTH deep over it, with a time constant of SOFTEN_TIME s
 #: (handprint-key's staining test wipes a swatch "five times with a wet
-#: cotton swab", its blossom test rewets a dried layer: both find it soft
+#: cotton swab", its blossom test wets a dried layer again: both find it soft
 #: at once; an estimate). What is soft stays where it is until something
 #: moves it: the water running over it (LIFT_RUN), or a tool. Strata
 #: lower down, and the stain in the fibres, do not soften.
@@ -247,8 +248,9 @@ SOFTEN_TIME = 2.0
 #: grains are rolled instead (ROLL_DENSITY).
 LIFT_RUN = 2.0
 #: What the water carries spreads in it (the fine and the dissolved: the
-#: heavy settle in seconds), as the difference of its concentration, with a diffusivity of DISPERSE mm2/s where it stands
-#: DISPERSE_FULL mm deep or more, and less by a ramp down to none where it
+#: heavy settle in seconds), as the difference of its concentration, with a
+#: diffusivity of DISPERSE mm2/s where it stands DISPERSE_FULL mm deep or
+#: more, and less by a ramp down to none where it
 #: stands DISPERSE_FROM mm deep (the water's own stirring, in a wash wet
 #: enough to shine): the colour of a brush touched into a wet wash blooms
 #: out, the further the wetter the wash, and the less the longer it has
@@ -790,7 +792,6 @@ class Surface:
         and the matter, (3, WET_PACK) times mm2 (each class's pack, summed
         over what it took). Takes no time. (For the tools of the media:
         ``murex.aquarelle``'s brush.)"""
-        taken_matter = np.zeros((len(mt.CLASSES), mt.WET_PACK))
         carried = _check_matter(matter)
         layers = self.layers
         if carried is not None and give is not None and give.any():
@@ -798,66 +799,87 @@ class Surface:
             for c in range(len(mt.CLASSES)):
                 if carried[c].any():
                     layers.suspended_of(c)
-        tiles = np.unique(np.stack([rows // TILE, cols // TILE], axis=1), axis=0)
-        if layers is not None and layers.wet_classes():
+        if layers is not None and not layers.wet_classes():
+            layers = None
+        if layers is not None:
+            tiles = np.unique(np.stack([rows // TILE, cols // TILE], axis=1), axis=0)
             layers.place(tiles.astype(np.int64))
-        wet_at = None
-        if layers is not None and layers.wet_classes():
-            wet_at = layers.wet.at(rows, cols)
-        h = self._standing[rows, cols]
-        if scrub is not None and wet_at is not None and layers is not None:
-            loosen = np.where(h > 0.0, scrub, 0.0)
-            for c in layers.wet_classes():
-                M, D = layers.suspended[c], layers.settled[c]
-                assert M is not None and D is not None
-                moved = D[wet_at] * loosen[:, None]
-                D[wet_at] -= moved
-                M[wet_at] += moved
-            _lift_strata(self, layers, rows, cols, loosen)
-        water = 0.0
+        if scrub is not None and layers is not None:
+            self._loosen(layers, rows, cols, scrub)
+        water, taken = 0.0, np.zeros((len(mt.CLASSES), mt.WET_PACK))
         if take is not None:
-            took = np.minimum(np.maximum(take, 0.0), h)
-            share = np.where(h > 0.0, took / np.where(h > 0.0, h, 1.0), 0.0)
-            left = h - took
-            left[share >= 1.0] = 0.0
-            water = float(np.sum(h - left))
-            self._standing[rows, cols] = left
-            self._taken += water
-            if wet_at is not None and layers is not None:
-                for c in layers.wet_classes():
-                    M = layers.suspended[c]
-                    assert M is not None
-                    before = M[wet_at]
-                    after = before * (1.0 - share)[:, None]
-                    after[share >= 1.0] = 0.0
-                    M[wet_at] = after
-                    taken_matter[c] = np.sum(before - after, axis=0)
-                    self._pigment_taken += float(taken_matter[c, mt.IV])
-            h = left
+            water, taken = self._take_back(layers, rows, cols, take)
         if give is not None and give.any():
-            if not (np.isfinite(give).all() and give.min() >= 0.0):
-                raise ValueError("give must be depths of water, 0 or more")
-            new = h + give
-            if (new + self._wet[rows, cols]).max() > DEEPEST:
-                raise ValueError(f"the water would be deeper than {DEEPEST} mm")
-            self._standing[rows, cols] = new
-            self._laid += float(np.sum(new - h))
-            self._flowed = None
-            if wets is not None:
-                laid = self._laid_share
-                laid[rows, cols] = np.maximum(laid[rows, cols], wets)
-            if carried is not None and layers is not None:
-                at = layers.wet.at(rows, cols)
-                for c in range(len(mt.CLASSES)):
-                    if not carried[c].any():
-                        continue
-                    M = layers.suspended_of(c)
-                    before = M[at]
-                    after = before + give[:, None] * carried[c]
-                    M[at] = after
-                    self._pigment_laid += float(np.sum(after[:, mt.IV] - before[:, mt.IV]))
+            self._give(layers, rows, cols, give, carried, wets)
         self._flowed = None
-        return water / self.px_per_mm**2, taken_matter / self.px_per_mm**2
+        return water / self.px_per_mm**2, taken / self.px_per_mm**2
+
+    def _loosen(self, layers: _Layers, rows, cols, scrub) -> None:
+        """Loosen the share ``scrub`` of what lies settled at the pixels, and
+        of what is soft of their top stratum, into the water standing
+        there (none where none stands)."""
+        at = layers.wet.at(rows, cols)
+        loosen = np.where(self._standing[rows, cols] > 0.0, scrub, 0.0)
+        for c in layers.wet_classes():
+            M, D = layers.suspended[c], layers.settled[c]
+            assert M is not None and D is not None
+            moved = D[at] * loosen[:, None]
+            D[at] -= moved
+            M[at] += moved
+        _lift_strata(self, layers, rows, cols, loosen)
+
+    def _take_back(self, layers: _Layers | None, rows, cols, take):
+        """Take ``take`` mm of the water standing at the pixels (no more than
+        stands), and as large a share of what is suspended in it: the water,
+        summed (mm over a pixel), and the matter, (3, WET_PACK)."""
+        h = self._standing[rows, cols]
+        took = np.minimum(np.maximum(take, 0.0), h)
+        share = np.where(h > 0.0, took / np.where(h > 0.0, h, 1.0), 0.0)
+        left = h - took
+        left[share >= 1.0] = 0.0
+        water = float(np.sum(h - left))
+        self._standing[rows, cols] = left
+        self._taken += water
+        taken = np.zeros((len(mt.CLASSES), mt.WET_PACK))
+        if layers is None:
+            return water, taken
+        at = layers.wet.at(rows, cols)
+        for c in layers.wet_classes():
+            M = layers.suspended[c]
+            assert M is not None
+            before = M[at]
+            after = before * (1.0 - share)[:, None]
+            after[share >= 1.0] = 0.0
+            M[at] = after
+            taken[c] = np.sum(before - after, axis=0)
+            self._pigment_taken += float(taken[c, mt.IV])
+        return water, taken
+
+    def _give(self, layers: _Layers | None, rows, cols, give, carried, wets) -> None:
+        """Lay ``give`` mm of water at the pixels, carrying ``carried`` a mm
+        (or nothing), opening them as far as ``wets``."""
+        if not (np.isfinite(give).all() and give.min() >= 0.0):
+            raise ValueError("give must be depths of water, 0 or more")
+        h = self._standing[rows, cols]
+        new = h + give
+        if (new + self._wet[rows, cols]).max() > DEEPEST:
+            raise ValueError(f"the water would be deeper than {DEEPEST} mm")
+        self._standing[rows, cols] = new
+        self._laid += float(np.sum(new - h))
+        if wets is not None:
+            laid = self._laid_share
+            laid[rows, cols] = np.maximum(laid[rows, cols], wets)
+        if carried is None or layers is None:
+            return
+        at = layers.wet.at(rows, cols)
+        for c in range(len(mt.CLASSES)):
+            if not carried[c].any():
+                continue
+            M = layers.suspended_of(c)
+            before = M[at]
+            after = before + give[:, None] * carried[c]
+            M[at] = after
+            self._pigment_laid += float(np.sum(after[:, mt.IV] - before[:, mt.IV]))
 
     def _statics(self) -> _Statics:
         """What the flow reads of the paper, worked out once."""
@@ -1094,8 +1116,7 @@ class _Layers:
             for what in ("suspended", "settled"):
                 self.wet.array(f"{what}{c}", (mt.WET_PACK,), np.float64)
             self.wet.array("soaked", (mt.WET_PACK,), np.float64)
-        out = self.wet.arrays[f"suspended{c}"]
-        return out
+        return self.wet.arrays[f"suspended{c}"]
 
     def wet_classes(self) -> list[int]:
         return [c for c in range(len(mt.CLASSES)) if self._classes[c]]
@@ -1207,16 +1228,21 @@ class _Area:
             r0, r1 = t_row * TILE, min((t_row + 1) * TILE, height)
             c0, c1 = a * TILE, min(b * TILE, width)
             rows = np.arange(r0, r1)
-            lines.append(np.stack([rows, np.full_like(rows, c0), np.full_like(rows, c1)], 1))
+            lines.append(
+                np.stack([rows, np.full_like(rows, c0), np.full_like(rows, c1)], 1)
+            )
         for t_col, a, b in _runs(active.T):
             r0, r1 = a * TILE, min(b * TILE, height)
             first, end = t_col * TILE, min((t_col + 1) * TILE, width)
-            for c in range(first, end, _flow.CHUNK):
-                chunks.append((c, min(c + _flow.CHUNK, end), r0, r1))
+            cut = range(first, end, _flow.CHUNK)
+            chunks.extend((c, min(c + _flow.CHUNK, end), r0, r1) for c in cut)
         self.lines = np.concatenate(lines).astype(np.int64)
         self.chunks = np.asarray(chunks, np.int64)
         self.longest = int(
-            max((self.lines[:, 2] - self.lines[:, 1]).max(), (self.chunks[:, 3] - self.chunks[:, 2]).max())
+            max(
+                (self.lines[:, 2] - self.lines[:, 1]).max(),
+                (self.chunks[:, 3] - self.chunks[:, 2]).max(),
+            )
         )
         # (the lines and columns that end at the sheet's edges, which water
         # runs off)
@@ -1352,7 +1378,9 @@ class _Scratch:
         self.tile_shape = (self.shape[0] // TILE, self.shape[1] // TILE)
         self._arrays: dict[tuple[str, tuple[int, int]], np.ndarray] = {}
 
-    def __call__(self, name: str, rows: int = 0, cols: int = 0, dtype=np.float64):
+    def __call__(
+        self, name: str, rows: int = 0, cols: int = 0, dtype: Any = np.float64
+    ):
         """The array ``name``, the padded sheet's size plus ``rows`` and
         ``cols``."""
         key = (name, (rows, cols))
@@ -1405,11 +1433,20 @@ class _Work:
         if standing:
             # (how far water may go in this step: a square of ``margin``
             # about every wet pixel, the same wherever the tiles fall)
-            along, reach = self.room("along", dtype=np.uint8), self.room("reach", dtype=np.uint8)
+            along, reach = self.room("along", dtype=np.uint8), self.room(
+                "reach", dtype=np.uint8
+            )
             k.reach_rows(h, w, area.lines, self.run.margin, along)
             k.reach_columns(along, area.chunks, self.run.margin, reach)
             k.openness(
-                w, self.statics.cap, self.laid, reach, OPEN_FROM, OPEN_FULL, self.tiles, self.op
+                w,
+                self.statics.cap,
+                self.laid,
+                reach,
+                OPEN_FROM,
+                OPEN_FULL,
+                self.tiles,
+                self.op,
             )
             last = self.run.last
             if last is None:
@@ -1443,7 +1480,14 @@ class _Work:
                 longest = min(longest, grown)
         st = self.statics
         k.wick_rates(
-            w, st.cap, st.wick_x, st.wick_y, WICK_POWER, self.s.height, area.lines, per_line
+            w,
+            st.cap,
+            st.wick_x,
+            st.wick_y,
+            WICK_POWER,
+            self.s.height,
+            area.lines,
+            per_line,
         )
         moving = float(per_line.max())
         if moving > 0.0:
@@ -1474,9 +1518,16 @@ class _Work:
         # the heavy pigment slides into the hollows; where a pixel dried,
         # what it held becomes a stratum and a stain
         after = (self.gather(h), self.gather(w))
-        if self.layers is not None and mt.HEAVY in self.classes and (after[0] > 0).any():
+        if (
+            self.layers is not None
+            and mt.HEAVY in self.classes
+            and (after[0] > 0).any()
+        ):
             self._slide(dt)
         dried = was_wet & ~((after[0] > 0) | (after[1] > 0))
+        if self.layers is not None:
+            # (a softened stratum lifted may have brought a class in)
+            self.classes = self.layers.wet_classes()
         if dried.any():
             k, y, x = np.nonzero(dried)
             rows = self.tiles[k, 0] * TILE + y
@@ -1487,14 +1538,20 @@ class _Work:
                 _dry_out(self.layers, rows, cols, self.classes)
         if rate > 0.0:
             return True
-        return not (np.array_equal(before[0], after[0]) and np.array_equal(before[1], after[1]))
+        return not (
+            np.array_equal(before[0], after[0]) and np.array_equal(before[1], after[1])
+        )
 
     def _matter(self, c: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The matter of class ``c``: suspended, settled, and what the fibres
         took (the wet layer's pools)."""
         layers = self.layers
         assert layers is not None
-        suspended, settled, soaked = layers.suspended[c], layers.settled[c], layers.soaked
+        suspended, settled, soaked = (
+            layers.suspended[c],
+            layers.settled[c],
+            layers.soaked,
+        )
         assert suspended is not None and settled is not None and soaked is not None
         return suspended, settled, soaked
 
@@ -1582,7 +1639,18 @@ class _Work:
         fy = self.room("y" + name, rows=1)
         n = area.longest + 1
         room = np.empty((len(area.lines), 7, n))
-        self.k.water_rows(h, self.b, self.op, self.pin, s.width, self.cos_tilt, k, fx, area.lines, room)
+        self.k.water_rows(
+            h,
+            self.b,
+            self.op,
+            self.pin,
+            s.width,
+            self.cos_tilt,
+            k,
+            fx,
+            area.lines,
+            room,
+        )
         across = self.room("across" + name)
         self.scatter(across, self.gather(h))
         room = np.empty((len(area.chunks), _flow.CHUNK, 11, n))
@@ -1617,8 +1685,22 @@ class _Work:
         s._run_off += sum(float(np.sum(e)) for e in edges)
         n = area.longest + 1
         sweeps = (
-            (edges[:2], self.k.carry_rows, across, fx, area.lines, (len(area.lines), 4, n)),
-            (edges[2:], self.k.carry_columns, self.h, fy, area.chunks, (len(area.chunks), _flow.CHUNK, 5, n)),
+            (
+                edges[:2],
+                self.k.carry_rows,
+                across,
+                fx,
+                area.lines,
+                (len(area.lines), 4, n),
+            ),
+            (
+                edges[2:],
+                self.k.carry_columns,
+                self.h,
+                fy,
+                area.chunks,
+                (len(area.chunks), _flow.CHUNK, 5, n),
+            ),
         )
         slot = self.layers.wet.slot if self.layers is not None else None
         for ends, carry, depth, faces, lines, room in sweeps:
@@ -1650,7 +1732,13 @@ class _Work:
                 M, slot, self.h, ramp, k, area.lines, np.empty((len(area.lines), 4, n))
             )
             self.k.disperse_columns(
-                M, slot, self.h, ramp, k, area.chunks, np.empty((len(area.chunks), _flow.CHUNK, 5, n))
+                M,
+                slot,
+                self.h,
+                ramp,
+                k,
+                area.chunks,
+                np.empty((len(area.chunks), _flow.CHUNK, 5, n)),
             )
 
     def _stir(self) -> None:
@@ -1687,7 +1775,9 @@ class _Work:
             return
         top = layers.strata[held[k], y, x, count[k, y, x].astype(np.intp) - 1]
         vol = top[:, mt.IV].astype(np.float64)
-        soluble = np.where(vol > 0.0, top[:, mt.ISOL] / np.where(vol > 0.0, vol, 1.0), 0.0)
+        soluble = np.where(
+            vol > 0.0, top[:, mt.ISOL] / np.where(vol > 0.0, vol, 1.0), 0.0
+        )
         under = np.clip(h[k, y, x] / FILL_DEPTH, 0.0, 1.0)
         target = np.minimum(soluble, 1.0) * under * under * (3.0 - 2.0 * under)
         rows = self.tiles[k, 0] * TILE + y
@@ -1702,9 +1792,13 @@ class _Work:
         of each: see :data:`WICK_COURANT`)."""
         area, st = self.area, self.statics
         n = area.longest + 1
-        rows, cols = np.empty((len(area.lines), 5, n)), np.empty((len(area.chunks), _flow.CHUNK, 9, n))
+        rows, cols = np.empty((len(area.lines), 5, n)), np.empty(
+            (len(area.chunks), _flow.CHUNK, 9, n)
+        )
         self.k.wick_rows(self.w, st.cap, st.wick_x, dt, WICK_POWER, area.lines, rows)
-        self.k.wick_columns(self.w, st.cap, st.wick_y, dt, WICK_POWER, area.chunks, cols)
+        self.k.wick_columns(
+            self.w, st.cap, st.wick_y, dt, WICK_POWER, area.chunks, cols
+        )
 
     def _evaporate(self, dt: float, rate: float) -> None:
         """The water evaporates, the edge of the wet area the faster."""
@@ -1712,9 +1806,13 @@ class _Work:
         counts, boost = self.room("counts"), self.room("boost")
         width = self.s.width
         self.k.vapour_rows(h, w, DRY, self.run.reach, area.lines, counts)
-        self.k.vapour_columns(counts, self.run.reach, EDGE_GAIN, width, False, area.chunks, boost)
+        self.k.vapour_columns(
+            counts, self.run.reach, EDGE_GAIN, width, False, area.chunks, boost
+        )
         self.k.vapour_rows(h, w, DRY, self.run.near, area.lines, counts)
-        self.k.vapour_columns(counts, self.run.near, EDGE_NEAR_GAIN, width, True, area.chunks, boost)
+        self.k.vapour_columns(
+            counts, self.run.near, EDGE_NEAR_GAIN, width, True, area.chunks, boost
+        )
         lost = np.empty((len(self.tiles), TILE, TILE))
         self.k.evaporate(h, w, boost, rate * dt, DRY, self.tiles, lost)
         self.s._evaporated += float(np.sum(lost))
@@ -1736,7 +1834,9 @@ class _Work:
         # (a grain's size, mm, from how fast it settles: Stokes, worked back
         # at ROLL_DENSITY: d2 = speed / roll[0])
         excess = (ROLL_DENSITY - mt.WATER_DENSITY) * 1e-3 * mt.GRAVITY
-        roll = np.array([excess / (18.0 * mt.WATER_VISCOSITY * 1e-3), ROLL_GRIP, FILL_DEPTH, DRY])
+        roll = np.array(
+            [excess / (18.0 * mt.WATER_VISCOSITY * 1e-3), ROLL_GRIP, FILL_DEPTH, DRY]
+        )
         if flowed is None:
             roll[0] = 0.0
             flowed = (fx, fy)
@@ -1745,13 +1845,23 @@ class _Work:
         self.k.slide_rows(D, slot, *args, flowed[0], roll, area.lines, fx)
         self.k.slide_columns(D, slot, *args, flowed[1], roll, area.chunks, fy)
         n = area.longest + 1
-        self.k.carry_rows(D, slot, self.h, True, fx, area.lines, np.empty((len(area.lines), 4, n)))
+        self.k.carry_rows(
+            D, slot, self.h, True, fx, area.lines, np.empty((len(area.lines), 4, n))
+        )
         self.k.carry_columns(
-            D, slot, self.h, True, fy, area.chunks, np.empty((len(area.chunks), _flow.CHUNK, 5, n))
+            D,
+            slot,
+            self.h,
+            True,
+            fy,
+            area.chunks,
+            np.empty((len(area.chunks), _flow.CHUNK, 5, n)),
         )
 
 
-def _dry_out(layers: _Layers, rows: np.ndarray, cols: np.ndarray, classes: list[int]) -> None:
+def _dry_out(
+    layers: _Layers, rows: np.ndarray, cols: np.ndarray, classes: list[int]
+) -> None:
     """Where the pixels at ``rows`` and ``cols`` have dried: what settled
     there becomes a new stratum on top (the bottom one baked into what it is
     seen over if there were already :data:`STRATA`), and what went into its
@@ -1798,7 +1908,9 @@ def _lift_strata(s: Surface, layers: _Layers, rows, cols, share) -> None:
     moved = old.astype(np.float64) - new.astype(np.float64)
     layers.strata[top] = new
     # (what is soft of what is left)
-    s._soft[rows, cols] = np.where(f < 1.0, (soft - f) / np.maximum(1.0 - f, 1e-300), 0.0)
+    s._soft[rows, cols] = np.where(
+        f < 1.0, (soft - f) / np.maximum(1.0 - f, 1e-300), 0.0
+    )
     vol = moved[:, mt.IV]
     speed = np.where(vol > 0.0, moved[:, mt.ISET] / np.where(vol > 0.0, vol, 1.0), 0.0)
     heavy = mt.heavy_shares(speed)

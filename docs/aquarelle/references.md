@@ -1,6 +1,6 @@
 # References for the wet media
 
-<!-- cspell:ignore asadi colonygums Cosentino dryingshift etoolbox evap gumarabic IAPWS IFAC krainer Lyubavin openstax patil revigo Swchuck walji webexhibits -->
+<!-- cspell:ignore asadi colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer Lyubavin openstax patil revigo Swchuck walji webexhibits -->
 
 The register of what `murex.aquarelle` is judged against (`murex-cjx.11`).
 The owner has no wet media to paint swatches with, so these replace them:
@@ -76,13 +76,14 @@ The behaviours are those of `design.md` ("What aquarelle has to get right").
 | 7 | Glazing | deborah2022 (four thicknesses over paper); revigo (K and S, oil) | | 20 |
 | 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry); iapws_water, handprint_attributes, gumarabic_reviews (indices) | | |
 | 9 | The paper drinks | walji2016, das2019, krainer2018, wu2016xuan | | 06, 27 |
-| 10 | Dry brush | | | 10, 21 |
+| 10 | Dry brush | eclecticlight2015 (a brush near the end of its charge parts into clumps) | | 10, 21 |
 | 11 | Lines of ink | wu2016xuan (ink on xuan) | | 18, 19, 08, 28, 29; 07 and 15 (chromatography) |
 | 12 | Markers | | | 24 (alcohol), 15 |
 | 13 | Gouache | | wn-designers-gouache-2007 (opacity) | 25, 21 |
 | 14 | Conservation | (needs none) | | |
 
-Also: how long a wash takes to dry (gonzalez2019: about 2500 s for a 50 µL
+Also: how much water a brush holds, sable against synthetic, and how it
+gives it up (eclecticlight2015); how long a wash takes to dry (gonzalez2019: about 2500 s for a 50 µL
 drop on 300 g/m² paper; etoolbox_evap), and water's viscosity, surface
 tension and index (iapws_water), and gum arabic's (colonygums_arabic,
 gumarabic_reviews).
@@ -474,6 +475,18 @@ Gathered 2026-11-28. Every number below was read in the source named, at the pla
   - Sec. 3.5: paper densities 463, 356, 429 kg/m3 (Qianlong, Bamboo, Jingpi); ink is "a diluted mixture consisting of water, soot, and glue"; soot "spherical primary carbon particles about 10 to 150 nm"; "water flows slowly carrying pigments with it through the fibers while pigment diffusion itself can be neglected"; the roughness of the advancing front has a crossover length scaling as d^1/2 with the separation d of the fibres (their ref. 25); a denser, more connected fibre web gives a smoother edge, a sparse one an irregular edge.
 - Settles: feathering and the spread of ink on unsized paper: area spread per volume (50 uL over about 20-25 cm2, i.e. (my arithmetic) 20-25 um of liquid per unit area of thin paper), the smoothness of the wicked edge against fibre network density, pigment carried with the water rather than diffusing.
 - Proposed test: on an unsized, thin absorbent paper preset (density about 0.4-0.46 g/cm3), a 50 uL drop of ink should wick to about 20-25 cm2 and its edge roughness should fall as the fibre network densifies; ink pigment must move only with the water (no diffusion of its own once the paper is wet through).
+
+### The wet brush
+
+#### eclecticlight2015
+- Citation: Howard Oakley, "$able or ¢ynthetic", a series of five posts on The Eclectic Light Company blog, 21 to 28 July 2015: "2 test method" (22 July) and "5 size 12, round, complete" (28 July).
+- Address: https://eclecticlight.co/2015/07/22/able-or-%c2%a2ynthetic-2-test-method/ and https://eclecticlight.co/2015/07/28/able-or-%c2%a2ynthetic-5-size-12-round-complete/ ; Archived: not checked (the Wayback Machine was not asked).
+- Read: 2026-11-29
+- Licence: © the author, all rights reserved. Cited only.
+- Kept file: none
+- Numbers: brushes weighed dry, charged with tap water at 20 to 23 C (immersed to 2 to 3 mm below the ferrule, the excess drained by touching the tip to the container), and painted out on Daler-Rowney Aquafine 300 g/m2 NOT paper until they "can no longer lay down a continuous wash with a smooth edge" ("increased drag", "the body of the hairs splitting into clumps"), then weighed again; three cycles, the median kept. The mass laid is given as "cover", the area a black wash of that mass covered: 471 cm2 a gram (436 to 510), a wash 0.021 mm deep on average. Size 12 rounds (ferrules 7.5 to 9 mm, hair about 30 mm): five pure sables 271 to 327 cm2 (median 302), three mixed 129 to 195, three pure synthetics 67 to 122 (median 98). In a pilot, reweighed after every 10 cm stroke, the mass laid fell as an exponential decay, and the brush stopped laying a smooth wash where a stroke laid about 0.005 g (sable) or 0.002 g (synthetic).
+- Settles: how much water a sable and a synthetic brush hold (`murex/aquarelle/brush.py`, `DELIVERS`: 0.64 g and 0.21 g, a sable three times a synthetic), and, with the pilot, the share of its water a brush holds when it starts to part into clumps (`DISCHARGED`) and how fast a full one gives (`LAYS`, `POOL`).
+- Test: `tests/aquarelle/test_brush.py`, `test_a_sable_holds_three_times_the_water_of_a_synthetic`.
 
 ### Not found or not verified
 

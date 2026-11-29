@@ -4,7 +4,7 @@ Lucas-Washburn says, and evaporates, the edge of the wet area faster; what it
 carries is conserved. It repeats to the bit on any number of threads, moved
 by whole pixels, and measures the same in millimetres at every scale."""
 
-# cspell:ignore IMIR ISET dryingshift
+# cspell:ignore IALC IMIR IPASS ISET dryingshift
 
 import math
 
@@ -52,7 +52,9 @@ def _state(surface: Surface) -> list[np.ndarray]:
     layers = surface.layers
     assert layers is not None
     names = ["strata", "stain"]
-    names += [f"{what}{c}" for what in ("suspended", "settled") for c in layers.wet_classes()]
+    names += [
+        f"{what}{c}" for what in ("suspended", "settled") for c in layers.wet_classes()
+    ]
     return [surface.standing, surface.wet, *(layers.sheet(name) for name in names)]
 
 

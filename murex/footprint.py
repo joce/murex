@@ -33,8 +33,8 @@ def frozen(a: np.ndarray) -> np.ndarray:
     return a
 
 
-#: Brushes as superellipses: the exponent of each (2 an ellipse; the larger,
-#: the squarer its ends).
+#: Brushes as superellipse outlines: the exponent of each (2 an ellipse;
+#: the larger, the squarer its ends).
 SUPERELLIPSE = {"flat": 10.0, "filbert": 3.0, "fan": 6.0, "round": 2.0, "spoon": 2.0}
 
 #: Knife blades as polygons: (u along the blade from heel -1 to tip +1, v

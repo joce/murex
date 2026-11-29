@@ -2,6 +2,8 @@
 sizes are those of common brushes, measured by eye (estimates); the size 12
 round is eclecticlight2015's, from whose water the others' are scaled."""
 
+# cspell:ignore eclecticlight
+
 from __future__ import annotations
 
 from .brush import Brush

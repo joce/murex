@@ -25,9 +25,9 @@ from collections.abc import Sequence
 import numpy as np
 
 from .. import footprint
+from .. import surface as sf
 from .._rounding import whole_ceil
 from ..hair import hair_field
-from .. import surface as sf
 from ..surface import Surface
 from . import brush as bm
 from .brush import HeldBrush
@@ -57,28 +57,30 @@ def paint(
     path: Sequence[tuple[float, float]],
     pressure: float | Sequence[float] = 0.5,
     speed: float = SPEED,
-    slice: float = SLICE,  # noqa: A002 (the slice of time)
+    every: float = SLICE,
     step: float = STEP,
     seed: int | None = 0,
 ) -> None:
     """Lay a stroke of ``brush`` on ``surface`` along ``path``, points (x,
     y) in mm (a polyline, y down the sheet), at ``pressure`` (0 to 1; one
     number, or several spread evenly along the stroke) and ``speed`` (mm/s).
-    It takes its length over the speed: laid in slices of at most ``slice``
+    It takes its length over the speed: laid in slices of at most ``every``
     s with the flow between them, each cut in steps of at most ``step`` px.
     ``seed`` draws the lanes of its hair."""
     points = _points(path)
     speed = _positive("speed", speed)
-    slice = _positive("slice", slice)
+    every = _positive("every", every)
     step = _positive("step", step)
     px = surface.px_per_mm
     along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
     length = float(along[-1])
     if length <= 0.0:
-        raise ValueError("a stroke's path must have a length: use touch() to hold it still")
+        raise ValueError(
+            "a stroke's path must have a length: use touch() to hold it still"
+        )
     pressures = _pressures(pressure)
     seconds = length / speed
-    slices = max(whole_ceil(seconds / slice), 1)
+    slices = max(whole_ceil(seconds / every), 1)
     run = _Contact(surface, brush, length * px, seed)
     for k in range(slices):
         s0, s1 = length * k / slices, length * (k + 1) / slices
@@ -98,20 +100,20 @@ def touch(
     at: tuple[float, float],
     pressure: float = 0.5,
     seconds: float = TOUCH,
-    slice: float = SLICE,  # noqa: A002 (the slice of time)
+    every: float = SLICE,
     seed: int | None = 0,
 ) -> None:
     """Touch ``brush`` to ``surface`` at ``at`` (x, y in mm) and hold it
     there for ``seconds`` at ``pressure``, its tip pointing down the sheet:
     as much as a stroke passes over a pixel every :data:`TOUCH` s, in slices
-    of at most ``slice`` s with the flow between them (colour dropped into
+    of at most ``every`` s with the flow between them (colour dropped into
     a wet wash)."""
     point = np.asarray(_points([at, at])[0])
     seconds = _positive("seconds", seconds)
-    slice = _positive("slice", slice)
+    every = _positive("every", every)
     pressure = bm._share("pressure", pressure)
     px = surface.px_per_mm
-    slices = max(whole_ceil(seconds / slice), 1)
+    slices = max(whole_ceil(seconds / every), 1)
     run = _Contact(surface, brush, 0.0, seed)
     for _ in range(slices):
         run.sweep(point * px, point * px, 0.0, pressure, seconds / slices / TOUCH)
@@ -147,7 +149,9 @@ def _pressures(pressure) -> tuple[np.ndarray, np.ndarray]:
 
 def _at(points: np.ndarray, along: np.ndarray, s: float) -> np.ndarray:
     """The point ``s`` mm along the polyline ``points``."""
-    return np.array([np.interp(s, along, points[:, 0]), np.interp(s, along, points[:, 1])])
+    return np.array(
+        [np.interp(s, along, points[:, 0]), np.interp(s, along, points[:, 1])]
+    )
 
 
 class _Contact:
@@ -165,7 +169,13 @@ class _Contact:
         rng = np.random.default_rng(seed)
         pad = (self.aspect + 1.0) * half + 4.0
         self.hair, self.hair_at = hair_field(
-            pitch, bm.HAIR_STIFFNESS[spec.hair], 2 * half, half, -pad, length_px + pad, rng
+            pitch,
+            bm.HAIR_STIFFNESS[spec.hair],
+            2 * half,
+            half,
+            -pad,
+            length_px + pad,
+            rng,
         )
         # (the height of the tooth's peaks a dry brush rests on, mm: the
         # paper's, not the sheet's, so that it is the same on any sheet)
@@ -191,7 +201,9 @@ class _Contact:
         n = np.array([-t[1], t[0]])
         phi = math.radians(spec.angle) if spec.shape == "flat" else 0.0
         aspect = self.aspect * (0.5 + pressure) if spec.shape == "flat" else self.aspect
-        grid, c_tab, h_tab, lmax, hmax = footprint.chord_table(self.outline, aspect, phi)
+        grid, c_tab, h_tab, lmax, hmax = footprint.chord_table(
+            self.outline, aspect, phi
+        )
         reach = (max(lmax, float(np.abs(c_tab).max()) + hmax)) * R + 2.0
         x0 = max(int(math.floor(min(p0[0], p1[0]) - reach)), 0)
         x1 = min(int(math.ceil(max(p0[0], p1[0]) + reach)) + 1, s.width)
@@ -210,7 +222,9 @@ class _Contact:
         lo, hi = a - R * (cc + hh), a - R * (cc - hh)
         if L > 0.0:
             span = np.maximum(hi - lo, 1e-9)
-            exposure = np.clip(np.minimum(hi, L) - np.maximum(lo, 0.0), 0.0, None) / span
+            exposure = (
+                np.clip(np.minimum(hi, L) - np.maximum(lo, 0.0), 0.0, None) / span
+            )
         else:
             exposure = ((lo <= 0.0) & (hi >= 0.0)) * passes
         # (how much of the pixel lies under the footprint across: its edge
@@ -219,7 +233,7 @@ class _Contact:
         on = inside & (exposure > 0.0) & (cover > 0.0)
         if not on.any():
             return
-        rows, cols = yy[on] , xx[on]
+        rows, cols = yy[on], xx[on]
         e, cov = exposure[on], cover[on]
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
@@ -287,13 +301,18 @@ class _Contact:
         took = float(np.sum(take)) * area
         if took > room:
             take *= room / took
-        # (the two waters mixing, where both are)
+        # (the two waters mixing, where both are: no more of the paper's than
+        # stands, and no more of the brush's than it has left, shared out)
         mix = np.minimum(bm.MIX * e * touch * cov, h - take)
-        mix = np.minimum(mix, max(b.water - float(np.sum(give)) * area, 0.0) / area / max(rows.size, 1))
+        mix = np.minimum(
+            mix,
+            max(b.water - float(np.sum(give)) * area, 0.0) / area / max(rows.size, 1),
+        )
         mix = np.maximum(mix, 0.0)
         scrub = np.minimum(bm.SCRUB * 2.0 * pressure * e * touch * cov, 1.0)
         carries = b.carries()
-        wets = np.minimum(touch * cov, 1.0)
+        # (it opens the paper to the water around only where it lays some)
+        wets = np.where(give + mix > 0.0, np.minimum(touch * cov, 1.0), 0.0)
         water, matter = s._touch(
             rows,
             cols,

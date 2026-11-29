@@ -362,48 +362,64 @@ def exchange(M, D, into, tiles, taken, h, dt, adsorb, lift, dry_below, empty):
       any length is right. Where no water stands (``dry_below``), or less of
       it is suspended than ``empty`` (no pigment worth carrying), all of it
       settles."""
-    parts = M.shape[3]
     for k in prange(tiles.shape[0]):
         y0, x0, s = tiles[k, 0] * TILE, tiles[k, 1] * TILE, tiles[k, 2]
         for y in range(TILE):
             for x in range(TILE):
-                m_, d_, i_ = M[s, y, x], D[s, y, x], into[s, y, x]
-                vol = m_[IV]
-                depth = h[y0 + y, x0 + x]
-                t = taken[k, y, x]
-                small = m_[IPASS]
-                if t > 0.0 and vol > 0.0 and small > 0.0:
-                    share = t * min(small / vol, 1.0)
-                    for p in range(parts):
-                        part = t * small if p == IPASS else m_[p] * share
-                        m_[p] -= part
-                        i_[p] += part
-                    vol = m_[IV]
-                if vol <= 0.0 and d_[IV] <= 0.0:
-                    continue
-                if depth <= dry_below or vol < empty:
-                    if vol > 0.0 or m_[IS] > 0.0:
-                        for p in range(parts):
-                            d_[p] += m_[p]
-                            m_[p] = 0.0
-                    if depth <= dry_below:
-                        continue
-                    vol = 0.0
-                speed = adsorb
-                if vol > 0.0:
-                    speed += max(m_[ISET] / vol, 0.0)
-                down = speed / depth
-                rate = down + lift
-                if rate <= 0.0:
-                    continue
-                e = np.exp(-rate * dt)
-                f = (1.0 - e) * down / rate  # (share of the suspended that settles)
-                g = (1.0 - e) * lift / rate  # (share of the settled that lifts)
-                for p in range(parts):
-                    a, d = m_[p], d_[p]
-                    moved = f * a - g * d
-                    m_[p] = a - moved
-                    d_[p] = d + moved
+                _exchange_at(
+                    M[s, y, x],
+                    D[s, y, x],
+                    into[s, y, x],
+                    h[y0 + y, x0 + x],
+                    taken[k, y, x],
+                    dt,
+                    adsorb,
+                    lift,
+                    dry_below,
+                    empty,
+                )
+
+
+@plain
+def _exchange_at(m_, d_, i_, depth, t, dt, adsorb, lift, dry_below, empty):
+    """:func:`exchange` at one pixel: its suspended ``m_``, settled ``d_``
+    and what its fibres took ``i_``, under ``depth`` mm of water, of which
+    the share ``t`` soaked in."""
+    parts = m_.shape[0]
+    vol = m_[IV]
+    small = m_[IPASS]
+    if t > 0.0 and vol > 0.0 and small > 0.0:
+        share = t * min(small / vol, 1.0)
+        for p in range(parts):
+            part = t * small if p == IPASS else m_[p] * share
+            m_[p] -= part
+            i_[p] += part
+        vol = m_[IV]
+    if vol <= 0.0 and d_[IV] <= 0.0:
+        return
+    if depth <= dry_below or vol < empty:
+        if vol > 0.0 or m_[IS] > 0.0:
+            for p in range(parts):
+                d_[p] += m_[p]
+                m_[p] = 0.0
+        if depth <= dry_below:
+            return
+        vol = 0.0
+    speed = adsorb
+    if vol > 0.0:
+        speed += max(m_[ISET] / vol, 0.0)
+    down = speed / depth
+    rate = down + lift
+    if rate <= 0.0:
+        return
+    e = np.exp(-rate * dt)
+    f = (1.0 - e) * down / rate  # (share of the suspended that settles)
+    g = (1.0 - e) * lift / rate  # (share of the settled that lifts)
+    for p in range(parts):
+        a, d = m_[p], d_[p]
+        moved = f * a - g * d
+        m_[p] = a - moved
+        d_[p] = d + moved
 
 
 @flow
