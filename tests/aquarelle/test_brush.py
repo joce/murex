@@ -710,7 +710,8 @@ def test_each_stroke_of_a_brush_lays_its_hair_afresh_and_a_brush_repeats():
 
 def test_the_flow_holds_the_wet_layer_only_near_the_water():
     # (two drops at opposite corners of a sheet: the wet layer is held over
-    # the tiles near each, not the box between, and given up as they dry)
+    # the tiles near each, not the box between, and given up as they dry;
+    # so are the paper's statics)
     def tiles(centres):
         surface = Surface(400, 300, papers.COLD_PRESSED, seed=1, air=ROOM)
         y, x = np.mgrid[0:300, 0:400]
@@ -721,14 +722,23 @@ def test_the_flow_holds_the_wet_layer_only_near_the_water():
         surface.wait(5.0)
         layers = surface.layers
         assert layers is not None
-        return surface, int((layers.wet.tiles[: layers.wet.used, 0] >= 0).sum())
+        held = int((layers.wet.tiles[: layers.wet.used, 0] >= 0).sum())
+        return surface, held, int(surface._statics().ready.sum())
 
-    _, one = tiles([(40, 40)])
-    surface, two = tiles([(40, 40), (260, 360)])
+    _, one, read = tiles([(40, 40)])
+    surface, two, read_two = tiles([(40, 40), (260, 360)])
     assert two == 2 * one and one <= 25
+    # (and what the flow reads of the paper is worked out there alone, and
+    # about it: of the sheet's 475 tiles)
+    assert read_two == 2 * read and read <= 64
     surface.dry()
     run = sf._Run(surface)
     assert run._area() is None
+    # (the strata are held where the drops dried, the rest of the sheet
+    # nothing)
+    layers = surface.layers
+    assert layers is not None
+    assert int((layers.held.tiles[: layers.held.used, 0] >= 0).sum()) <= two
 
 
 # -- the brush's inputs and its cut -----------------------------------------

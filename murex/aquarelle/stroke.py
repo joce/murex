@@ -27,7 +27,7 @@ import numpy as np
 from .. import footprint
 from .._rounding import whole_ceil
 from ..hair import hair_field
-from ..surface import Surface
+from ..surface import TILE, Surface
 from . import brush as bm
 from .brush import HeldBrush
 
@@ -235,9 +235,8 @@ class _Contact:
             length_px + pad,
             rng,
         )
-        # (the paper's relief, mm, and where on the sheet to find the tooth's
-        # peaks a dry brush rests on, set at each step: see sweep)
-        self.relief = surface._statics().relief
+        # (where on the sheet to find the tooth's peaks a dry brush rests on,
+        # set at each step: see sweep)
         self.about = (0, surface.height, 0, surface.width)
 
     def sweep(
@@ -334,9 +333,10 @@ class _Contact:
         if bridged >= 1.0:
             return np.ones(rows.size)
         y0, y1, x0, x1 = self.about
-        peak = float(np.quantile(self.relief[y0:y1, x0:x1], bm.PEAKS))
+        s = self.s
+        peak = float(np.quantile(s.relief((slice(y0, y1), slice(x0, x1))), bm.PEAKS))
         reach = bm.DRY_REACH * 2.0 * pressure + bm.WET_REACH * bridged
-        height = self.relief[rows, cols] - (peak - reach)
+        height = s.relief((rows, cols)) - (peak - reach)
         peaks = np.clip(height / bm.DRY_RAMP + 0.5, 0.0, 1.0)
         s0, x0, ds, dx = self.hair_at
         n_s, n_x = self.hair.shape
@@ -363,7 +363,9 @@ class _Contact:
         holds = b.brush.holds
         area = 1.0 / s.px_per_mm**2  # (a pixel, mm2)
         h = s._standing[rows, cols]
-        fill = s._wet[rows, cols] / s._statics().cap[rows, cols]
+        statics = s._statics()
+        statics.cover(np.unique(np.stack([rows // TILE, cols // TILE], 1), axis=0))
+        fill = s._wet[rows, cols] / statics.cap[rows, cols]
         paper = bm.FIBRES * fill + h / bm.POOL
         squeeze = 1.0 - bm.SQUEEZE + 2.0 * bm.SQUEEZE * pressure
 

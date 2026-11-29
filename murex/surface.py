@@ -796,10 +796,11 @@ class Surface:
 
     # -- the paper as the water sees it --------------------------------------
 
-    def relief(self, box: tuple[slice, slice] | None = None) -> np.ndarray:
+    def relief(self, box: tuple[Any, Any] | None = None) -> np.ndarray:
         """The height of the paper's surface, mm (0 in its deepest valleys):
         its tooth times :data:`RELIEF` of its grain and depth. Over ``box``
-        (rows, columns), or the whole sheet."""
+        (rows and columns: slices, or the pixels' own), or the whole
+        sheet."""
         tooth = self.tooth if box is None else self.tooth[box]
         scale = RELIEF * self.paper.grain * self.paper.depth
         return tooth.astype(np.float64) * scale
@@ -1022,6 +1023,7 @@ class Surface:
             return
         rows, cols, dt = rows[on], cols[on], dt[on]
         st = self._statics()
+        st.cover(np.unique(np.stack([rows // TILE, cols // TILE], 1), axis=0))
         taken, gained = np.empty(rows.size), np.empty(rows.size)
         _flow.soak_pixels(
             self._standing,
@@ -1533,8 +1535,11 @@ class _Layers:
 
 
 class _Statics:
-    """What the flow reads of a surface's paper, over the whole sheet padded
-    to whole tiles, in float64: the water its fibres hold when full
+    """What the flow reads of a surface's paper, over the sheet padded to
+    whole tiles, in float64, worked out for each tile the first time the
+    flow or a tool comes within reach of it (:meth:`cover`), and zero (or
+    for ``cap``, 1) elsewhere: the arrays are the sheet's size, but only the
+    tiles covered take memory. The water its fibres hold when full
     (``cap``, mm; 1 in the padding, which no water reaches), how fast water
     soaks into them (``soak_rate``: the square of what they hold grows by
     it a second, Lucas-Washburn slowed by the sizing), how fast the water
@@ -1543,38 +1548,87 @@ class _Statics:
     pixel, a second), and the paper's relief, mm (``relief``)."""
 
     def __init__(self, s: Surface):
-        maps = s.maps
-        H, W = s.height, s.width
-        shape = (_whole(H), _whole(W))
+        self.s = s
+        shape = (_whole(s.height), _whole(s.width))
+        # (np.zeros: the pages of a tile no one covers are never touched)
+        self.cap = np.zeros(shape)
+        self.soak_rate = np.zeros(shape)
+        self.wick_x = np.zeros(shape)
+        self.wick_y = np.zeros(shape)
+        self.relief = np.zeros(shape)
+        self._lying = np.zeros(shape)
+        self._cos: float | None = None
+        self.ready = np.zeros((shape[0] // TILE, shape[1] // TILE), bool)
 
-        def padded(a, fill=0.0):
-            out = np.full(shape, fill)
-            out[:H, :W] = a
-            return out
+    def cover(self, tiles: np.ndarray) -> None:
+        """Work out the tiles ``tiles`` (n, 2: tile row, tile column) and
+        the tiles about each, where they are not yet."""
+        rows, cols = self.ready.shape
+        near = np.concatenate(
+            [tiles + np.array([dy, dx]) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+        )
+        inside = (
+            (near[:, 0] >= 0)
+            & (near[:, 0] < rows)
+            & (near[:, 1] >= 0)
+            & (near[:, 1] < cols)
+        )
+        near = near[inside]
+        new = near[~self.ready[near[:, 0], near[:, 1]]]
+        if new.size == 0:
+            return
+        new = np.unique(new, axis=0)
+        for first in range(0, len(new), _COPIED):
+            self._work_out(new[first : first + _COPIED])
+        self.ready[new[:, 0], new[:, 1]] = True
 
-        self.cap = padded(maps.capacity.astype(np.float64), 1.0)
-        sizing = maps.sizing.astype(np.float64)
-        porosity = maps.porosity.astype(np.float64)
+    def _work_out(self, tiles: np.ndarray) -> None:
+        s = self.s
+        maps, H, W = s.maps, s.height, s.width
+        y, x = np.mgrid[0:TILE, 0:TILE]
+        r = tiles[:, 0, None, None] * TILE + y
+        c = tiles[:, 1, None, None] * TILE + x
+        on = (r < H) & (c < W)
+        r, c = np.minimum(r, H - 1), np.minimum(c, W - 1)
+
+        def read(a):
+            return np.asarray(a[r, c], dtype=np.float64)
+
+        def put(out, values, fill=0.0):
+            scatter(out, tiles, np.where(on, values, fill))
+
+        put(self.cap, read(maps.capacity), 1.0)
+        sizing = read(maps.sizing)
+        porosity = read(maps.porosity)
         # (Lucas-Washburn: the square of the coefficient, slowed by the
         # sizing; into the sheet the water fills its pores as it goes)
         lw = WICKING**2 * SIZED**sizing
-        self.soak_rate = padded(porosity**2 * lw)
-        angle = maps.fibre_angle.astype(np.float64)
-        ratio = np.sqrt(maps.fibre_ratio.astype(np.float64))
+        put(self.soak_rate, porosity**2 * lw)
+        angle = read(maps.fibre_angle)
+        ratio = np.sqrt(read(maps.fibre_ratio))
         along_x = np.cos(angle) ** 2 * ratio + np.sin(angle) ** 2 / ratio
         along_y = np.sin(angle) ** 2 * ratio + np.cos(angle) ** 2 / ratio
         full = WICK_SHAPE * lw * s.px_per_mm**2
-        self.wick_x = padded(full * along_x)
-        self.wick_y = padded(full * along_y)
-        self.relief = padded(s.relief())
-        self._lying: tuple[float, np.ndarray] | None = None
+        put(self.wick_x, full * along_x)
+        put(self.wick_y, full * along_y)
+        relief = s.tooth[r, c].astype(np.float64) * (
+            RELIEF * s.paper.grain * s.paper.depth
+        )
+        put(self.relief, relief)
+        if self._cos is not None:
+            scatter(self._lying, tiles, self._cos * gather(self.relief, tiles))
 
     def lying(self, cos_tilt: float) -> np.ndarray:
         """What the water lies on: the relief, as high as it is across a
-        board whose tilt has this cosine."""
-        if self._lying is None or self._lying[0] != cos_tilt:
-            self._lying = (cos_tilt, cos_tilt * self.relief)
-        return self._lying[1]
+        board whose tilt has this cosine (over the tiles covered)."""
+        if self._cos != cos_tilt:
+            self._cos = cos_tilt
+            ty, tx = np.nonzero(self.ready)
+            tiles = np.stack([ty, tx], axis=1).astype(np.int64)
+            for first in range(0, len(tiles), _COPIED):
+                some = tiles[first : first + _COPIED]
+                scatter(self._lying, some, cos_tilt * gather(self.relief, some))
+        return self._lying
 
 
 #: Whether the flow's kernels have been checked against the band count.
@@ -1769,6 +1823,7 @@ class _Work:
         self.k = _Kernels(area.pixels < PARALLEL_FROM)
         self.room = s._scratch
         statics = self.statics = s._statics()
+        statics.cover(self.tiles[:, :2])
         tilt = math.radians(s.tilt)
         self.cos_tilt = math.cos(tilt)
         # (what the water lies on, as high as it is across the board; and how
