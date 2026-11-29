@@ -57,22 +57,26 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   as run off (`water_run_off`, `pigment_run_off`).
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
   along them from pixel to pixel (faster along the grain; the front within
-  10% of das2019's coefficient at 4 px/mm, 5% at 8), and evaporates at the
+  6% of das2019's coefficient at 4 px/mm, 4% at 8, once it is many
+  pixels out), and evaporates at the
   rate the air sets, faster at the edge of the wet area, the more so the
   nearer: the water flowing out to replace what the edge loses carries the
   pigment there, and every paint dries darker at its rim (Deegan,
-  gonzalez2019). The fine rides the water (a rim 1.1 to 1.45 times its
-  middle); the heavy has mostly settled, and only the water's drag on it
-  rolls it out, so it rings less (1.01 to 1.2).
+  gonzalez2019), on average over the tooth. The fine rides the water (a
+  rim 1.15 to 1.45 times its middle); the heavy has mostly settled, and
+  only the water's drag on it rolls it out, so it rings less (1.04 to
+  1.35). On cold-pressed and rough paper, where the tooth's hollows fall
+  under the edge changes it from sheet to sheet: on one, ultramarine's rim
+  on rough paper is 0.96 times its middle.
 - The pigment is in three classes of particle: dissolved, fine and heavy.
   Every pigment that ends where its water stood is denser over the hollows
-  of the tooth, where the water stands deeper (phthalo too: a quarter
-  denser there than on the bumps of cold-pressed paper, half on rough).
-  The heavy settle in seconds while the water is still deep, and slide
-  down the tooth's slopes into the hollows besides: they follow the tooth
-  half as much again as phthalo (ultramarine: +0.37 on cold-pressed,
-  +0.82 on rough), and in a mixture part from the fine. On hot-pressed
-  paper they hardly slide. The small particles go into the fibres with the
+  of the tooth, where the water stands level and so deeper (phthalo too:
+  +0.37 against the bumps of cold-pressed paper, +0.81 on rough). The
+  heavy settle in seconds while the water is still deep, and slide and
+  roll into the hollows besides: they follow the tooth further than
+  phthalo (ultramarine: +0.52 on cold-pressed, +1.0 on rough), and in a
+  mixture part from the fine. On hot-pressed paper they hardly slide
+  (+0.19). The small particles go into the fibres with the
   water: they stain. How strongly they granulate has no reference; its
   order across the palette has.
 - Where a pixel dries, what settled there becomes a stratum on the paper
@@ -89,17 +93,28 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
 ## What is off
 
 - **Drying shift.** On drying the palette loses 7 C* on average and gains
-  5 to 7 L* (handprint_dryingshift: -10.7 and +2.3). Mostly chroma, as
-  measured, but every paint lightens where handprint has a third of them
-  darken (cadmium yellow +3 against -4.5, burnt sienna +9 against 0), and
+  6 to 7 L* (handprint_dryingshift: -10.7 and +2.3): as much lightness as
+  chroma, where handprint has mostly chroma, and every paint lightens
+  where handprint has a third of them darken (cadmium yellow +3 against -4.5, burnt sienna +9 against 0), and
   phthalo green and cerulean lose too little chroma. The model has no way
   for a paint to darken as it dries: water lowers its scattering, and air
   at its surface adds white.
 - **Drying time.** A 50 uL pool on cold-pressed paper dries in about 6800
   s, against the 2500 s of gonzalez2019's drop, which spreads.
+- **The front in the fibres** is 5% short of das2019's coefficient at 4
+  px/mm (3% of it the pixels', 2% the steps').
 - **A tilted board.** How much of a bead's water breaks through and runs
-  off is the least alike across scales and cuts of a wait: 55 to 80 uL of
-  152 in the tests.
+  off is the least alike across scales: 58 to 73 uL of 160 in the tests
+  at 2 to 8 px/mm (a drip's front goes on a pixel a sweep of the water at
+  most), and 9% apart as a wait is cut, as much as from another seed.
+  Resolved until it converges, it is 87 uL at 4 px/mm, at 33 times the
+  cost of the drips.
+- **How a wait is cut** shows a little in what a wash leaves (each step is
+  no longer than a wait, and what a step changes hangs a little on its
+  length): a minute in 100 waits against one, 0.7% of the deepest pigment
+  at most on cold-pressed paper, 1.7% on a tilted board; on xuan, up to
+  11% at the front of the water in its fibres. The wet brush, laying a
+  stroke in slices of time, will meet it.
 
 ## What it costs
 
@@ -108,13 +123,14 @@ repeat to the bit on any number of them. A step is as long as the water's
 movement allows (every part of it exact or implicit), up to 10 s while water
 stands and 20 s once it is all in the fibres. `tools/aquarelle/benchmark.py`
 times washes over most of a quarter sheet (1200 by 800 px at 4 px/mm), laid
-and dried, on four cores: a flat wash of ultramarine on cold-pressed paper
-in 30 s (149 steps; 65 s on one core), a granulating mixture on rough in
-42 s, three drops on xuan in 1 min 49 s (1573 steps: the wicking's steps
-are kept short for its front to move at das2019's speed), and a graded
-wash on a board tilted 15 degrees in 2 min 29 s (1164 steps): its bead
-breaks through and runs off, and what is left dries in three hours of the
-clock.
+and dried, on four cores (the best of three runs; the machine's load moves
+them by a fifth): a flat wash of ultramarine on cold-pressed paper in 25 s
+(154 steps; 77 s on one core), a granulating mixture on rough in 39 s,
+three drops on xuan in 45 s (1227 steps, set by the wicking), and a graded
+wash on a board tilted 15 degrees in 3 min 5 s (1322 steps): its bead
+breaks through and runs off, and what is left dries in three and a half
+hours of the clock. Half of that is carrying the pigment, 31 numbers a
+pixel for each class.
 
 ## What is left for the next round
 

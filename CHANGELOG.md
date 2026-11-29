@@ -30,7 +30,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   small go into the fibres with the water, and stain. Where a pixel dries,
   what settled becomes a stratum (three; a fourth buries the first, baked
   into how it is seen) and what went into the fibres a stain.
-  On dry paper the edge of the water holds, by its surface tension, until
+  Water whose surface is level does not move. On dry paper the edge of the
+  water holds, by its surface tension, until
   the water behind it is about as deep as water's capillary length: a bead
   at the foot of a wash on a tilted board then breaks through, runs on as a
   drip and off the sheet's edge. `Surface.lay(depth, where, matter)` lays
@@ -44,8 +45,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   saturated wet than dry; standing water mirrors the lamp. The flow's
   kernels are the only parallel ones in murex, and repeat to the bit on any
   number of threads. `tools/aquarelle/benchmark.py` times washes dried on a
-  quarter sheet (1200 by 800 px): on four cores a flat wash dries in 30 s,
-  a graded one on a board tilted 15 degrees in 2.5 min.
+  quarter sheet (1200 by 800 px): on four cores a flat wash dries in
+  25 s, a graded one on a board tilted 15 degrees in 3 min.
 
 - `murex.Surface` (`murex/surface.py`): the surface every medium will lay
   its matter on, in its first step (murex-cjx.2). It holds a paper's tooth
