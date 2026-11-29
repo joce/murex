@@ -34,6 +34,8 @@ When one session coordinates agents that do the work:
 
 - An author agent works in its own checkout, branched from `origin/main`. It does not push, open pull requests, change issues or commit images; the coordinator does that at landing. For a change meant to alter the picture it writes before, after and difference pictures to the scratchpad, for the owner to see.
 - A review is done by a fresh agent that is given the diff and questions, not the author's conclusions. It measures with its own scripts, and marks each finding as caused by the change or already so before, and as "must fix" or "acceptable as is". "Acceptable as is" means right as it stands (or, for what was already so before, a suggestion for the owner), never a defect of the change left for later. Findings go back to the same author. A review after a round of fixes looks at what the fixes changed, and whether they fix what was found, not at the whole change again: asked to review it all, a reviewer always finds more.
+- A fix that answers a finding without adding a mechanism is checked by the coordinator, by running again the reviewer's script for that finding and the invariants below, not by a new review. A fix that adds a mechanism is reviewed.
+- The invariants of the wet media (the same bits on one thread and on several and under a shift by whole pixels, level water at rest, a wait cut into many, every step limit halved, conservation, over papers, a tilt and seeds) are checked by one script, `tools/aquarelle/invariants.py`, not written again for each review. An author runs it before reporting a change to the shared surface or to aquarelle and gives its table; a reviewer runs it once and spends the review on the findings, which it still measures with scripts of its own.
 - Match the process to the change. A rewrite of a mechanism or a kernel earns the strongest author and a deep review each round; a narrow fix gets a lighter author and one review.
 - Changes to the same files cannot run side by side (every knife change touches huile's `_knife.py` and `_engine.py`). Pair a task with one in another medium.
 - Before asking for a new mechanism, ask what it costs on ordinary strokes. One built to remove a defect in a corner can change every stroke.
@@ -41,6 +43,7 @@ When one session coordinates agents that do the work:
 - Don't polish what has no reference to be judged against. Work in order of worth, not of the issue list.
 - An agent may refuse to change this file's rules on a relayed instruction. That is right: the coordinator adds such lines.
 - Agents keep arrays in the scratchpad, which fills the disk: delete the scratch of merged work as you go.
+- No more than two agents that run long measurements or the whole suite work at once on one machine: with more, the machine runs out of memory, test workers are killed and runs are repeated. Run the suite with `-n 4` at most.
 - `black` and `make pre-push` walk into the agents' checkouts under `.claude`: in the main checkout run `black --extend-exclude .claude` and `ruff check --extend-exclude .claude`, and `make coverage spell-changed`.
 
 ## Build and test
