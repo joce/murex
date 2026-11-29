@@ -147,9 +147,8 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   A glaze of another paint, however pale, lies as a stratum of its own,
   and so do paints alike in colour but not in grain (viridian over
   phthalo green). What is left of a deposit lies as a stratum of its own;
-  where a pixel holds three and a fourth comes, a veil joins the stratum
-  under it, or, where there is none, the bottom one is buried, baked into
-  how it is seen. The sheen of dry grains comes from each stratum as far
+  where a pixel holds three and a fourth comes, the bottom one is
+  buried, baked into how it is seen, which changes nothing seen. The sheen of dry grains comes from each stratum as far
   as those over it leave it bare. The fine pigment settled and still wet, the
   running water lifts fully (by the distance it runs): so a backrun
   works, a wetter brush pushing water into a half-dry wash, which lifts
@@ -171,11 +170,12 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   fibres + evaporated + run off + taken back by tools; laid = suspended +
   settled + stain + strata + run off + taken back. A brush's own books
   balance too: what it held = what it holds + what it laid - what it
-  took back. A stroke's books are kept per pixel while it is laid, and
-  counted once it is (what it laid and took back at each pixel all
-  told), so they show as little how it was cut as the paper does: slices
-  of 0.2 and 0.01 s move what a loaded and a thirsty stroke took back by
-  0.9% (by 45% when each touch was counted as it came).
+  took back. A touch is counted at each pixel all told: where a brush's
+  water and the paper's mix, what it leaves there less what it takes
+  away, so that pigment that changes places is not counted twice. Colour
+  touched into a wet wash for half a second in slices of 0.25 and 0.01 s
+  counts 30.97 and 31.10 laid and none taken back (where each part of the
+  mixing was counted, 36.71 and 41.45 laid, 5.74 and 10.36 taken).
 - The surface renders from the paper up: the paper, its stain, what is
   buried, the strata and the wet layer, each by Kubelka-Munk; wet pigment
   scatters less, and dry grains bare to the air send back white light, so a

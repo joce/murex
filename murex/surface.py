@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -264,7 +263,9 @@ RUN_LIFTS = 0.05
 #: as many grains are a larger volume of coarse ones. So what is lifted is
 #: of every stratum, each in proportion, a stratum giving up as much as the
 #: same pigment in strata laid one over another; and the coarse paints lift
-#: the more readily (handprint's staining scale: (estimates).
+#: the more readily, as handprint's staining ratings have them (both
+#: numbers estimates: tests/aquarelle/test_brush.py compares the lifts
+#: with the ratings).
 SHIELD = 0.5
 SHIELD_GRAIN = 3.0
 #: A deposit drying on the strata joins them, rather than lying as a
@@ -293,8 +294,9 @@ VEIL = (0.02, 0.1)
 #: wholly under TRACE[0] of their volume, not at all past TRACE[1]. What is
 #: more is a stratum of its own, a veil if it is thin: a veil does not
 #: shield what lies under it (SHIELD), and what dries on it later reaches
-#: through it (VEIL); where a pixel holds STRATA, a veil joins the stratum
-#: it lies on to make room for another.
+#: through it (VEIL). (An estimate: rounding is a hundred-thousandth.)
+#: Where a pixel holds STRATA and another comes, the bottom one is baked
+#: into what it is seen over (_bake), which changes nothing seen.
 TRACE = (1e-5, 1e-4)
 #: Where a pixel holds STRATA already, what is left joins the top one as
 #: far as it is a trace against them, under TRACE_FULL[0] of their volume
@@ -553,8 +555,6 @@ class Surface:
         self._pigment_run_off = 0.0
         self._pigment_taken = 0.0
         self._paper_reads: _Statics | None = None
-        # (a stroke's books, per pixel, while it is laid: _book)
-        self._ledger: _Pool | None = None
         # (the time, s, of the wait to come that each pixel has soaked
         # already, or None: _soak_to)
         self._ahead: np.ndarray | None = None
@@ -914,7 +914,7 @@ class Surface:
         of what is soft of their top stratum, into the water standing
         there (none where none stands)."""
         at = layers.wet.at(rows, cols)
-        loosen = np.where(self._standing[rows, cols] > 0.0, scrub, 0.0)
+        loosen = np.where(self._standing[rows, cols] > DRY, scrub, 0.0)
         for c in layers.wet_classes():
             M, D = layers.suspended[c], layers.settled[c]
             assert M is not None and D is not None
@@ -947,7 +947,7 @@ class Surface:
                 M[at] = after
                 taken[c] = np.sum(before - after, axis=0)
                 pigment -= before[:, mt.IV] - after[:, mt.IV]
-        self._book(rows, cols, left - h, pigment)
+        self._book(left - h, pigment)
         return water, taken
 
     def _swap(self, layers: _Layers | None, rows, cols, swap, carried):
@@ -959,7 +959,7 @@ class Surface:
         if layers is None:
             return taken
         h = self._standing[rows, cols]
-        share = np.clip(swap, 0.0, 1.0) * (h > 0.0)
+        share = np.clip(swap, 0.0, 1.0) * (h > DRY)
         at = layers.wet.at(rows, cols)
         pigment = np.zeros(rows.size)
         for c in layers.wet_classes():
@@ -975,7 +975,7 @@ class Surface:
             pigment -= gone[:, mt.IV]
             if carried is not None and carried[c].any():
                 pigment += share * h * carried[c, mt.IV]
-        self._book(rows, cols, np.zeros(rows.size), pigment)
+        self._book(np.zeros(rows.size), pigment)
         return taken
 
     def _give(self, layers: _Layers | None, rows, cols, give, carried, wets) -> None:
@@ -998,7 +998,7 @@ class Surface:
                 after = before + give[:, None] * carried[c]
                 M[at] = after
                 pigment += after[:, mt.IV] - before[:, mt.IV]
-        self._book(rows, cols, new - h, pigment)
+        self._book(new - h, pigment)
 
     def _soak_to(self, rows: np.ndarray, cols: np.ndarray, t: float) -> None:
         """While a tool lays a stroke in slices (a wait after each), bring
@@ -1036,6 +1036,16 @@ class Surface:
             taken,
             gained,
         )
+        # (what is left standing no deeper than DRY, a rounding of what the
+        # fibres took, goes in with the rest, as the flow's own steps have
+        # it gone: no film of next to nothing stands to hold pigment)
+        left = self._standing[rows, cols]
+        film = (left > 0.0) & (left <= DRY)
+        if film.any():
+            self._wet[rows[film], cols[film]] += left[film]
+            self._standing[rows[film], cols[film]] = 0.0
+            gained[film] += left[film]
+            taken[film] = 1.0
         self._soaked += float(np.sum(gained))
         layers = self.layers
         if layers is None or not layers.wet_classes():
@@ -1061,38 +1071,17 @@ class Surface:
                 EMPTY,
             )
 
-    def _book(self, rows, cols, water, pigment) -> None:
-        """Count what a tool laid (above 0) and took back (below 0) at the
-        pixels, water (mm) and pigment: at once, or, while a stroke is laid
-        (:meth:`_stroke`), what it did at each pixel all told, so that how
-        the stroke was cut shows as little in the books as in the paper."""
-        ledger = self._ledger
-        if ledger is None:
-            self._settle(water, pigment)
-            return
-        ledger.place(tiles_of(rows, cols))
-        net = ledger.array("net", (2,), np.float64)
-        net[ledger.at(rows, cols)] += np.stack([water, pigment], axis=1)
-
-    def _settle(self, water, pigment) -> None:
+    def _book(self, water, pigment) -> None:
+        """Count what a tool laid (above 0) and took back (below 0) at each
+        pixel it touched, water (mm) and pigment: what it did there all
+        told in the touch (where its water and the paper's mix, what it
+        leaves less what it takes away), so that the books do not count
+        twice what changes places and comes back, however finely the
+        stroke is cut."""
         self._laid += float(np.sum(np.maximum(water, 0.0)))
         self._taken += float(np.sum(np.maximum(-water, 0.0)))
         self._pigment_laid += float(np.sum(np.maximum(pigment, 0.0)))
         self._pigment_taken += float(np.sum(np.maximum(-pigment, 0.0)))
-
-    @contextmanager
-    def _stroke(self):
-        """While a tool lays a stroke: its books are kept per pixel, and
-        counted once it is laid (:meth:`_book`)."""
-        rows, cols = _whole(self.height) // TILE, _whole(self.width) // TILE
-        self._ledger = _Pool(rows, cols, reuse=False)
-        try:
-            yield
-        finally:
-            ledger, self._ledger = self._ledger, None
-            if "net" in ledger.arrays:
-                net = ledger.arrays["net"][: ledger.used]
-                self._settle(net[..., 0], net[..., 1])
 
     def _statics(self) -> _Statics:
         """What the flow reads of the paper, worked out once."""
@@ -1555,10 +1544,11 @@ class _Layers:
 class _Statics:
     """What the flow reads of a surface's paper, over the sheet padded to
     whole tiles, in float64, worked out for each tile the first time the
-    flow or a tool comes within reach of it (:meth:`cover`), and zero (or
-    for ``cap``, 1) elsewhere: the arrays are the sheet's size, but only the
-    tiles covered take memory. The water its fibres hold when full
-    (``cap``, mm; 1 in the padding, which no water reaches), how fast water
+    flow or a tool comes within reach of it (:meth:`cover`), and zero
+    elsewhere (``cap`` too: read none of them over a tile before it is
+    covered): the arrays are the sheet's size, but only the tiles covered
+    take memory. The water its fibres hold when full (``cap``, mm; 1 in the
+    padding of a covered tile, which no water reaches), how fast water
     soaks into them (``soak_rate``: the square of what they hold grows by
     it a second, Lucas-Washburn slowed by the sizing), how fast the water
     in them wicks to the next pixel along x and along y (``wick_x``,
@@ -2401,15 +2391,21 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share) -> None:
     held = tuple(a[on] for a in held)
     count = count[on]
     moved = np.zeros((rows.size, len(mt.CLASSES), mt.WET_PACK))
+    # (every stratum of the pixels at once, and every part of each)
+    stack = layers.strata[held]
+    parts = np.stack([part[held] for part in layers.parts], axis=2)
+    stored_stack = stack.copy()
+    stored_parts_all = parts.copy()
     # (from the top down: each stratum as far as the water reaches into it)
     above = np.zeros(rows.size)
+    pixel = np.arange(rows.size)
     for level in range(1, STRATA + 1):
         at = count >= level
         if not at.any():
             break
-        where = (*(a[at] for a in held), count[at] - level)
-        old = layers.strata[where].astype(np.float64)
-        old_parts = layers.parts_at(where)
+        k = count[at] - level
+        old = stack[pixel[at], k].astype(np.float64)
+        old_parts = parts[pixel[at], k].astype(np.float64)
         vol, soluble = old[:, mt.IV], old[:, mt.ISOL]
         reach, above[at] = _reaches(old, above[at])
         lifted = np.minimum(share[at] * soft[at] * reach * soluble, soluble)
@@ -2426,8 +2422,11 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share) -> None:
         moved[at, mt.DISSOLVED] += gone[:, 0]
         moved[at, mt.HEAVY] += gone[:, 1]
         moved[at, mt.FINE] += whole - gone[:, 0] - gone[:, 1]
-        layers.strata[where] = stored
-        layers.set_parts(where, stored_parts)
+        stored_stack[pixel[at], k] = stored
+        stored_parts_all[pixel[at], k] = stored_parts
+    layers.strata[held] = stored_stack
+    for i, part in enumerate(layers.parts):
+        part[held] = stored_parts_all[:, :, i]
     # (what is soft of the soluble part left)
     s._soft[rows, cols] = np.where(
         share * soft < 1.0,
@@ -2446,14 +2445,6 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share) -> None:
         assert M is not None
         at = layers.wet.at(rows, cols)
         M[at] += moved[:, c]
-
-
-#: The parts of a pack a deposit gives a stratum it joins as the stratum's
-#: own (what it is seen as, how much of it, and its particles); its soluble
-#: part it gives as its own, in proportion to the volume it gives (what is
-#: lifted dries soluble again).
-_OWN = np.array([i for i in range(mt.SHARED_PACK) if i != mt.ISOL])
-_THEIRS = np.array([i for i in range(mt.SHARED_PACK) if i not in _OWN])
 
 
 def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:
@@ -2485,7 +2476,7 @@ def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:
     count = count[left]
     full = count >= STRATA
     if full.any():
-        _make_room(layers, tuple(a[full] for a in held))
+        _bake(layers, tuple(a[full] for a in held))
         count[full] = STRATA - 1
     stratum = np.zeros((rest.shape[0], mt.STRATUM_PACK), np.float32)
     stratum[:, : mt.SHARED_PACK] = rest.sum(axis=1)
@@ -2510,7 +2501,7 @@ def _join(layers: _Layers, at, new, total, rest, lies, count) -> np.ndarray:
     count = count[lies]
     stack = layers.strata[at[0], at[1], at[2]].astype(np.float64)
     whole = total[lies]
-    shares = _joins(whole, stack, count)
+    parts = _joined_parts(whole, stack, count)
     m = whole.shape[0]
     # (each class's share of each part of the deposit)
     split = np.where(
@@ -2520,16 +2511,11 @@ def _join(layers: _Layers, at, new, total, rest, lies, count) -> np.ndarray:
     )
     gave = np.zeros((m, len(mt.CLASSES), mt.SHARED_PACK))
     for level in range(STRATA):
-        share = shares[:, level]
-        put = share > 0.0
+        part = parts[:, level]
+        put = part[:, mt.IV] > 0.0
         if not put.any():
             continue
-        own = stack[put, level]
-        part = np.zeros((int(put.sum()), mt.SHARED_PACK))
-        amount = share[put] * whole[put, mt.IV]
-        part[:, _OWN] = amount[:, None] * own[:, _OWN] / own[:, mt.IV, None]
-        part[:, _THEIRS] = share[put][:, None] * whole[put][:, _THEIRS]
-        classes = part[:, None, :] * split[put]
+        classes = part[put][:, None, :] * split[put]
         _give_stratum(
             layers, (*(a[put] for a in at), np.full(int(put.sum()), level)), classes
         )
@@ -2572,11 +2558,15 @@ _SEEN = np.array([*range(sp.N_BANDS), mt.IS])
 GRAINS = (0.1, 2.0, 4.0)
 #: And as much more for a stratum the deposit does not reach (so that of
 #: two strata alike, one under a stratum of another paint and one it
-#: reaches, the part of it like them goes to the one it reaches).
+#: reaches, the part of it like them goes to the one it reaches). (A
+#: numerical weight, not a property of paint or paper: any much larger
+#: than 1 sends the part to the stratum reached.)
 UNREACHED = 1e4
 #: The least squares the deposit is taken by are damped by this share of
 #: the strata's own sum of squares (so that the solution is unique, and
-#: strata of alike paints share a deposit smoothly).
+#: strata of alike paints share a deposit smoothly). (Numerical, not a
+#: property of paint or paper: small enough not to move a fit of strata
+#: apart, large enough to make it unique.)
 DAMP = 1e-9
 
 
@@ -2621,18 +2611,53 @@ def _made_of(
 def _joins(new: np.ndarray, stack: np.ndarray, count: np.ndarray) -> np.ndarray:
     """How much of each deposit ``new`` (n, SHARED_PACK) goes back to each of
     the strata ``stack`` (n, STRATA, STRATUM_PACK), ``count`` of them, from
-    the bottom, as the stratum's own: (n, STRATA), shares of its volume,
-    summing to 1 at most. The deposit's absorption over the bands and
-    scattering are taken as made of the strata's, each for its volume
-    (:func:`_made_of`). As far as what that leaves over is small against
-    it (:data:`JOINS`, summed over the bands), each stratum takes its part,
+    the bottom: (n, STRATA), shares of its volume, summing to 1 at most
+    (:func:`_joining`)."""
+    volume = new[:, mt.IV]
+    _, joined = _joining(new, stack, count)
+    return np.where(
+        volume[:, None] > 0.0,
+        joined / np.where(volume > 0.0, volume, 1.0)[:, None],
+        0.0,
+    )
+
+
+def _joined_parts(new: np.ndarray, stack: np.ndarray, count: np.ndarray):
+    """What of each deposit ``new`` (n, SHARED_PACK) joins each of the strata
+    ``stack``: (n, STRATA, SHARED_PACK). Each stratum takes back its own
+    part as it is made (its composition, times the volume of it the
+    deposit is taken as, :func:`_joining`), and its share, as large as that
+    part against all the deposit was taken as, of what the deposit holds
+    besides (so that a deposit wholly joined to one stratum gives it all
+    it holds, as it is: a paint glazed over itself is one stratum of both,
+    whatever its particles, and none of it is left as a stratum of what the
+    two did not share). None below 0."""
+    fit, joined = _joining(new, stack, count)
+    vols = stack[:, :, mt.IV]
+    own = stack[:, :, : mt.SHARED_PACK] / np.where(vols > 0.0, vols, 1.0)[:, :, None]
+    own = np.where((vols > 0.0)[:, :, None], own, 0.0)
+    besides = new - np.einsum("nk,nkj->nj", fit, own)
+    total = fit.sum(axis=1)
+    share = np.where(
+        total[:, None] > 0.0, joined / np.where(total > 0.0, total, 1.0)[:, None], 0.0
+    )
+    parts = joined[:, :, None] * own + share[:, :, None] * besides[:, None, :]
+    return np.maximum(parts, 0.0)
+
+
+def _joining(new: np.ndarray, stack: np.ndarray, count: np.ndarray):
+    """How much of each deposit ``new`` (n, SHARED_PACK), in volume, is taken
+    as made of each of the strata ``stack`` (n, STRATA, STRATUM_PACK),
+    ``count`` of them, from the bottom (``fit``), and how much of that goes
+    back to each (``joined``): each (n, STRATA). The deposit's absorption
+    over the bands and scattering are taken as made of the strata's, each
+    for its volume (:func:`_made_of`). As far as what that leaves over is
+    small against it (:data:`JOINS`, summed over the bands), and its grains
+    are as large as theirs (:data:`GRAINS`), each stratum takes its part,
     so that a deposit joins as far as its colour is the strata's: but it
     lies on the top one, and reaches one under it only through what is a
     veil over that one (:data:`VEIL`, over the volume over it), never
-    through a stratum of another paint; and no stratum takes
-    more than the deposit holds of any of the parts it is seen by, or of
-    its volume."""
-    n = new.shape[0]
+    through a stratum of another paint."""
     x = new[:, _SEEN]
     vols = stack[:, :, mt.IV]
     valid = (np.arange(STRATA)[None, :] < count[:, None]) & (vols > 0.0)
@@ -2661,46 +2686,7 @@ def _joins(new: np.ndarray, stack: np.ndarray, count: np.ndarray) -> np.ndarray:
     )
     low, high = math.log(GRAINS[1]), math.log(GRAINS[2])
     explained = explained * _smooth((high - apart) / (high - low))
-    amounts = amounts * (explained[:, None] * reach)
-    # (and no more than the deposit holds)
-    own = np.concatenate([C, np.ones((n, STRATA, 1))], axis=2)
-    holds = np.concatenate([x, new[:, mt.IV, None]], axis=1)
-    asked = np.einsum("nk,nkj->nj", amounts, own)
-    room = np.where(asked > 0.0, holds / np.where(asked > 0.0, asked, 1.0), np.inf)
-    amounts = amounts * np.minimum(room.min(axis=1), 1.0)[:, None]
-    volume = new[:, mt.IV]
-    return np.where(
-        volume[:, None] > 0.0,
-        amounts / np.where(volume > 0.0, volume, 1.0)[:, None],
-        0.0,
-    )
-
-
-def _make_room(layers: _Layers, at) -> None:
-    """Make room for a stratum where there are :data:`STRATA` (the places
-    ``at``): a stratum that is a veil on the one under it (:data:`VEIL`, the
-    thinnest against it) joins it; where none is, the bottom one is baked
-    (:func:`_bake`), which changes nothing seen."""
-    vols = layers.strata[at[0], at[1], at[2]][:, :, mt.IV].astype(np.float64)
-    ratio = vols[:, 1:] / np.maximum(vols[:, :-1], 1e-300)
-    thinnest = 1 + np.argmin(ratio, axis=1)
-    trace = ratio[np.arange(vols.shape[0]), thinnest - 1] < VEIL[1]
-    if trace.any():
-        k = thinnest[trace]
-        place = tuple(a[trace] for a in at)
-        for a in (layers.strata, *layers.parts):
-            strata = a[place].astype(np.float64)
-            rows = np.arange(k.size)
-            strata[rows, k - 1] += strata[rows, k]
-            for level in range(1, STRATA):
-                moves = k <= level
-                if level + 1 < STRATA:
-                    strata[moves, level] = strata[moves, level + 1]
-                else:
-                    strata[moves, level] = 0.0
-            a[place] = strata.astype(np.float32)
-    if (~trace).any():
-        _bake(layers, tuple(a[~trace] for a in at))
+    return amounts, amounts * (explained[:, None] * reach)
 
 
 def _bake(layers: _Layers, at) -> None:

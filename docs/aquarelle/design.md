@@ -570,8 +570,8 @@ Where the design above left a choice, round 2 made it so
   stratum into another. What is left lies as a stratum of its own,
   joining the top one only where it is rounding (a hundred-thousandth of
   the strata), or, where a pixel holds three, a trace (a thousandth to a
-  hundredth); a fourth makes room by a veil joining the stratum under
-  it, else by burying the bottom one. A glaze of another paint, however
+  hundredth); a fourth buries the bottom one, baked into how it is seen,
+  which changes nothing seen. A glaze of another paint, however
   pale, lies as its own stratum (behaviour 7), and is seen as one; a
   paint as coloured as a stratum but of other grains (viridian over
   phthalo green) does too. The sheen of dry grains at the surface comes
@@ -581,9 +581,11 @@ Where the design above left a choice, round 2 made it so
   into the fibres, and what it carries settles, for the time since that
   pixel was last brought on in the slice (Lucas-Washburn's times add),
   and the flow after the slice does the rest of the slice's time there.
-  So a dry brush shows its slices by 0.5%, and a stroke on xuan, which
-  drinks in a millisecond, by 1.4%. A stroke's books are kept per pixel
-  while it is laid and counted once it is.
+  What is left standing no deeper than `DRY` goes in with the rest, so
+  that no film of next to nothing holds pigment for the brush to take
+  back. So a dry brush and a stroke on xuan, which drinks in a
+  millisecond, show their slices, from 0.0025 to 0.3 s, by under 0.5%.
+  A touch's books count at each pixel what it left less what it took.
 - **The water's own stirring.** Three things a brush needs of the water,
   which every wet medium shares: the water running over pigment settled
   and still wet (the fine) or over a soft stratum lifts it back, as 1 -

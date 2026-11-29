@@ -98,25 +98,24 @@ def paint(
     slices = _count("slices", seconds / every, MOST_SLICES)
     steps = _count("steps", length / slices / step, MOST_STEPS // slices)
     run = _Contact(surface, brush, length, seed, points)
-    with surface._stroke():
-        for k in range(slices):
-            s0, s1 = length * k / slices, length * (k + 1) / slices
-            for j in range(steps):
-                a = s0 + (s1 - s0) * j / steps
-                b = s0 + (s1 - s0) * (j + 1) / steps
-                mid = 0.5 * (a + b)
-                # (the step goes the way of the leg of the path it is on)
-                leg = int(np.searchsorted(along, mid, side="right")) - 1
-                leg = min(leg, len(legs) - 1)
-                while lengths[leg] <= 0.0:
-                    leg -= 1
-                way = legs[leg] / lengths[leg]
-                p = float(np.interp(mid / length, pressures[0], pressures[1]))
-                a_, b_ = _at(points, along, a), _at(points, along, b)
-                # (the time into the slice of the middle of the step)
-                t = seconds / slices * (j + 0.5) / steps
-                run.sweep(a_, b_, way, a, p, None, t)
-            surface.wait(seconds / slices)
+    for k in range(slices):
+        s0, s1 = length * k / slices, length * (k + 1) / slices
+        for j in range(steps):
+            a = s0 + (s1 - s0) * j / steps
+            b = s0 + (s1 - s0) * (j + 1) / steps
+            mid = 0.5 * (a + b)
+            # (the step goes the way of the leg of the path it is on)
+            leg = int(np.searchsorted(along, mid, side="right")) - 1
+            leg = min(leg, len(legs) - 1)
+            while lengths[leg] <= 0.0:
+                leg -= 1
+            way = legs[leg] / lengths[leg]
+            p = float(np.interp(mid / length, pressures[0], pressures[1]))
+            a_, b_ = _at(points, along, a), _at(points, along, b)
+            # (the time into the slice of the middle of the step)
+            t = seconds / slices * (j + 0.5) / steps
+            run.sweep(a_, b_, way, a, p, None, t)
+        surface.wait(seconds / slices)
 
 
 def touch(
@@ -142,11 +141,10 @@ def touch(
     slices = _count("slices", seconds / every, MOST_SLICES)
     run = _Contact(surface, brush, 0.0, seed, point[None, :])
     down = np.array([0.0, 1.0])
-    with surface._stroke():
-        for _ in range(slices):
-            dt = seconds / slices
-            run.sweep(point, point, down, 0.0, pressure, dt / TOUCH, 0.5 * dt)
-            surface.wait(dt)
+    for _ in range(slices):
+        dt = seconds / slices
+        run.sweep(point, point, down, 0.0, pressure, dt / TOUCH, 0.5 * dt)
+        surface.wait(dt)
 
 
 def _held(brush) -> HeldBrush:

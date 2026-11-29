@@ -27,11 +27,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   (they were huile's `_geometry.py` and `_hair.py`; huile's pictures are
   unchanged, its bench identical on every scene).
 - `Surface.water_taken` and `pigment_taken`: what tools took back, in the
-  books; while a stroke is laid its books are kept per pixel and counted
-  once it is, so they show little how it was cut. The paper a stroke
-  meets has soaked, and its pigment settled, up to the time the brush
-  reaches it within the slice (`Surface._soak_to`): a dry brush and a
-  stroke on xuan show their slices by under 1.5%. A stratum under standing
+  books, counted at each pixel all told in a touch (where the brush's
+  water and the paper's mix, what it leaves less what it takes away), so
+  that they show little how a stroke is cut. The paper a stroke meets has
+  soaked, and its pigment settled, up to the time the brush reaches it
+  within the slice (`Surface._soak_to`; what is left standing no deeper
+  than `DRY` goes into the fibres with the rest): a dry brush and a
+  stroke on xuan show their slices, from 0.0025 to 0.3 s, by under 0.5%. A stratum under standing
   water softens as far as it is soluble (`SOFTEN_TIME`); what is lifted of
   it comes from its soluble part, so no more is lifted than was soluble,
   and goes back into the water as the class it was laid in (each stratum
@@ -49,8 +51,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   under it. It reaches a stratum under the top one only through a veil
   (`VEIL`), never through a stratum of another paint; what is left lies
   as a stratum of its own, joining the top one only as rounding
-  (`TRACE`), or as a trace where a pixel is full (`TRACE_FULL`), where a
-  veil also joins the stratum under it before the bottom one is baked. A
+  (`TRACE`), or as a trace where a pixel is full (`TRACE_FULL`); a
+  fourth stratum bakes the bottom one into what it is seen over. A
   glaze of another paint, however pale, dries as a stratum of its own,
   and so does a paint alike in colour but not in grain. The sheen of dry
   grains comes from each stratum as far as those over it leave it bare: a

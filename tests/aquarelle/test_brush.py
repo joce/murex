@@ -1035,7 +1035,7 @@ def test_a_pale_glaze_of_another_paint_lies_as_a_layer_of_its_own(paper, monkeyp
         surface.dry()
         if apart:
             monkeypatch.setattr(
-                sf, "_joins", lambda new, stack, count: np.zeros((len(new), sf.STRATA))
+                sf, "_joining", lambda new, stack, count: (_none(new), _none(new))
             )
         lay_wash(surface, over, 0.15, load)
         surface.dry()
@@ -1123,9 +1123,14 @@ def test_a_stroke_runs_off_every_edge_of_the_sheet(wetness):
 # -- what joins the strata -----------------------------------------------------
 
 
+def _none(new: np.ndarray) -> np.ndarray:
+    """No part of any deposit taken as made of any stratum."""
+    return np.zeros((len(new), sf.STRATA))
+
+
 def _kept_apart(monkeypatch) -> None:
     monkeypatch.setattr(
-        sf, "_joins", lambda new, stack, count: np.zeros((len(new), sf.STRATA))
+        sf, "_joining", lambda new, stack, count: (_none(new), _none(new))
     )
 
 
@@ -1269,11 +1274,13 @@ def test_each_stratum_takes_back_its_own_pigment():
     assert abs(now - first) < 4e-3
 
 
-def _lift_of(paints, monkeypatch, apart: bool, paper=papers.COLD_PRESSED) -> float:
+def _lift_of(
+    paints, monkeypatch, apart: bool, paper=papers.COLD_PRESSED, seed: int = 1
+) -> float:
     """``paints`` (paint, load), each dried over the one before (kept as
     strata apart, or as they join): the share of the band's pigment a damp
     scrub and a thirsty lift take."""
-    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    surface = Surface(160, 120, paper, seed=seed, air=ROOM)
     for k, (paint_, load) in enumerate(paints):
         if apart and k:
             _kept_apart(monkeypatch)
@@ -1307,14 +1314,19 @@ def test_a_paint_lifts_as_much_joined_as_in_strata_apart(paper, monkeypatch):
         apart = _lift_of(paints, monkeypatch, True, paper)
         assert joined > 0.01
         assert joined == pytest.approx(apart, rel=1e-3)
-    # (a mixture glazed over itself joins as far as the two layers' colours
-    # are alike; each layer holds the two paints as the staining sorted
-    # them, and joined they are one: the model's, joined against apart,
-    # 0.91 on cold-pressed and 0.89 on rough)
+    # (and a mixture glazed over itself, each layer holding the two paints
+    # as the staining sorted them: joined, the stratum takes all the glaze
+    # holds, as it is, and none of it is left as a stratum of what the two
+    # did not share. Review 6, F4: the model's, joined against apart, over
+    # seeds 1 to 3, within 0.1% on cold-pressed and on rough; where a joined
+    # glaze took the stratum's own make and left the rest on top, 0.91,
+    # 0.86 and 0.88, and on rough 0.89, 0.86 and 0.74)
     mixture = [(palette.ULTRAMARINE, 1.0), (palette.BURNT_SIENNA, 1.0)]
-    joined = _lift_of([(mixture, 0.3), (mixture, 0.3)], monkeypatch, False, paper)
-    apart = _lift_of([(mixture, 0.3), (mixture, 0.3)], monkeypatch, True, paper)
-    assert joined == pytest.approx(apart, rel=0.15)
+    for seed in (1, 2, 3):
+        glazes = [(mixture, 0.3), (mixture, 0.3)]
+        joined = _lift_of(glazes, monkeypatch, False, paper, seed)
+        apart = _lift_of(glazes, monkeypatch, True, paper, seed)
+        assert joined == pytest.approx(apart, rel=0.005)
 
 
 def test_alike_paints_join_only_as_far_as_they_are_one_paint(monkeypatch):
@@ -1360,59 +1372,38 @@ def test_alike_paints_join_only_as_far_as_they_are_one_paint(monkeypatch):
     assert joined == pytest.approx(apart, rel=0.1)
 
 
-def test_the_books_of_a_stroke_show_little_how_it_is_cut():
-    # (a stroke's books are kept per pixel while it is laid, and counted
-    # once it is: what it laid and took back at each pixel all told. A
-    # loaded stroke and a thirsty one through a wet wash, in slices of 0.2
-    # and 0.01 s: the model's pigment laid 182.39 and 182.47, taken 58.02
-    # and 58.55, water laid 5.323 and 5.348 uL, taken 4.502 and 4.573;
-    # where each touch was counted as it came, the pigment taken grew by
-    # 45%. The books balance either way.)
+def test_the_books_of_a_touch_show_little_how_it_is_cut():
+    # (where a brush's water and the paper's mix, what they carry changes
+    # places: the books count at each pixel what the brush left there less
+    # what it took away, so that pigment that goes back and forth is not
+    # counted twice. Phthalo touched into a wet wash for 0.5 s, in slices of
+    # 0.25 and 0.01 s: the model's pigment laid 30.97 and 31.10, none taken
+    # back; where each part of the mixing was counted, laid 36.71 and 41.45,
+    # taken 5.74 and 10.36. The books balance either way.)
     def books(every):
-        surface = Surface(200, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
-        lay_wash(surface, palette.BURNT_SIENNA, depth=0.15, load=0.5)
-        surface.wait(20.0)
-        before = np.array(
-            [
-                surface.pigment_laid,
-                surface.pigment_taken,
-                surface.water_laid,
-                surface.water_taken,
-            ]
-        )
-        held = HeldBrush(brushes.ROUND_12)
-        held.dip(palette.ULTRAMARINE, load=0.6)
-        paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6, every=every)
-        held.rinse(0.1)
-        paint(surface, held, [(45.0, 20.0), (5.0, 20.0)], pressure=0.8, every=every)
+        surface = Surface(120, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+        lay_wash(surface, palette.CADMIUM_YELLOW, depth=0.3, load=0.2)
+        surface.wait(5.0)
+        before = surface.pigment_laid, surface.pigment_taken
+        held = HeldBrush(brushes.ROUND_8)
+        held.dip(palette.PHTHALO_BLUE, load=0.6)
+        touch(surface, held, (15.0, 15.0), pressure=0.6, seconds=0.5, every=every)
         pigment = (
             surface.pigment_laid
             - surface.pigment_taken
             - surface.pigment_on_sheet
             - surface.pigment_run_off
         )
-        water = (
-            surface.water_laid
-            - surface.water_taken
-            - surface.water_on_sheet
-            - surface.water_evaporated
-            - surface.water_run_off
-        )
         assert abs(pigment) < 1e-9 * surface.pigment_laid
-        assert abs(water) < 1e-9 * surface.water_laid
-        after = np.array(
-            [
-                surface.pigment_laid,
-                surface.pigment_taken,
-                surface.water_laid,
-                surface.water_taken,
-            ]
+        return (
+            surface.pigment_laid - before[0],
+            surface.pigment_taken - before[1],
         )
-        return after - before
 
-    coarse, fine = books(0.2), books(0.01)
-    assert (coarse > 0.0).all()
-    np.testing.assert_allclose(fine, coarse, rtol=0.03)
+    (laid_coarse, taken_coarse), (laid_fine, taken_fine) = books(0.25), books(0.01)
+    assert laid_coarse > 0.0
+    assert laid_fine == pytest.approx(laid_coarse, rel=0.01)
+    assert taken_coarse < 1e-3 * laid_coarse and taken_fine < 1e-3 * laid_fine
 
 
 @pytest.mark.parametrize(
@@ -1422,12 +1413,14 @@ def test_the_slices_of_a_stroke_show_little_in_the_water_and_pigment_it_lays(
     paper, wetness
 ):
     # (the paper a stroke meets has soaked up to the time the brush reaches
-    # it: Surface._soak_to. The model's, over slices of 0.025 to 0.3 s
-    # against 0.1, three seeds: a dry brush on rough, water laid within
-    # 0.2%, pigment within 0.5%; on xuan, wet and damp, water within 0.1%,
-    # pigment within 1.4%. Where the paper soaked only between slices, the
-    # dry brush's pigment moved from -7% to +7%, and on xuan the water laid
-    # fell by 9% and 20% at slices of 0.05 and 0.025 s.)
+    # it: Surface._soak_to, which leaves no film of next to nothing standing
+    # to hold pigment. The model's, over slices of 0.0025 to 0.3 s against
+    # 0.1, three seeds: a dry brush on rough, water and pigment laid within
+    # 0.5%; on xuan, wet and damp, within 0.1%. Where the paper soaked only
+    # between slices, the dry brush's pigment moved from -7% to +7%, and on
+    # xuan the water laid fell by 9% and 20% at slices of 0.05 and 0.025 s;
+    # where a film of 1e-19 mm was left standing, the brush took back what
+    # had settled under it, and on xuan pigment grew by 6% at 0.01 s.)
     def laid(every):
         surface = Surface(200, 120, paper, seed=1, air=ROOM)
         held = HeldBrush(brushes.ROUND_12)
@@ -1437,5 +1430,27 @@ def test_the_slices_of_a_stroke_show_little_in_the_water_and_pigment_it_lays(
         return np.array([surface.water_laid, surface.pigment_laid])
 
     whole = laid(0.1)
-    for every in (0.025, 0.3):
-        np.testing.assert_allclose(laid(every), whole, rtol=0.02)
+    for every in (0.0025, 0.01, 0.025, 0.3):
+        np.testing.assert_allclose(laid(every), whole, rtol=0.006)
+
+
+def test_a_stroke_on_xuan_shows_little_how_the_flow_s_steps_are_limited(
+    monkeypatch,
+):
+    # (review 6, F2: every step limit of the flow halved, the stroke's
+    # pigment moves pixel by pixel by 0.01% of it, as a wash's does; where a
+    # film of next to nothing was left standing under the brush, by 2.1% at
+    # each halving, converging to nothing)
+    def stroke():
+        surface = Surface(200, 120, papers.XUAN, seed=1, air=ROOM)
+        held = HeldBrush(brushes.ROUND_12)
+        held.dip(palette.BURNT_SIENNA, load=0.15)
+        paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6, seed=1)
+        surface.dry()
+        return _pigment(surface)
+
+    whole = stroke()
+    for name in ("STEP", "MOVED", "MOVED_MOST", "WICK_COURANT", "COURANT"):
+        monkeypatch.setattr(sf, name, 0.5 * getattr(sf, name))
+    halved = stroke()
+    assert np.abs(halved - whole).sum() < 0.002 * whole.sum()
