@@ -16,6 +16,7 @@ entry of ``docs/aquarelle/references.md`` each number comes from.
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Sequence
 
 import numpy as np
@@ -24,7 +25,12 @@ from .. import matter as mt
 from .. import spectral as sp
 from ..pigment import ColorLike, Pigment
 
-__all__ = ["Watercolour"]
+__all__ = ["ColourBeyondReach", "Watercolour"]
+
+
+class ColourBeyondReach(UserWarning):
+    """A watercolour's colour is beyond what a unit of it can show dry, under
+    the skin it dries to: it is made as near as it comes."""
 
 
 #: Newton's rounds :func:`_under` takes at most (the palette's take 6 to 8),
@@ -33,15 +39,14 @@ UNDER_ROUNDS = 50
 UNDER_NEAR = 1e-10
 
 
-def _under(target: np.ndarray, k1: float, k2: float, white: float) -> np.ndarray:
+def _under(target: np.ndarray, k1: float, k2: float, white: float) -> np.ndarray | None:
     """The smoothest reflectance that, seen under a surface of terms ``k1``,
     ``k2`` and ``white`` (:func:`murex.matter.seen`), has the colour
     ``target`` (linear sRGB): S. A. Burns' least slope of tanh, as
     ``murex.spectral`` reconstructs a spectrum from a colour, with the
-    surface inside its constraint. Where none has it (a colour darker than
-    the surface's white, or brighter than it lets through), band by band
-    what that surface shows as the colour's own smooth spectrum
-    (:func:`murex.matter.body`)."""
+    surface inside its constraint. None where none has it (a colour darker
+    than the surface's white, or brighter than it lets through, or with a
+    primary at next to none)."""
     want = np.asarray(target, dtype=np.float64)
     T = sp.SPECTRUM_TO_RGB
     n = T.shape[1]
@@ -77,7 +82,7 @@ def _under(target: np.ndarray, k1: float, k2: float, white: float) -> np.ndarray
                 break
             z += delta[:n]
             lam += delta[n:]
-    return mt.body(sp.linear_rgb_to_reflectance(want), k1, k2, white)
+    return None
 
 
 class Watercolour(Pigment):
@@ -87,7 +92,19 @@ class Watercolour(Pigment):
     ----------
     color, opacity, strength, name:
         As for :class:`murex.Pigment`: how it looks laid at normal thickness
-        (one unit of it over a pixel) on white.
+        (one unit of it over a pixel) on white, dry: seen under the matte
+        skin of gum it dries to (:func:`murex.matter.dry_surface`), which
+        sends back 3.6% of the light and holds some in. Its absorption is
+        solved for that (the palette's colours are dried paint-outs,
+        deborah2022), and its :meth:`reflectance`, :meth:`appearance` and
+        :attr:`masstone` are the dried paint's. Not every colour can be
+        shown so: some with a primary below about 0.02 in linear sRGB (a
+        grey darker than L* 21, a pure primary, a deep saturated colour; 35
+        of 400 random colours, none with every primary above 0.021), and
+        those whiter than the skin lets through (#fafafa) are made as near
+        as they come (up to 36 CIELAB units off), with a
+        :class:`ColourBeyondReach` warning that says what they are seen
+        as.
     ci:
         Its pigment's Colour Index name, such as ``"PB29"``.
     sizes:
@@ -154,8 +171,38 @@ class Watercolour(Pigment):
         it looks dry (the palette's are dried paint-outs, deborah2022), so
         its absorption is that of what lies under that skin."""
         super()._from_color(color, opacity, strength)
-        under = _under(sp.srgb_to_linear(self._color), *mt.dry_surface(self.index))
+        surface = mt.dry_surface(self.index)
+        want = sp.srgb_to_linear(self._color)
+        under = _under(want, *surface)
+        if under is None:
+            # (band by band, what the skin shows as the colour's own smooth
+            # spectrum: as near as it comes)
+            under = mt.body(sp.linear_rgb_to_reflectance(want), *surface)
+            seen = mt.seen(under, *surface)
+            warnings.warn(
+                f"{sp.to_hex(self._color)} is beyond what a unit of watercolour "
+                "shows dry under the skin it dries to (its white, 3.6%, and what "
+                "the skin lets through): it is seen as near as it comes, "
+                f"{sp.to_hex(np.clip(sp.reflectance_to_srgb(seen), 0.0, 1.0))}",
+                ColourBeyondReach,
+                stacklevel=4,
+            )
         self.K = sp.solve_absorption(under, self.S / strength) * strength
+
+    def reflectance(
+        self, thickness: float = 1.0, over: ColorLike = "#ffffff"
+    ) -> np.ndarray:
+        """Reflectance spectrum of a layer of it, dry, over a ground colour
+        (any colour form, or a reflectance spectrum): seen under the skin it
+        dries to (:func:`murex.matter.dry_surface`)."""
+        R = super().reflectance(thickness, over)
+        return mt.seen(R, *mt.dry_surface(self.index, thickness))
+
+    @property
+    def masstone(self) -> np.ndarray:
+        """sRGB colour of it infinitely thick, dry, under its skin."""
+        R = sp.km_opaque(self.K, self.S)
+        return sp.reflectance_to_srgb(mt.seen(R, *mt.dry_surface(self.index, math.inf)))
 
     @classmethod
     def from_optics(cls, K, S, name: str | None = None) -> Watercolour:

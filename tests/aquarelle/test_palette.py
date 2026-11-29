@@ -15,7 +15,7 @@ import murex
 from murex import Pigment
 from murex import matter as mt
 from murex import spectral as sp
-from murex.aquarelle import Watercolour, palette
+from murex.aquarelle import ColourBeyondReach, Watercolour, palette
 
 SPECTRA = (
     Path(murex.__file__).parent.parent
@@ -121,9 +121,12 @@ def test_a_wash_is_seen_through_its_surface():
     # a skin holds more in as its pigment's index is higher
     held = [mt.held_in(mt.skin_index(n)) for n in (1.4, 1.8, 2.3)]
     assert held == sorted(held) and held[0] > mt.WET_K2
-    assert mt.held_in(mt.GUM_INDEX) == pytest.approx(
-        1.0 - (1.0 - mt.DRY_K1) / mt.GUM_INDEX**2
-    )
+    # (k1 and k2 of the same surface: read off a table of indices, as the
+    # integral gives them)
+    for n in (mt.WATER_INDEX, mt.GUM_INDEX, 1.719, 2.3):
+        k1, k2, _ = mt._diffuse_fresnel(n)
+        assert mt.turned_away(n) == pytest.approx(float(k1), abs=1e-6)
+        assert mt.held_in(n) == pytest.approx(float(k2), abs=1e-6)
     R = np.linspace(0.01, 0.9, 7)
     assert np.allclose(mt.body(mt.seen(R, 0.1, 0.5, 0.03), 0.1, 0.5, 0.03), R)
     # a paint's colour is how a unit of it looks dry, over white, under its skin
@@ -132,9 +135,26 @@ def test_a_wash_is_seen_through_its_surface():
         got = sp.reflectance_to_linear_rgb(seen)
         assert np.allclose(got, sp.srgb_to_linear(paint.color), atol=1e-4), paint.name
     # where no smooth body has the colour (darker than the skin's white),
-    # band by band the nearest
-    black = Watercolour("#101010")
+    # band by band the nearest, and says so
+    with pytest.warns(ColourBeyondReach, match="#101010 .* seen as .*#3"):
+        black = Watercolour("#101010")
     assert np.isfinite(black.K).all() and black.K.min() > 0.0
+    # its appearance, its reflectance and its masstone are the dried paint's
+    for paint in palette.ALL:
+        assert np.allclose(paint.appearance(), paint.color, atol=1e-4), paint.name
+        thick = mt.seen(
+            sp.km_opaque(paint.K, paint.S), *mt.dry_surface(paint.index, np.inf)
+        )
+        assert np.allclose(paint.masstone, sp.reflectance_to_srgb(thick))
+        assert np.allclose(
+            paint.reflectance(0.5, "#808080"),
+            mt.seen(
+                sp.km_layer(
+                    0.5 * paint.K, 0.5 * paint.S, sp.srgb_to_reflectance("#808080")
+                ),
+                *mt.dry_surface(paint.index, 0.5),
+            ),
+        )
 
 
 def test_a_surface_baked_apart_is_seen_as_it_was():

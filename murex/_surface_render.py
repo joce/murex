@@ -216,7 +216,7 @@ def _surface(
     filled = 1.0 - bare[on]
     dry = bare[on] * np.minimum(skin[on] / np.maximum(covered, 1e-300), 1.0)
     n = np.where(skin[on] > 0.0, index[on] / np.maximum(skin[on], 1e-300), 1.0)
-    k1 = covered * (filled * mt.WET_K1 + dry * mt.DRY_K1)
+    k1 = covered * (filled * mt.WET_K1 + dry * mt.turned_away(n))
     k2 = covered * (filled * mt.WET_K2 + dry * mt.held_in(n))
     white = covered * (filled * mt.WET_WHITE + dry * mt.DRY_WHITE)
     R[on] = mt.seen(R[on], k1[:, None], k2[:, None], white[:, None])
