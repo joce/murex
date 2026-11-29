@@ -27,7 +27,7 @@ import numpy as np
 from .. import footprint
 from .._rounding import whole_ceil
 from ..hair import hair_field
-from ..surface import TILE, Surface
+from ..surface import Surface, tiles_of
 from . import brush as bm
 from .brush import HeldBrush
 
@@ -364,7 +364,7 @@ class _Contact:
         area = 1.0 / s.px_per_mm**2  # (a pixel, mm2)
         h = s._standing[rows, cols]
         statics = s._statics()
-        statics.cover(np.unique(np.stack([rows // TILE, cols // TILE], 1), axis=0))
+        statics.cover(tiles_of(rows, cols))
         fill = s._wet[rows, cols] / statics.cap[rows, cols]
         paper = bm.FIBRES * fill + h / bm.POOL
         squeeze = 1.0 - bm.SQUEEZE + 2.0 * bm.SQUEEZE * pressure

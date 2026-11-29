@@ -281,7 +281,15 @@ up to 10 s while water stands and 20 s once it is all in the fibres.
 (1200 by 800 px at 4 px/mm), laid and dried, on four cores (the machine's
 load moves them by a fifth or more), round 1's figures beside them:
 
-TABLE
+| Wash, laid and dried | round 2 | round 1 | steps | peak memory |
+| --- | --- | --- | --- | --- |
+| flat ultramarine on cold-pressed | 26 to 30 s | 25 to 43 s | 154 | 1.8 GB (2.0) |
+| graded burnt sienna, board at 15 degrees | 3 min 22 s | 3 min 22 s | 1305 | 1.7 GB |
+| granulating mixture on rough | 50 s | 42 s | 245 | 1.8 GB |
+| xuan, three drops of phthalo | 21 s | 53 s | 1227 | 0.6 GB |
+| two drops at opposite corners | 0.8 s | 15 s | 136 | 0.3 GB (1.8) |
+| one of those drops alone | 0.5 s | 0.5 s | 136 | 0.3 GB |
+| a round's stroke across the sheet, corner to corner | 4.5 to 5.1 s | | 117 | 0.6 GB |
 
 The machine these were measured on is shared: the same flat wash ran in
 25 to 58 s of wall time from one run to the next. Its processor time

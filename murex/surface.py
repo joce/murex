@@ -881,7 +881,7 @@ class Surface:
         if layers is not None and not layers.wet_classes():
             layers = None
         if layers is not None:
-            tiles = np.unique(np.stack([rows // TILE, cols // TILE], axis=1), axis=0)
+            tiles = tiles_of(rows, cols)
             layers.place(tiles.astype(np.int64))
             layers.hold(tiles.astype(np.int64))
         if scrub is not None and layers is not None:
@@ -1023,7 +1023,7 @@ class Surface:
             return
         rows, cols, dt = rows[on], cols[on], dt[on]
         st = self._statics()
-        st.cover(np.unique(np.stack([rows // TILE, cols // TILE], 1), axis=0))
+        st.cover(tiles_of(rows, cols))
         taken, gained = np.empty(rows.size), np.empty(rows.size)
         _flow.soak_pixels(
             self._standing,
@@ -1070,7 +1070,7 @@ class Surface:
         if ledger is None:
             self._settle(water, pigment)
             return
-        ledger.place(np.unique(np.stack([rows // TILE, cols // TILE], 1), axis=0))
+        ledger.place(tiles_of(rows, cols))
         net = ledger.array("net", (2,), np.float64)
         net[ledger.at(rows, cols)] += np.stack([water, pigment], axis=1)
 
@@ -1148,6 +1148,17 @@ def _tiles_view(a: np.ndarray) -> np.ndarray:
     return a.reshape(rows, TILE, cols, TILE, *a.shape[2:])
 
 
+def tiles_of(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """The tiles (n, 2: tile row, tile column, in order) the pixels at
+    ``rows`` and ``cols`` lie in, each once."""
+    ty, tx = np.asarray(rows) // TILE, np.asarray(cols) // TILE
+    if ty.size == 0:
+        return np.zeros((0, 2), np.int64)
+    span = int(tx.max()) + 1
+    ids = np.unique(ty.astype(np.int64) * span + tx)
+    return np.stack([ids // span, ids % span], axis=1)
+
+
 def gather(a: np.ndarray, tiles: np.ndarray) -> np.ndarray:
     """The tiles ``tiles`` (each its tile row and column) of the padded sheet
     array ``a``, as (n, TILE, TILE, ...): a copy."""
@@ -1164,6 +1175,9 @@ def scatter(a: np.ndarray, tiles: np.ndarray, values: np.ndarray) -> None:
 #: holds, once they fill less than this share of it (so that a sheet
 #: drying gives up the room its wet layer took as the strata take theirs).
 SPARE = 0.75
+#: And only once it would give up the room of more than this many tiles
+#: (a pool smaller than that holds little, and is not copied for it).
+ROOMY = 256
 #: Tiles a pool copies at a time (bounds the memory a copy takes).
 _COPIED = 256
 
@@ -1232,23 +1246,25 @@ class _Pool:
         self.slot[tiles[:, 0], tiles[:, 1]] = -1
         self.tiles[places] = -1
         self._free.extend(int(p) for p in sorted(places.tolist(), reverse=True))
-        if len(self.tiles) > 64 and self.used - len(self._free) < SPARE * len(
-            self.tiles
-        ):
+        live = self.used - len(self._free)
+        if live < SPARE * len(self.tiles) and len(self.tiles) - live > ROOMY:
             self._compact()
 
     def _compact(self) -> None:
         """Move the places in use to the front, keeping their order, and give
-        up the room past them: array by array, so that no more than one is
-        ever held twice."""
+        up the room past a quarter more than them (so that a pool whose
+        tiles come and go is not made smaller and larger again at every
+        step): array by array, so that no more than one is ever held
+        twice."""
         live = np.flatnonzero(self.tiles[: self.used, 0] >= 0)
         n = live.size
-        size = max(n, 16)
+        size = max(n + n // 4, 16)
         for name in list(self.arrays):
             a = self.arrays[name]
             out = np.zeros((size, *a.shape[1:]), a.dtype)
             for first in range(0, n, _COPIED):
-                out[first : first + _COPIED] = a[live[first : first + _COPIED]]
+                some = live[first : first + _COPIED]
+                out[first : first + some.size] = a[some]
             fresh = self._fresh[name]
             if fresh is not None:
                 fresh(out[n:])
@@ -1262,9 +1278,11 @@ class _Pool:
         self._free = []
 
     def _grow(self, needed: int) -> None:
-        # (a quarter more than it needs, not twice: a sheet wet all over
-        # holds its pool and, while it grows, a copy of it)
-        size = max(needed, len(self.tiles) + len(self.tiles) // 4, 16)
+        # (a quarter more than it holds, not twice: a sheet wet all over
+        # holds its pool and, while it grows, a copy of it; and no fewer
+        # than 32 tiles more, so that a small pool does not grow at every
+        # step of a stroke)
+        size = max(needed, len(self.tiles) + max(len(self.tiles) // 4, 32))
         tiles = np.full((size, 2), -1, np.int64)
         tiles[: len(self.tiles)] = self.tiles
         old = len(self.tiles)
@@ -2306,7 +2324,7 @@ def _dry_out(
     kept as it was, and what went into its fibres joins its stain."""
     for first in range(0, rows.size, BATCH):
         r, c = rows[first : first + BATCH], cols[first : first + BATCH]
-        layers.hold(np.unique(np.stack([r // TILE, c // TILE], 1), axis=0))
+        layers.hold(tiles_of(r, c))
         _dry_batch(layers, r, c, classes)
 
 
@@ -2418,7 +2436,7 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share) -> None:
     )
     # (what is lifted is soluble again once it dries)
     moved[:, :, mt.ISOL] = np.maximum(moved[:, :, mt.IV], 0.0)
-    tiles = np.unique(np.stack([rows // TILE, cols // TILE], 1), axis=0)
+    tiles = tiles_of(rows, cols)
     for c in range(len(mt.CLASSES)):
         if not (moved[:, c, mt.IV] > 0.0).any():
             continue
