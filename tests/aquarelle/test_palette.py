@@ -131,6 +131,37 @@ def test_a_wash_is_seen_through_its_surface():
         seen = mt.seen(sp.km_layer(paint.K, paint.S, 1.0), *mt.dry_surface(paint.index))
         got = sp.reflectance_to_linear_rgb(seen)
         assert np.allclose(got, sp.srgb_to_linear(paint.color), atol=1e-4), paint.name
+    # where no smooth body has the colour (darker than the skin's white),
+    # band by band the nearest
+    black = Watercolour("#101010")
+    assert np.isfinite(black.K).all() and black.K.min() > 0.0
+
+
+def test_a_surface_baked_apart_is_seen_as_it_was():
+    # (a stratum baked into what is buried keeps its part of the skin, the
+    # skin's index and what it leaves open: seen under the rest, nothing
+    # changes)
+    from murex import _surface_render as render
+
+    rng = np.random.default_rng(1)
+
+    def stratum(volume, index):
+        out = np.zeros((6, mt.SHARED_PACK))
+        out[:, mt.IV] = volume
+        out[:, mt.IMIR] = mt.skin_index(index) * volume
+        return out
+
+    top, bottom = stratum(rng.random(6) * 0.5, 1.6), stratum(rng.random(6), 2.3)
+    bare = rng.random(6)
+    seen = rng.random((6, sp.N_BANDS)) * 0.8
+    whole = seen.copy()
+    render._surface(whole, [top, bottom], top[:, mt.IV] + bottom[:, mt.IV], bare)
+    skin, index = np.zeros(6), np.zeros(6)
+    left = render._skins([bottom], skin, index, np.ones(6))
+    apart = seen.copy()
+    render._surface(apart, [top], top[:, mt.IV], bare, buried=(skin, index, left))
+    assert np.allclose(whole, apart, rtol=0.0, atol=1e-12)
+    assert not np.allclose(whole, seen)
 
 
 def test_a_watercolour_is_a_pigment_and_checks_its_particles():

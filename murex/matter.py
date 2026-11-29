@@ -22,7 +22,8 @@ dry, the matte skin of gum the paint leaves on top. Numbers name their
 entries in ``docs/aquarelle/references.md``; estimates say so.
 """
 
-# cspell:ignore bohren BHMIE dryingshift openstax twomey IALC IGRAIN ILOOSE IMIR IPASS ISET ISOL IWAX
+# cspell:ignore bohren BHMIE dryingshift openstax twomey
+# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS ISET ISOL IWAX
 
 from __future__ import annotations
 
