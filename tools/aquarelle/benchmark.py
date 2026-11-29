@@ -154,6 +154,7 @@ def main() -> None:
         )
     }
     if args.memory and not args.only:
+        print(f"{numba.get_num_threads()} threads; {W} x {H} px at 4 px/mm")
         # (a process's peak is its whole life's: each wash in one of its own)
         for name in chosen:
             more = ["--threads", str(args.threads)] if args.threads else []

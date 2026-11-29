@@ -37,10 +37,12 @@ def _disc(surface: Surface, radius_mm: float, centre=None) -> np.ndarray:
     return inside.reshape(surface.height, 4, surface.width, 4).mean(axis=(1, 3))
 
 
-def _matter(load: float = 1.0) -> np.ndarray:
-    """A fine and a heavy pigment, half and half, per unit of volume."""
+def _matter(load: float = 1.0, kind: int = 0) -> np.ndarray:
+    """A fine and a heavy pigment, half and half, per unit of volume; of
+    another colour for another ``kind`` (a deposit of the same matter as the
+    stratum it dries on joins it)."""
     out = np.zeros((3, mt.WET_PACK))
-    K = np.linspace(0.5, 2.0, sp.N_BANDS)
+    K = np.roll(np.linspace(0.5, 2.0, sp.N_BANDS), 5 * kind)
     out[mt.FINE] = mt.pack(K, 0.5, 0.5 * load, wet=0.1, settles=1e-6, passes=0.8)
     out[mt.HEAVY] = mt.pack(K[::-1], 1.0, 0.5 * load, wet=0.3, settles=1e-2)
     return out
@@ -58,8 +60,8 @@ def _state(surface: Surface) -> list[np.ndarray]:
     return [surface.standing, surface.wet, *(layers.sheet(name) for name in names)]
 
 
-def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
-    surface.lay(depth, _disc(surface, radius, centre), _matter(load) / depth)
+def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5, kind=0):
+    surface.lay(depth, _disc(surface, radius, centre), _matter(load, kind) / depth)
 
 
 # -- the kernels -------------------------------------------------------------
@@ -152,7 +154,7 @@ def test_water_and_pigment_are_conserved_through_every_operation(paper):
     assert max(_books(surface)) < 1e-6  # (float32 strata)
     # glazes over it: the fourth buries the first, which is baked
     for k in range(3):
-        _wash(surface, 0.12, 4.0 + k, load=0.3)
+        _wash(surface, 0.12, 4.0 + k, load=0.3, kind=k + 1)
         surface.dry()
         assert max(_books(surface)) < 1e-6
     layers = surface.layers
@@ -163,7 +165,7 @@ def test_water_and_pigment_are_conserved_through_every_operation(paper):
 def test_a_fourth_stratum_buries_the_first_and_is_seen_as_it_was():
     surface = Surface(40, 30, papers.HOT_PRESSED, seed=2, air=ROOM)
     for k in range(3):
-        surface.lay(0.1, None, _matter(0.3 + 0.1 * k) / 0.1)
+        surface.lay(0.1, None, _matter(0.3 + 0.1 * k, k) / 0.1)
         surface.dry()
     seen = surface.reflectance()
     layers = surface.layers
@@ -186,7 +188,7 @@ def test_what_is_buried_lets_all_through_where_the_layers_grow_to():
     left = np.zeros((30, 120))
     left[:, :10] = 1.0
     for k in range(4):
-        surface.lay(0.1, left, _matter(0.3 + 0.1 * k) / 0.1)
+        surface.lay(0.1, left, _matter(0.3 + 0.1 * k, k) / 0.1)
         surface.dry()
     layers = surface.layers
     assert layers is not None and layers.buried is not None

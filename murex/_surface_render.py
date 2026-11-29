@@ -107,15 +107,11 @@ def _batch(s: Surface, layers, batch, tiles, R, cap) -> None:
             _lay(R, stratum, on, stratum[..., mt.IS])
     # the wet layer
     full = np.clip(h / FILL_DEPTH + wet_w / cap, 0.0, 1.0)
-    # (what lies on top and meets the air: the top stratum, or the pigment
-    # settled and still wet where there is any, as far as no water fills it)
-    top = np.zeros((*shape, mt.SHARED_PACK))
-    counted = count > 0
-    if counted.any():
-        last = np.maximum(count.astype(np.intp) - 1, 0)[..., None, None]
-        top = np.take_along_axis(strata, last, axis=3)[..., 0, : mt.SHARED_PACK]
-        top = top.astype(np.float64)
+    # (what lies on top and meets the air: the pigment settled and still
+    # wet where there is any, as far as no water fills it, then the strata
+    # from the top down, each as far as those over it leave it bare)
     bare = 1.0 - np.clip(h / FILL_DEPTH, 0.0, 1.0)
+    over: list[np.ndarray] = []
     classes = layers.wet_classes()
     if classes and has_wet.any():
         wet = np.zeros((*shape, mt.WET_PACK))
@@ -130,26 +126,45 @@ def _batch(s: Surface, layers, batch, tiles, R, cap) -> None:
             sigma += full * settled[..., mt.ISW] + (1.0 - full) * settled[..., mt.IS]
         _lay(R, wet, wet[..., mt.IV] > 0.0, sigma)
         lying = settled_all[..., mt.IV] > 0.0
-        top[lying] = settled_all[lying]
+        over.append(np.where(lying[..., None], settled_all, 0.0))
         bare = np.where(lying, 1.0 - full, bare)
-    _surface(R, top, bare)
+    for k in range(STRATA - 1, -1, -1):
+        on = count > k
+        if on.any():
+            stratum = strata[..., k, : mt.SHARED_PACK].astype(np.float64)
+            over.append(np.where(on[..., None], stratum, 0.0))
+    _surface(R, over, bare)
 
 
-def _surface(R: np.ndarray, top: np.ndarray, bare: np.ndarray) -> None:
-    """Where pigment lies on top and meets the air (``top``, its pack, as
-    far as ``bare``), its grains' surfaces send back white light: over what
-    is seen through them, a layer reflecting that much both ways (the
-    Saunderson correction, :func:`murex.matter.mirrors`). In place."""
+def _surface(R: np.ndarray, over: list[np.ndarray], bare: np.ndarray) -> None:
+    """Where pigment meets the air (``over``, its packs from the top down,
+    as far as ``bare``), its grains' surfaces send back white light: each
+    layer as far as it covers the pixel and those over it leave it bare
+    (a ramp with its volume: a thin glaze leaves the sheen of what is under
+    it), over what is seen through them, a layer reflecting that much both
+    ways (the Saunderson correction, :func:`murex.matter.mirrors`). In
+    place."""
     from .matter import COVER
 
-    vol = top[..., mt.IV]
-    on = (vol > 0.0) & (bare > 0.0)
+    if not over:
+        return
+    rho = np.zeros(bare.shape)
+    open_ = bare.copy()
+    for pack in over:
+        vol = pack[..., mt.IV]
+        has = vol > 0.0
+        if not has.any():
+            continue
+        covered = np.where(has, -np.expm1(-vol / COVER), 0.0)
+        mirror = np.where(has, pack[..., mt.IMIR] / np.where(has, vol, 1.0), 0.0)
+        rho += open_ * covered * mirror
+        open_ = open_ * (1.0 - covered)
+    on = rho > 0.0
     if not on.any():
         return
-    covered = 1.0 - np.exp(-vol[on] / COVER)
-    rho = (bare[on] * covered * top[on][:, mt.IMIR] / vol[on])[:, None]
+    r = rho[on][:, None]
     seen = R[on]
-    R[on] = rho + (1.0 - rho) ** 2 * seen / (1.0 - rho * seen)
+    R[on] = r + (1.0 - r) ** 2 * seen / (1.0 - r * seen)
 
 
 def _lay(R: np.ndarray, layer: np.ndarray, where: np.ndarray, scatter: np.ndarray):

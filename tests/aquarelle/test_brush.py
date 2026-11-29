@@ -787,8 +787,8 @@ def test_clear_water_running_over_a_dried_wash_hardly_moves_it(paper, tilt):
     # it. Clear water 0.2 mm deep over a dried wash, left to dry; the
     # share of the wash that moves. The model's, on cold-pressed and rough
     # paper, the glaze over the whole wash: flat, 0.3% at most; on a board
-    # at 15 degrees, ultramarine 2.3 to 3.2%, cerulean 4.0%, burnt sienna
-    # 1.2 to 1.5%, phthalo 0.3 to 0.4%. Here the bead runs off the glaze
+    # at 15 degrees, ultramarine 2.15 to 2.66%, cerulean 3.56 to 3.85%,
+    # burnt sienna 1.2 to 1.5%, phthalo 0.3 to 0.4%. Here the bead runs off the glaze
     # over the wash's foot as well. Lifting is a brush's work:
     # surface.RUN_LIFTS bounds what running water alone lifts.)
     moved = {}
@@ -933,3 +933,140 @@ def test_a_soluble_paint_scrubbed_and_dried_again_and_again_keeps_yielding():
     assert gone[4] > 1.5 * gone[0] and gone[9] > 1.2 * gone[4]
     # (the brush works a strip of about a fifth of the sheet)
     assert gone[9] < 0.3 * 0.3
+
+
+def _scrubbed(surface: Surface) -> float:
+    """Five damp scrubs and a thirsty lift across the middle of
+    ``surface``: the share of its pigment they take."""
+    start = surface.pigment_on_sheet
+    held = HeldBrush(brushes.ROUND_12)
+    for _ in range(5):
+        held.rinse(0.35)
+        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
+        held.rinse(0.05)
+        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
+    surface.dry()
+    return 1.0 - surface.pigment_on_sheet / start
+
+
+def test_a_pale_glaze_then_a_clear_one_leaves_the_wash_within_reach():
+    # (a dried wash of ultramarine, a pale glaze dried over it, then a clear
+    # one, then the lift: the wash's own pigment, laid again, goes back to
+    # the strata it came from, and water reaches through a thin glaze. The
+    # model's lifted share on cold-pressed paper, under ultramarine glazes
+    # at loads 0 to 0.14: 0.1223 at each; under burnt sienna at 0.02 and
+    # 0.06: 0.1108 and 0.0937; where a thin top stratum had cut it to
+    # 0.0012.)
+    def lifted(paint_, load):
+        surface = Surface(160, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+        lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
+        surface.dry()
+        if load:
+            lay_wash(surface, paint_, depth=0.15, load=load)
+            surface.dry()
+        surface.lay_water(0.2)
+        surface.dry()
+        return _scrubbed(surface)
+
+    bare = lifted(palette.ULTRAMARINE, 0.0)
+    for load in (0.02, 0.04, 0.06, 0.1, 0.14):
+        assert lifted(palette.ULTRAMARINE, load) == pytest.approx(bare, rel=0.1)
+    for load in (0.02, 0.06):
+        assert lifted(palette.BURNT_SIENNA, load) > 0.5 * bare
+
+
+@SMOOTH_AND_ROUGH
+def test_a_pale_glaze_of_another_paint_lies_as_a_layer_of_its_own(paper, monkeypatch):
+    # (behaviour 7, however pale: ultramarine over burnt sienna and cadmium
+    # over phthalo at loads 0.01 to 0.06 dry as a stratum of their own, and
+    # are seen as a stratum of their own: against the same glaze kept apart
+    # whatever it is made of, Delta E 0.00)
+    def seen(under, over, load, apart):
+        surface = Surface(120, 120, paper, seed=1, air=ROOM)
+        lay_wash(surface, under, 0.15, 0.6)
+        surface.dry()
+        if apart:
+            monkeypatch.setattr(
+                sf, "_joins", lambda new, stack, count: np.zeros((len(new), sf.STRATA))
+            )
+        lay_wash(surface, over, 0.15, load)
+        surface.dry()
+        monkeypatch.undo()
+        layers = surface.layers
+        assert layers is not None
+        R = surface.reflectance()[30:90, 30:90].reshape(-1, sp.N_BANDS).mean(axis=0)
+        return _lab(R), layers.sheet("count")[30:90, 30:90]
+
+    for under, over in (
+        (palette.BURNT_SIENNA, palette.ULTRAMARINE),
+        (palette.PHTHALO_BLUE, palette.CADMIUM_YELLOW),
+    ):
+        for load in (0.01, 0.03, 0.06):
+            lab, count = seen(under, over, load, False)
+            kept, _ = seen(under, over, load, True)
+            assert (count == 2).mean() > 0.99
+            assert np.abs(lab - kept).max() < 0.5
+
+
+def test_clear_glazes_one_after_another_do_not_bake_the_wash():
+    # (ten clear glazes dried one after another over a dried wash: the
+    # traces they leave join it, and nothing is buried)
+    surface = Surface(80, 60, papers.COLD_PRESSED, seed=1, air=ROOM)
+    lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
+    surface.dry()
+    for _ in range(10):
+        surface.lay_water(0.2)
+        surface.dry()
+    layers = surface.layers
+    assert layers is not None and layers.buried is None
+    assert (layers.sheet("count") == 1).all()
+
+
+def test_a_deposit_nudged_about_the_ends_of_a_ramp_joins_as_much():
+    # (what joins the strata is a ramp over what is left unexplained
+    # (surface.JOINS) and over the volume left (surface.TRACE): deposits
+    # nudged by a millionth about the ends of each share out alike)
+    K = palette.ULTRAMARINE.K
+    stack = np.zeros((1, sf.STRATA, mt.STRATUM_PACK))
+    stack[0, 0, : sp.N_BANDS] = K
+    stack[0, 0, mt.IS] = 1.0
+    stack[0, 0, mt.IV] = 1.0
+    count = np.array([1])
+    other = palette.BURNT_SIENNA.K
+
+    def shares(mix, volume):
+        new = np.zeros((1, mt.SHARED_PACK))
+        new[0, : sp.N_BANDS] = volume * ((1.0 - mix) * K + mix * other)
+        new[0, mt.IS] = volume
+        new[0, mt.IV] = volume
+        return sf._joins(new, stack, count)[0, 0]
+
+    for mix in np.linspace(0.0, 0.6, 61):
+        for volume in (1e-3, 1e-2, 0.5):
+            a, b = shares(mix, volume), shares(mix * (1 + 1e-6) + 1e-9, volume)
+            assert abs(a - b) < 1e-4
+    for volume in np.geomspace(1e-4, 0.1, 40):
+        a, b = shares(0.6, volume), shares(0.6, volume * (1 + 1e-6))
+        assert abs(a - b) < 1e-4
+
+
+@pytest.mark.parametrize("wetness", [1.0, 0.08])
+def test_a_stroke_runs_off_every_edge_of_the_sheet(wetness):
+    # (where the middle of the brush is off the sheet, a dry brush still
+    # rests on the peaks of the paper nearest it: no empty window, and no
+    # window the size of the sheet)
+    for path in (
+        [(5.0, -9.0), (45.0, -9.0)],
+        [(5.0, 39.0), (45.0, 39.0)],
+        [(-9.0, 5.0), (-9.0, 25.0)],
+        [(59.0, 5.0), (59.0, 25.0)],
+        [(-5.0, 15.0), (55.0, 15.0)],
+    ):
+        surface = Surface(200, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+        held = HeldBrush(brushes.FLAT_25)
+        held.dip(palette.ULTRAMARINE, load=0.05 / wetness, wetness=wetness)
+        paint(surface, held, path, pressure=1.0)
+        assert surface.water_laid > 0.0
+    assert st._span(-40, 65, 120) == (0, 65)
+    assert st._span(100, 65, 120) == (55, 120)
+    assert st._span(10, 65, 40) == (0, 40)

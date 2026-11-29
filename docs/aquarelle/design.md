@@ -543,12 +543,19 @@ Where the design above left a choice, round 2 made it so
   within 8 mm of each step, whatever its size. The paper it opens to the
   water around grows with each pass's exposure, so that how a stroke is
   cut does not decide whether its edge's last row opens.
-- **A trace does not shield.** A deposit drying on a stratum joins it
-  as far as it is thin against it (wholly under 5% of its volume, a
-  ramp to 20%), and water reaches through a thin top stratum to the one
-  under it, as exp(-V / 0.1): a dried glaze of clear water leaves a wash
-  as easy to lift as it was. A glaze laid with paint lies as its own
-  stratum.
+- **A trace does not shield.** A deposit drying on the strata is taken as
+  made of what they are made of (least squares over their pigments, in
+  amounts not below 0); as far as that explains it (a ramp over what is
+  left unexplained, from 5% to 25% of it) each part goes back to its
+  stratum, and what is left joins the top one as far as it is under a
+  thousandth to a hundredth of it, or lies as a stratum of its own.
+  Water reaches through every stratum over another as exp(-V / 0.1), V
+  their volume. So pigment that water lifted from the strata and laid
+  again goes back to them: a dried glaze of clear water leaves a wash as
+  easy to lift as it was, and many do not bury it. A glaze of another
+  paint, however pale, lies as its own stratum (behaviour 7), and is
+  seen as one. The sheen of dry grains at the surface comes from each
+  stratum as far as those over it leave it bare.
 - **The water's own stirring.** Three things a brush needs of the water,
   which every wet medium shares: the water running over pigment settled
   and still wet (the fine) or over a soft stratum lifts it back, as 1 -

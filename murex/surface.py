@@ -257,18 +257,30 @@ LIFT_RUN = 2.0
 #: of the paints that lift most, under half a percent of phthalo, and
 #: flat, under half a percent: ``tests/aquarelle/test_brush.py``.)
 RUN_LIFTS = 0.05
-#: Water reaches through a top stratum to the one under it as exp(-V /
-#: SHIELD), V the top one's volume (units of a layer): through a film a
-#: tenth of a layer thick, a third of it (an estimate). So what softens and
-#: what is lifted are of both, the one under in proportion.
+#: Water reaches through the strata over one to it as exp(-V / SHIELD), V
+#: their volume (units of a layer): through a film a tenth of a layer
+#: thick, a third of it (an estimate). So what softens and what is lifted
+#: are of every stratum, each in proportion.
 SHIELD = 0.1
-#: A deposit drying on a stratum joins it, rather than lying as a stratum
-#: of its own, as far as it is thin against it: wholly below JOINS[0] of
-#: its volume, not at all above JOINS[1], a smooth ramp between (an
-#: estimate: the trace of pigment clear water leaves joins the wash it
-#: ran over; a glaze laid with paint, as thick as the wash or a good part
-#: of it, lies as a layer of its own).
-JOINS = (0.05, 0.2)
+#: A deposit drying on the strata joins them, rather than lying as a
+#: stratum of its own, as far as it is made of what they are made of: taken
+#: as made of the strata's pigment (least squares, in amounts not below 0),
+#: each part joins its stratum wholly where what is left over is less than
+#: JOINS[0] of it (summed over the bands), not at all past JOINS[1], a
+#: smooth ramp between. So pigment water lifted from the strata goes back
+#: to them. Layers of one mixture are seen as
+#: one layer as thick (Kubelka-Munk), so joining them changes nothing
+#: seen, and the trace of the strata's own pigment that water lifted and
+#: laid again does not lie over them as a stratum of its own, to shield
+#: them. A glaze of another paint, however pale, lies as a layer of its own
+#: (behaviour 7). (Estimates.)
+JOINS = (0.05, 0.25)
+#: And what is left of a deposit joins the stratum it lies on, whatever it
+#: is made of, as far as it is a negligible trace against it: wholly under
+#: TRACE[0] of its volume, not at all past TRACE[1] (an estimate: a
+#: thousandth of the layer it lies on is seen as nothing, and is no layer
+#: of its own).
+TRACE = (1e-3, 1e-2)
 #: What the water carries spreads in it (the fine and the dissolved: the
 #: heavy settle in seconds), as the difference of its concentration, with a
 #: diffusivity of DISPERSE mm2/s where it stands DISPERSE_FULL mm deep or
@@ -1857,7 +1869,7 @@ class _Work:
         if k.size == 0:
             return
         top = layers.strata[held[k], y, x, count[k, y, x].astype(np.intp) - 1]
-        # (a stratum under the top one softens too, as far as water reaches)
+        # (the strata under the top one soften too, as far as water reaches)
         soluble = (top[:, mt.ISOL] > 0.0) | (count[k, y, x] > 1)
         under = np.clip(h[k, y, x] / FILL_DEPTH, 0.0, 1.0)
         target = np.where(soluble, under * under * (3.0 - 2.0 * under), 0.0)
@@ -1970,9 +1982,9 @@ def _dry_out(
 
 def _lift_strata(s: Surface, layers: _Layers, rows, cols, share) -> None:
     """Lift ``share`` of what is soft of the strata the water reaches at the
-    pixels at ``rows`` and ``cols`` into the water standing there: the top
-    stratum, and the one under it as far as the top one lets the water
-    through to it (:data:`SHIELD`). What is soft is a share of their
+    pixels at ``rows`` and ``cols`` into the water standing there: each
+    stratum as far as those above it let the water through to it
+    (:data:`SHIELD`). What is soft is a share of their
     soluble part (their SOLUBLE volume), and what is lifted is taken from
     that part: the rest of a stratum, what is left of it, is the less
     soluble, and no more of it is ever lifted than was soluble. It goes
@@ -1988,17 +2000,18 @@ def _lift_strata(s: Surface, layers: _Layers, rows, cols, share) -> None:
     rows, cols, share, soft = rows[on], cols[on], share[on], soft[on]
     held = tuple(a[on] for a in held)
     count = count[on]
-    top = layers.strata[*held, count - 1]
-    # (how much of the water a top stratum lets through to the one under it)
-    through = np.where(
-        count > 1, np.exp(-top[:, mt.IV].astype(np.float64) / SHIELD), 0.0
-    )
     moved = np.zeros((rows.size, mt.STRATUM_PACK))
-    for level, reach in ((1, np.ones(rows.size)), (2, through)):
-        at = reach > 0.0
+    # (from the top down: each stratum as far as the water reaches through
+    # the volume of those above it)
+    above = np.zeros(rows.size)
+    for level in range(1, STRATA + 1):
+        at = count >= level
         if not at.any():
-            continue
-        where = (*(a[at] for a in held), count[at] - level)
+            break
+        reach = np.exp(-above / SHIELD)
+        under = (*(a[at] for a in held), count[at] - level)
+        above[at] += layers.strata[under][:, mt.IV].astype(np.float64)
+        where = under
         old = layers.strata[where].astype(np.float64)
         vol, soluble = old[:, mt.IV], old[:, mt.ISOL]
         lifted = np.minimum(share[at] * soft[at] * reach[at] * soluble, soluble)
@@ -2031,34 +2044,37 @@ def _lift_strata(s: Surface, layers: _Layers, rows, cols, share) -> None:
 
 
 def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:
-    """Lay ``new`` (n, SHARED_PACK) on top at the places ``held`` of the
-    strata's pool: as a stratum of its own, or, as far as it is thin
-    against the stratum it lies on (:data:`JOINS`), into that one (a
-    ramp: a trace of pigment left by clear water starts no stratum of its
-    own, to shield the one under it)."""
+    """Lay ``new`` (n, SHARED_PACK) on the strata at the places ``held`` of
+    the strata's pool. As far as it is made of what the strata there are
+    made of (pigment water lifted from them, laid again: :data:`JOINS`),
+    each part joins the stratum it is like; as far as it is a negligible
+    trace against the top one (:data:`TRACE`), it joins that one; the rest
+    is a stratum of its own on top. Ramps all: a wash's own pigment does not
+    lie over it as a stratum to shield it, and a glaze of another paint,
+    however pale, lies as a layer of its own."""
     count = layers.count[held].astype(np.intp)
-    joins = np.zeros(count.size)
+    rest = np.ones(count.size)
     lies = count > 0
     if lies.any():
-        under = layers.strata[*(a[lies] for a in held), count[lies] - 1]
-        thick = under[:, mt.IV].astype(np.float64)
-        ratio = new[lies, mt.IV] / np.maximum(thick, 1e-300)
-        ramp = np.clip((JOINS[1] - ratio) / (JOINS[1] - JOINS[0]), 0.0, 1.0)
-        joins[lies] = ramp * ramp * (3.0 - 2.0 * ramp)
-        joined = joins[lies] > 0.0
-        if joined.any():
-            at = tuple(a[lies][joined] for a in held)
-            top = (*at, count[lies][joined] - 1)
-            stratum = layers.strata[top].astype(np.float64)
-            add = new[lies][joined] * joins[lies][joined][:, None]
-            stratum[:, : mt.SHARED_PACK] += add
-            layers.strata[top] = stratum.astype(np.float32)
-    rest = joins < 1.0
-    if not rest.any():
+        at = tuple(a[lies] for a in held)
+        stack = layers.strata[at[0], at[1], at[2]].astype(np.float64)
+        shares = _joins(new[lies], stack, count[lies])
+        for level in range(STRATA):
+            share = shares[:, level]
+            put = share > 0.0
+            if not put.any():
+                continue
+            where = (*(a[put] for a in at), np.full(int(put.sum()), level))
+            stratum = layers.strata[where].astype(np.float64)
+            stratum[:, : mt.SHARED_PACK] += new[lies][put] * share[put][:, None]
+            layers.strata[where] = stratum.astype(np.float32)
+        rest[lies] = np.maximum(1.0 - shares.sum(axis=1), 0.0)
+    left = rest > 0.0
+    if not left.any():
         return
-    held = tuple(a[rest] for a in held)
-    new = new[rest] * (1.0 - joins[rest])[:, None]
-    count = count[rest]
+    held = tuple(a[left] for a in held)
+    new = new[left] * rest[left][:, None]
+    count = count[left]
     full = count >= STRATA
     if full.any():
         _bake(layers, tuple(a[full] for a in held))
@@ -2067,6 +2083,67 @@ def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:
     stratum[:, : mt.SHARED_PACK] = new
     layers.strata[held[0], held[1], held[2], count] = stratum
     layers.count[held] = (count + 1).astype(np.uint8)
+
+
+def _smooth(x: np.ndarray) -> np.ndarray:
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def _joins(new: np.ndarray, stack: np.ndarray, count: np.ndarray) -> np.ndarray:
+    """How much of each deposit ``new`` (n, SHARED_PACK) joins each of the
+    strata ``stack`` (n, STRATA, STRATUM_PACK), ``count`` of them, from the
+    bottom: (n, STRATA) shares, summing to 1 at most. The deposit's
+    absorption over the bands and scattering are taken as made of the
+    strata's, each for its volume, in amounts not below 0 (least squares,
+    over every set of the strata); as far as what is left over is small
+    against it (:data:`JOINS`), each part joins its stratum, by its share
+    of what is explained. And as far as what is left of it is a negligible
+    trace against the top stratum (:data:`TRACE`), it joins that one."""
+    n = new.shape[0]
+    parts = [*range(sp.N_BANDS), mt.IS]
+    x = new[:, parts]
+    vols = stack[:, :, mt.IV]
+    valid = (np.arange(STRATA)[None, :] < count[:, None]) & (vols > 0.0)
+    C = stack[:, :, parts] / np.where(valid, vols, 1.0)[:, :, None]
+    size = np.maximum(np.abs(x).sum(axis=1), 1e-300)
+    best = size.copy()  # (nothing explained: all of it left over)
+    amounts = np.zeros((n, STRATA))
+    for mask in range(1, 2**STRATA):
+        idx = [i for i in range(STRATA) if mask >> i & 1]
+        ok = valid[:, idx].all(axis=1)
+        if not ok.any():
+            continue
+        A = C[ok][:, idx, :]
+        G = A @ A.transpose(0, 2, 1)
+        G += (
+            np.eye(len(idx))[None]
+            * 1e-12
+            * np.trace(G, axis1=1, axis2=2)[:, None, None]
+        )
+        a = np.linalg.solve(G, (A @ x[ok][:, :, None]))[:, :, 0]
+        left = np.abs(x[ok] - (a[:, :, None] * A).sum(axis=1)).sum(axis=1)
+        better = (a >= 0.0).all(axis=1) & (left < best[ok])
+        if better.any():
+            rows = np.flatnonzero(ok)[better]
+            best[rows] = left[better]
+            amounts[rows] = 0.0
+            amounts[np.ix_(rows, idx)] = a[better]
+    explained = _smooth((JOINS[1] - best / size) / (JOINS[1] - JOINS[0]))
+    total = amounts.sum(axis=1)
+    shares = np.where(
+        total[:, None] > 0.0,
+        explained[:, None] * amounts / np.where(total > 0.0, total, 1.0)[:, None],
+        0.0,
+    )
+    # (what is left of it joins the top stratum as far as it is a
+    # negligible trace against it: no stratum of next to nothing)
+    top = np.maximum(count - 1, 0)
+    base = np.maximum(vols[np.arange(n), top], 1e-300)
+    rest = np.maximum(1.0 - shares.sum(axis=1), 0.0)
+    trace = _smooth((TRACE[1] - rest * new[:, mt.IV] / base) / (TRACE[1] - TRACE[0]))
+    shares[np.arange(n), top] += trace * rest
+    return shares
 
 
 def _bake(layers: _Layers, at) -> None:

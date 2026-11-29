@@ -31,10 +31,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   more is lifted than was soluble. The water running over pigment settled
   and still wet lifts it (`LIFT_RUN`), and over a dried stratum no more
   than 5% of its soluble part between two times it dries (`RUN_LIFTS`): a glaze
-  leaves the layer under it. A trace drying on a stratum joins it as far
-  as it is thin against it (`JOINS`), and water reaches through a thin
-  top stratum to the one under it (`SHIELD`): a dried clear glaze does not
-  shield the wash under it. In water deep enough to shine, the fine
+  leaves the layer under it. A deposit drying on the strata goes back to
+  them as far as it is made of what they are made of (pigment the water
+  lifted from them: `JOINS`), and what is left of it joins the top one as
+  far as it is a negligible trace (`TRACE`); water reaches through every
+  stratum over another (`SHIELD`): a dried clear glaze does not shield the
+  wash under it, and a glaze of another paint, however pale, still dries
+  as a stratum of its own. The sheen of dry grains comes from each
+  stratum as far as those over it leave it bare: a thin glaze no longer
+  takes away the sheen of the wash under it. In water deep enough to shine, the fine
   pigment spreads (`DISPERSE`). `Watercolour`'s `soluble` defaults to an
   estimate from its particles' sizes (`matter.redissolves`): the paints
   that stain are the less soluble once dry.

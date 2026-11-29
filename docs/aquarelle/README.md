@@ -126,7 +126,9 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   and flat, under half a percent. A trace of pigment such water leaves
   joins the wash under it rather than lying on it as a stratum of its
   own, and water reaches through a thin top stratum: a dried clear glaze
-  leaves the wash as easy to lift as it was. The fine pigment settled and still wet, the
+  leaves the wash as easy to lift as it was. A glaze of another paint,
+  however pale, lies as a stratum of its own; the sheen of dry grains
+  comes from each stratum as far as those over it leave it bare. The fine pigment settled and still wet, the
   running water lifts fully (by the distance it runs): so a backrun
   works, a wetter brush pushing water into a half-dry wash, which lifts
   the pigment settled there and lays it where it stops, a pale middle with
@@ -218,7 +220,10 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   of the ready-made brushes, the speed of the hand and the slices. Of the
   surface, how a dried stratum softens (`SOFTEN_TIME`), what the running
   water lifts (`LIFT_RUN`, `RUN_LIFTS`), how pigment spreads in deep water
-  (`DISPERSE`), and how soluble each paint is once dry
+  (`DISPERSE`), how far water reaches through the strata over another
+  (`SHIELD`), what of a deposit goes back to the strata (`JOINS`, `TRACE`),
+  how far a brush opens the paper (`OPENS`), the square a dry brush finds
+  the tooth's peaks in (`PEAKS_ABOUT`), and how soluble each paint is once dry
   (`matter.redissolves`) are estimates; each says so where it is set.
 - **Mixing counts.** Where a brush's water and the paper's mix, what they
   carry changes places and their water does not (it is not counted as laid
@@ -228,7 +233,7 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   slices against 0.2 s) while what stays on the paper, laid less taken,
   moves by under 1%.
 - **A dry brush and its slices.** What a brush nearly spent lays moves by
-  -5% to +11% as its stroke is cut in slices of 0.025 to 0.3 s against
+  -6% to +11% as its stroke is cut in slices of 0.025 to 0.3 s against
   0.1 s (its steps hardly matter, nor where it touches); another seed's
   tooth moves it by -24% to +49%.
 

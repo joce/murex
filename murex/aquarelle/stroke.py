@@ -187,6 +187,13 @@ def _pressures(pressure) -> tuple[np.ndarray, np.ndarray]:
     return np.linspace(0.0, 1.0, values.size), values
 
 
+def _span(first: int, size: int, end: int) -> tuple[int, int]:
+    """``size`` cells from ``first``, moved to lie within 0..``end`` (all of
+    it, if it is shorter): never empty."""
+    first = min(max(first, 0), max(end - size, 0))
+    return first, min(first + size, end)
+
+
 def _at(points: np.ndarray, along: np.ndarray, s: float) -> np.ndarray:
     """The point ``s`` along the polyline ``points``."""
     return np.array(
@@ -219,10 +226,10 @@ class _Contact:
             length_px + pad,
             rng,
         )
-        # (the paper's relief, mm, and the height of the tooth's peaks a dry
-        # brush rests on, worked out at each step: see sweep)
+        # (the paper's relief, mm, and where on the sheet to find the tooth's
+        # peaks a dry brush rests on, set at each step: see sweep)
         self.relief = surface._statics().relief
-        self.peak = 0.0
+        self.about = (0, surface.height, 0, surface.width)
 
     def sweep(self, p0, p1, way, s0: float, pressure: float, passes) -> None:
         """One step of the brush, its centre from ``p0`` to ``p1`` (px), going
@@ -289,15 +296,16 @@ class _Contact:
             return
         rows, cols = yy[on], xx[on]
         e, cov = exposure[on], cover[on]
-        # (the tooth's peaks it rests on: the highest of the paper about it,
-        # over a square of PEAKS_ABOUT mm each way, whatever its size)
-        about = max(whole_ceil(bm.PEAKS_ABOUT * px), 1)
+        # (the paper about it, where it would rest on the tooth's peaks if it
+        # were dry: a square of PEAKS_ABOUT mm each way about the middle of
+        # the step, whatever its size, the part of the sheet nearest it
+        # where the square runs off the sheet; see _contact)
+        side = 2 * max(whole_ceil(bm.PEAKS_ABOUT * px), 1) + 1
         cy, cx = (int(v) for v in np.floor(0.5 * (p0 + p1))[::-1])
-        window = self.relief[
-            max(cy - about, 0) : min(cy + about + 1, s.height),
-            max(cx - about, 0) : min(cx + about + 1, s.width),
-        ]
-        self.peak = float(np.quantile(window, bm.PEAKS))
+        self.about = (
+            *_span(cy - side // 2, side, s.height),
+            *_span(cx - side // 2, side, s.width),
+        )
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
         self._exchange(rows, cols, e, cov, along, lat[on], pressure)
@@ -312,8 +320,10 @@ class _Contact:
         bridged = bridged * bridged * (3.0 - 2.0 * bridged)
         if bridged >= 1.0:
             return np.ones(rows.size)
+        y0, y1, x0, x1 = self.about
+        peak = float(np.quantile(self.relief[y0:y1, x0:x1], bm.PEAKS))
         reach = bm.DRY_REACH * 2.0 * pressure + bm.WET_REACH * bridged
-        height = self.relief[rows, cols] - (self.peak - reach)
+        height = self.relief[rows, cols] - (peak - reach)
         peaks = np.clip(height / bm.DRY_RAMP + 0.5, 0.0, 1.0)
         s0, x0, ds, dx = self.hair_at
         n_s, n_x = self.hair.shape
