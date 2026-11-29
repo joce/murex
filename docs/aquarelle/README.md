@@ -121,9 +121,12 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   lifted than was soluble. A brush's hair loosens what is soft; the water
   running over it alone lifts no more than 5% of the soluble part between
   two times it dries. So a glaze leaves the layer under it nearly as it was:
-  clear water run down a board at 15 degrees over a dried wash moves 2 to
-  4% of the paints that lift most and under half a percent of phthalo,
-  and flat, under 0.3%. The fine pigment settled and still wet, the
+  clear water run down a board at 15 degrees over a dried wash moves up to
+  5% of the paints that lift most and under half a percent of phthalo,
+  and flat, under half a percent. A trace of pigment such water leaves
+  joins the wash under it rather than lying on it as a stratum of its
+  own, and water reaches through a thin top stratum: a dried clear glaze
+  leaves the wash as easy to lift as it was. The fine pigment settled and still wet, the
   running water lifts fully (by the distance it runs): so a backrun
   works, a wetter brush pushing water into a half-dry wash, which lifts
   the pigment settled there and lays it where it stops, a pale middle with
@@ -221,9 +224,13 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   carry changes places and their water does not (it is not counted as laid
   or taken). As a stroke is cut finer, more of the paint goes into the
   paper and back into the brush, slice after slice, so the pigment counted
-  laid and taken back grows (by up to two thirds for a touch cut in 0.01
-  s slices against 0.2 s) while what stays on the paper, laid less taken,
+  laid and taken back grows (taken by 45% for a touch cut in 0.01 s
+  slices against 0.2 s) while what stays on the paper, laid less taken,
   moves by under 1%.
+- **A dry brush and its slices.** What a brush nearly spent lays moves by
+  -5% to +11% as its stroke is cut in slices of 0.025 to 0.3 s against
+  0.1 s (its steps hardly matter, nor where it touches); another seed's
+  tooth moves it by -24% to +49%.
 
 ## What it costs
 
@@ -245,15 +252,17 @@ load moves them by a fifth), round 1's figures beside them:
 | xuan, three drops of phthalo | 22 s | 53 s | 1227 | 0.6 GB |
 | two drops at opposite corners | 0.9 s | 15 s | 136 | 0.3 GB (1.8) |
 | one of those drops alone | 0.5 s | 0.5 s | 136 | 0.3 GB |
-| a round's stroke across the sheet, corner to corner | 3.7 to 4.8 s | | 116 | 0.6 to 0.7 GB |
+| a round's stroke across the sheet, corner to corner | 3.7 to 4.8 s | | 117 | 0.6 GB |
 
 The machine these were measured on is shared: the same flat wash ran in
 25 to 52 s of wall time from one run to the next (a reviewer's, loaded,
-took 22 s for the stroke). Its processor time moves less: over a wash
-that covers the sheet round 2 costs 15 to 26% more of it than round 1
+took 22 s for the stroke). Its processor time moves less: over washes
+that cover the sheet round 2 costs more of it than round 1, the flat
+wash 15 to 26%, the graded 11 to 18%, the granulating mixture 29 to 31%
 (what the water lifts and spreads as it runs; the spreading is a tenth
-of the granulating mixture's), and holds 17% more at its peak (1.8 GB
-then, 2.1 now: the wet pool's places, and the full strata pack). Where
+of the granulating mixture's), and three drops on xuan 55% less. It
+holds 17% more at its peak (1.8 GB then, 2.1 now: the wet pool's places,
+and the full strata pack). Where
 water is only here and there it costs what that water costs: two drops at
 opposite corners twice one (32 times before). The memory is the process's
 peak (one wash each), of which some 0.3 GB is murex and numba themselves.

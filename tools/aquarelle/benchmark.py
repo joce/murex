@@ -7,7 +7,8 @@ time, with how many steps the flow took::
     python tools/aquarelle/benchmark.py flat xuan    # those named "flat" or "xuan..."
     python tools/aquarelle/benchmark.py -n 3         # best of 3
     python tools/aquarelle/benchmark.py --threads 1  # on one core
-    python tools/aquarelle/benchmark.py --memory     # and the peak memory
+    python tools/aquarelle/benchmark.py --memory     # and the peak memory, each
+                                                     # wash in a process of its own
 
 A stroke is timed from its first slice to the sheet dry: the flow runs
 while it is laid.
@@ -21,6 +22,8 @@ from __future__ import annotations
 
 import argparse
 import resource
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 
@@ -137,20 +140,44 @@ def main() -> None:
     parser.add_argument(
         "--memory", action="store_true", help="the peak memory (each wash alone)"
     )
+    parser.add_argument("--only", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.threads:
         numba.set_num_threads(args.threads)
     chosen = {
         name: make
         for name, make in WASHES.items()
-        if not args.names or any(name.startswith(n) for n in args.names)
+        if (args.only == name)
+        or (
+            not args.only
+            and (not args.names or any(name.startswith(n) for n in args.names))
+        )
     }
+    if args.memory and not args.only:
+        # (a process's peak is its whole life's: each wash in one of its own)
+        for name in chosen:
+            more = ["--threads", str(args.threads)] if args.threads else []
+            subprocess.run(
+                [
+                    sys.executable,
+                    __file__,
+                    "--memory",
+                    "--only",
+                    name,
+                    "-n",
+                    str(args.n),
+                    *more,
+                ],
+                check=True,
+            )
+        return
     # (compile the kernels first, on a small wash)
     warm = Surface(60, 40, paper=papers.COLD_PRESSED, seed=1, air=ROOM)
     lay_wash(warm, palette.ULTRAMARINE, depth=0.15, load=0.5)
     warm.dry()
     count = _counting()
-    print(f"{numba.get_num_threads()} threads; {W} x {H} px at 4 px/mm")
+    if not args.only:
+        print(f"{numba.get_num_threads()} threads; {W} x {H} px at 4 px/mm")
     for name, make in chosen.items():
         best = None
         for _ in range(args.n):

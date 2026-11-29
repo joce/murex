@@ -25,7 +25,6 @@ from collections.abc import Sequence
 import numpy as np
 
 from .. import footprint
-from .. import surface as sf
 from .._rounding import whole_ceil
 from ..hair import hair_field
 from ..surface import Surface
@@ -220,8 +219,8 @@ class _Contact:
             length_px + pad,
             rng,
         )
-        # (the height of the tooth's peaks a dry brush rests on, mm: the
-        # paper's, not the sheet's, so that it is the same on any sheet)
+        # (the paper's relief, mm, and the height of the tooth's peaks a dry
+        # brush rests on, worked out at each step: see sweep)
         self.relief = surface._statics().relief
         self.peak = 0.0
 
@@ -290,8 +289,15 @@ class _Contact:
             return
         rows, cols = yy[on], xx[on]
         e, cov = exposure[on], cover[on]
-        # (the tooth's peaks it rests on: the highest of the paper about it)
-        self.peak = float(np.quantile(self.relief[y0:y1, x0:x1], bm.PEAKS))
+        # (the tooth's peaks it rests on: the highest of the paper about it,
+        # over a square of PEAKS_ABOUT mm each way, whatever its size)
+        about = max(whole_ceil(bm.PEAKS_ABOUT * px), 1)
+        cy, cx = (int(v) for v in np.floor(0.5 * (p0 + p1))[::-1])
+        window = self.relief[
+            max(cy - about, 0) : min(cy + about + 1, s.height),
+            max(cx - about, 0) : min(cx + about + 1, s.width),
+        ]
+        self.peak = float(np.quantile(window, bm.PEAKS))
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
         self._exchange(rows, cols, e, cov, along, lat[on], pressure)
@@ -372,11 +378,14 @@ class _Contact:
         scrub = np.minimum(bm.SCRUB * 2.0 * pressure * e * touch * cov, 1.0)
         carries = b.carries()
         # (it opens the paper to the water around where it touches, by a ramp
-        # over the water standing there once it has given: as far as it
-        # fills the grains. A thirsty brush on dry paper opens nothing.)
+        # over the water standing there once it has given (OPENS). The
+        # opening grows with the pass: a full pass opens as far as it
+        # touches and covers the pixel, however the stroke is cut. A thirsty
+        # brush on dry paper opens nothing.)
         after = left + give
-        laying = np.clip(after / sf.FILL_DEPTH, 0.0, 1.0)
-        wets = np.minimum(touch * cov, 1.0) * laying
+        laying = np.clip(after / bm.OPENS, 0.0, 1.0)
+        opened = s._laid_share[rows, cols]
+        wets = np.minimum(opened + e * np.minimum(touch * cov, 1.0) * laying, 1.0)
         water, matter = s._touch(
             rows,
             cols,

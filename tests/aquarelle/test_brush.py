@@ -240,20 +240,21 @@ def test_a_stroke_takes_its_length_over_the_speed_of_the_hand():
 #: same stroke laid at the defaults (0.1 s, 2 px), dried: the largest
 #: difference over a millimetre (a box of 4 px) against the deepest pigment
 #: there, and the mean difference at a pixel against the mean. (The
-#: model's, for slices of 0.025 s, steps of 0.5 px, and slices of 0.2 s in
-#: steps of 4: flat on cold-pressed paper, 0.014, 0.062 and 0.018, and
-#: 0.006, 0.002 and 0.007; on rough, 0.008, 0.022, 0.012 and 0.006, 0.002,
-#: 0.012; on a board at 15 degrees, 0.014, 0.169, 0.008 and 0.019, 0.035,
-#: 0.013: the steps show most there, where the water runs. At a pixel the
-#: largest difference is up to 0.76 of the deepest: a rim that dries a
-#: pixel further out. The water laid moves by 0.2% at most. Another seed's
-#: tooth, for scale: 0.65, 0.60 and 0.24 over a millimetre, 0.32, 0.51 and
-#: 0.21 on average.)
+#: model's, over slices of 0.025 to 0.2 s and steps of 0.25 to 4 px: flat
+#: on cold-pressed paper at most 0.044 and 0.008; on rough, 0.039 and
+#: 0.014; on a board at 15 degrees, cold-pressed, 0.061 and 0.023, rough
+#: 0.046 and 0.026, the steps showing most there, where the water runs.
+#: Another seed's tooth, for scale: 0.69, 0.59, 0.23 and 0.30 over a
+#: millimetre, 0.29, 0.47, 0.20 and 0.29 on average. The water laid moves
+#: by 0.2% at most.)
 CUTS = {
-    "flat cold-pressed": (papers.COLD_PRESSED, 0.0, 0.12, 0.015),
-    "flat rough": (papers.ROUGH, 0.0, 0.05, 0.025),
-    "tilted cold-pressed": (papers.COLD_PRESSED, 15.0, 0.3, 0.07),
+    "flat cold-pressed": (papers.COLD_PRESSED, 0.0, 0.08, 0.02),
+    "flat rough": (papers.ROUGH, 0.0, 0.08, 0.03),
+    "tilted cold-pressed": (papers.COLD_PRESSED, 15.0, 0.12, 0.05),
+    "tilted rough": (papers.ROUGH, 15.0, 0.1, 0.05),
 }
+#: The cuts compared with the defaults: (slice, step).
+OTHER_CUTS = ((0.025, 2.0), (0.1, 1.0), (0.1, 0.75), (0.05, 0.25), (0.2, 4.0))
 
 
 def _blurred(a: np.ndarray, k: int = 4) -> np.ndarray:
@@ -282,7 +283,7 @@ def _stroke(paper, tilt, slice_, step):
 def test_how_a_stroke_is_cut_shows_little_in_what_it_leaves(case):
     paper, tilt, most, mean = CUTS[case]
     whole = _stroke(paper, tilt, st.SLICE, st.STEP)
-    for slice_, step in ((0.025, 2.0), (0.1, 0.5), (0.2, 4.0)):
+    for slice_, step in OTHER_CUTS:
         cut = _stroke(paper, tilt, slice_, step)
         near = np.abs(_blurred(cut) - _blurred(whole))
         assert near.max() < most * _blurred(whole).max(), (slice_, step)
@@ -637,6 +638,27 @@ def _dry_brush(paper, wetness: float, seed: int = 1):
     return on[valleys].mean(), on[peaks].mean()
 
 
+def _dry_small(seed: int) -> float:
+    surface = Surface(200, 120, papers.ROUGH, seed=seed, air=ROOM)
+    held = HeldBrush(brushes.ROUND_4)
+    held.dip(palette.BURNT_SIENNA, load=0.15 / 0.08, wetness=0.08)
+    paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6)
+    surface.dry()
+    band = (slice(52, 68), slice(40, 160))
+    tooth, pigment = surface.tooth[band], _pigment(surface)[band]
+    valleys = tooth < np.quantile(tooth, 0.3)
+    return float((pigment > 0.05 * pigment.max())[valleys].mean())
+
+
+def test_a_small_dry_brush_rests_on_the_same_peaks():
+    # (the peaks a dry brush rests on are the paper's about it, a square of
+    # brush.PEAKS_ABOUT mm, whatever the brush's size: a size 4 round
+    # leaves the valleys white as a size 12 does; the model's at a wetness
+    # of 0.08 and pressure 0.6 on rough paper, over seeds 1 and 2: 0.000)
+    for seed in (1, 2):
+        assert _dry_small(seed) < 0.05
+
+
 @pytest.mark.parametrize("seed", [1, 2, 3, 4, 5, 7])
 def test_a_dry_brush_on_rough_paper_leaves_the_valleys_white(seed):
     # (behaviour 10, no reference: a brush near the end of its charge
@@ -845,3 +867,69 @@ def test_a_tool_refuses_what_it_cannot_lay_before_it_changes_anything():
     with pytest.raises(ValueError, match="give"):
         surface._touch(rows, cols, take=np.full(2, 0.05), give=np.array([0.1, -1.0]))
     np.testing.assert_array_equal(surface.standing, standing)
+
+
+def _lifted_after(glazes: int, paper) -> float:
+    """A dried wash of ultramarine under ``glazes`` dried glazes of clear
+    water: the share of the sheet's pigment five damp scrubs and a thirsty
+    lift take."""
+    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
+    surface.dry()
+    for _ in range(glazes):
+        surface.lay_water(0.2)
+        surface.dry()
+    start = surface.pigment_on_sheet
+    held = HeldBrush(brushes.ROUND_12)
+    for _ in range(5):
+        held.rinse(0.35)
+        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
+        held.rinse(0.05)
+        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
+    surface.dry()
+    return 1.0 - surface.pigment_on_sheet / start
+
+
+@SMOOTH_AND_ROUGH
+def test_a_dried_clear_glaze_does_not_shield_the_wash_under_it(paper):
+    # (clear water over a dried wash leaves a trace of what it lifted; a
+    # trace much thinner than the stratum under it joins it (surface.JOINS),
+    # and water reaches through a thin top stratum to the one under it
+    # (surface.SHIELD): ramps both. The model's, on cold-pressed and rough
+    # paper: 0.1223 and 0.1038 lifted with no glaze, the same under one, and
+    # 0.1223 and 0.1036 under three, where a stratum of its own for each
+    # trace had cut it a hundredfold.)
+    bare = _lifted_after(0, paper)
+    for glazes in (1, 3):
+        assert _lifted_after(glazes, paper) > 0.7 * bare
+
+
+def test_a_soluble_paint_scrubbed_and_dried_again_and_again_keeps_yielding():
+    # (a paint a third soluble once dry, scrubbed and lifted, then dried, ten
+    # times over: what it yields grows round after round, and no more of it
+    # is lifted than its soluble share of what the brush works; the model's
+    # share of the sheet's pigment gone after 1, 5 and 10 rounds: 0.0038,
+    # 0.0151, 0.0239)
+    paint_ = Watercolour(
+        "#274daf",
+        0.3,
+        sizes=palette.ULTRAMARINE.sizes,
+        density=palette.ULTRAMARINE.density,
+        soluble=0.3,
+    )
+    surface = Surface(160, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+    lay_wash(surface, paint_, depth=0.15, load=0.5)
+    surface.dry()
+    start = surface.pigment_on_sheet
+    held = HeldBrush(brushes.ROUND_12)
+    gone = []
+    for _ in range(10):
+        held.rinse(0.35)
+        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.9)
+        held.rinse(0.05)
+        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.9)
+        surface.dry()
+        gone.append(1.0 - surface.pigment_on_sheet / start)
+    assert gone[4] > 1.5 * gone[0] and gone[9] > 1.2 * gone[4]
+    # (the brush works a strip of about a fifth of the sheet)
+    assert gone[9] < 0.3 * 0.3

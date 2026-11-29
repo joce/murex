@@ -522,7 +522,7 @@ Where the design above left a choice, round 2 made it so
 - **Where a brush's water and the paper's mix** they change places, and
   only what they carry moves (no water is laid or taken by it); the share
   of the paper's water replaced is 1 - exp(-0.1 mm e / h), exact over a
-  step, so a touch into a wet wash shows its slices by 1% at most.
+  step, so a touch into a wet wash shows its slices by 1.3% at most.
 - **Dry brush** is not a switch: as the brush's wetness falls from 0.3 to
   0.1 its water stops bridging the tooth's hollows, and it reaches into the
   tooth only 0.05 mm from its peaks at an ordinary pressure (twice at
@@ -540,7 +540,15 @@ Where the design above left a choice, round 2 made it so
   pixel. Its path and its steps lie on a grid of 1/1024 px, its pressure
   read along the path on that grid: moved by whole pixels, it is the same
   stroke to the bit. A dry brush rests on the highest 2% of the paper
-  about each step.
+  within 8 mm of each step, whatever its size. The paper it opens to the
+  water around grows with each pass's exposure, so that how a stroke is
+  cut does not decide whether its edge's last row opens.
+- **A trace does not shield.** A deposit drying on a stratum joins it
+  as far as it is thin against it (wholly under 5% of its volume, a
+  ramp to 20%), and water reaches through a thin top stratum to the one
+  under it, as exp(-V / 0.1): a dried glaze of clear water leaves a wash
+  as easy to lift as it was. A glaze laid with paint lies as its own
+  stratum.
 - **The water's own stirring.** Three things a brush needs of the water,
   which every wet medium shares: the water running over pigment settled
   and still wet (the fine) or over a soft stratum lifts it back, as 1 -

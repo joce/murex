@@ -114,15 +114,24 @@ BRIDGED, PARTED = 0.3, 0.1
 #: hollows: it reaches WET_REACH further once its hair holds together
 #: (estimates: the paper's relief is about 0.1 mm from hollow to bump on
 #: cold-pressed paper, 0.2 on rough, 0.01 on hot-pressed. At an ordinary
-#: pressure a dry brush touches the highest quarter of rough paper, half of
-#: cold-pressed, all of hot-pressed.)
+#: pressure (0.6) a brush nearly spent, of any size, touches 13 to 27% of
+#: rough paper and none of its lowest 30%, and 32 to 67% of cold-pressed,
+#: a quarter to a half of its lowest 30% (at 0.3, none); it skips little
+#: on hot-pressed.)
 DRY_REACH = 0.05
 DRY_RAMP = 0.02
 WET_REACH = 0.3
+#: Where a brush lays water, it opens the paper to the water around (as
+#: ``murex.Surface.lay``'s ``where``) as far as it touches it, by a ramp
+#: over the water standing there once it has given, to OPENS mm (an
+#: estimate: water that deep wets the paper under it through).
+OPENS = 0.02
 #: The tooth's peaks a dry brush rests on: where this quantile of the relief
-#: of the paper about it begins, within twice its size (an estimate: the
-#: highest 2%).
+#: of the paper about it begins, over a square PEAKS_ABOUT mm each way from
+#: the middle of its step, whatever the brush's size (estimates: the
+#: highest 2%, of a few of the tooth's bumps).
 PEAKS = 0.98
+PEAKS_ABOUT = 8.0
 #: Where the hair field (0 a furrow, 1 a ridge: ``murex.hair``) holds its
 #: clumps, which a parted brush touches with: fully below LANES[0] minus
 #: LANES[1], not at all above LANES[0], a ramp between (estimates: about
