@@ -241,17 +241,22 @@ def test_a_stroke_takes_its_length_over_the_speed_of_the_hand():
 #: difference over a millimetre (a box of 4 px) against the deepest pigment
 #: there, and the mean difference at a pixel against the mean. (The
 #: model's, over slices of 0.025 to 0.2 s and steps of 0.25 to 4 px: flat
-#: on cold-pressed paper at most 0.044 and 0.008; on rough, 0.039 and
-#: 0.014; on a board at 15 degrees, cold-pressed, 0.061 and 0.023, rough
-#: 0.046 and 0.026, the steps showing most there, where the water runs.
+#: on cold-pressed paper at most 0.026 and 0.006; on rough, 0.036 and
+#: 0.011; on a board at 15 degrees, cold-pressed, 0.059 and 0.024, rough
+#: 0.046 and 0.023, the steps showing most there, where the water runs;
+#: on xuan, 0.093 and 0.041, at the front of the water in its fibres, the
+#: pigment in all 2.3% at most; a dry brush on rough, 0.041 and 0.035, the
+#: pigment in all 3.2% at most, its steps showing, not its slices.
 #: Another seed's tooth, for scale: 0.69, 0.59, 0.23 and 0.30 over a
 #: millimetre, 0.29, 0.47, 0.20 and 0.29 on average. The water laid moves
 #: by 0.2% at most.)
 CUTS = {
-    "flat cold-pressed": (papers.COLD_PRESSED, 0.0, 0.08, 0.02),
-    "flat rough": (papers.ROUGH, 0.0, 0.08, 0.03),
-    "tilted cold-pressed": (papers.COLD_PRESSED, 15.0, 0.12, 0.05),
-    "tilted rough": (papers.ROUGH, 15.0, 0.1, 0.05),
+    "flat cold-pressed": (papers.COLD_PRESSED, 0.0, 1.0, 0.05, 0.015),
+    "flat rough": (papers.ROUGH, 0.0, 1.0, 0.06, 0.02),
+    "tilted cold-pressed": (papers.COLD_PRESSED, 15.0, 1.0, 0.1, 0.04),
+    "tilted rough": (papers.ROUGH, 15.0, 1.0, 0.08, 0.04),
+    "flat xuan": (papers.XUAN, 0.0, 1.0, 0.13, 0.06),
+    "dry brush on rough": (papers.ROUGH, 0.0, 0.08, 0.07, 0.05),
 }
 #: The cuts compared with the defaults: (slice, step).
 OTHER_CUTS = ((0.025, 2.0), (0.1, 1.0), (0.1, 0.75), (0.05, 0.25), (0.2, 4.0))
@@ -262,10 +267,11 @@ def _blurred(a: np.ndarray, k: int = 4) -> np.ndarray:
     return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
 
 
-def _stroke(paper, tilt, slice_, step):
+def _stroke(paper, tilt, slice_, step, wetness=1.0):
     surface = Surface(200, 100, paper, seed=1, air=ROOM, tilt=tilt)
     held = HeldBrush(brushes.ROUND_12)
-    held.dip([(palette.ULTRAMARINE, 1.0), (palette.PHTHALO_BLUE, 0.3)], load=0.8)
+    mixture = [(palette.ULTRAMARINE, 1.0), (palette.PHTHALO_BLUE, 0.3)]
+    held.dip(mixture, load=0.8 / wetness, wetness=wetness)
     paint(
         surface,
         held,
@@ -281,10 +287,10 @@ def _stroke(paper, tilt, slice_, step):
 
 @pytest.mark.parametrize("case", list(CUTS))
 def test_how_a_stroke_is_cut_shows_little_in_what_it_leaves(case):
-    paper, tilt, most, mean = CUTS[case]
-    whole = _stroke(paper, tilt, st.SLICE, st.STEP)
+    paper, tilt, wetness, most, mean = CUTS[case]
+    whole = _stroke(paper, tilt, st.SLICE, st.STEP, wetness)
     for slice_, step in OTHER_CUTS:
-        cut = _stroke(paper, tilt, slice_, step)
+        cut = _stroke(paper, tilt, slice_, step, wetness)
         near = np.abs(_blurred(cut) - _blurred(whole))
         assert near.max() < most * _blurred(whole).max(), (slice_, step)
         assert np.abs(cut - whole).sum() < mean * whole.sum(), (slice_, step)
@@ -1337,3 +1343,84 @@ def test_alike_paints_join_only_as_far_as_they_are_one_paint(monkeypatch):
     joined = _lift_of(paints, monkeypatch, False)
     apart = _lift_of(paints, monkeypatch, True)
     assert joined == pytest.approx(apart, rel=0.1)
+
+
+def test_the_books_of_a_stroke_show_little_how_it_is_cut():
+    # (a stroke's books are kept per pixel while it is laid, and counted
+    # once it is: what it laid and took back at each pixel all told. A
+    # loaded stroke and a thirsty one through a wet wash, in slices of 0.2
+    # and 0.01 s: the model's pigment laid 182.33 and 182.47, taken 58.04
+    # and 58.55, water laid 5.320 and 5.348 uL, taken 4.504 and 4.574;
+    # where each touch was counted as it came, the pigment taken grew by
+    # 45%. The books balance either way.)
+    def books(every):
+        surface = Surface(200, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+        lay_wash(surface, palette.BURNT_SIENNA, depth=0.15, load=0.5)
+        surface.wait(20.0)
+        before = np.array(
+            [
+                surface.pigment_laid,
+                surface.pigment_taken,
+                surface.water_laid,
+                surface.water_taken,
+            ]
+        )
+        held = HeldBrush(brushes.ROUND_12)
+        held.dip(palette.ULTRAMARINE, load=0.6)
+        paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6, every=every)
+        held.rinse(0.1)
+        paint(surface, held, [(45.0, 20.0), (5.0, 20.0)], pressure=0.8, every=every)
+        pigment = (
+            surface.pigment_laid
+            - surface.pigment_taken
+            - surface.pigment_on_sheet
+            - surface.pigment_run_off
+        )
+        water = (
+            surface.water_laid
+            - surface.water_taken
+            - surface.water_on_sheet
+            - surface.water_evaporated
+            - surface.water_run_off
+        )
+        assert abs(pigment) < 1e-9 * surface.pigment_laid
+        assert abs(water) < 1e-9 * surface.water_laid
+        after = np.array(
+            [
+                surface.pigment_laid,
+                surface.pigment_taken,
+                surface.water_laid,
+                surface.water_taken,
+            ]
+        )
+        return after - before
+
+    coarse, fine = books(0.2), books(0.01)
+    assert (coarse > 0.0).all()
+    np.testing.assert_allclose(fine, coarse, rtol=0.03)
+
+
+@pytest.mark.parametrize(
+    "paper, wetness", [(papers.ROUGH, 0.08), (papers.XUAN, 1.0), (papers.XUAN, 0.3)]
+)
+def test_the_slices_of_a_stroke_show_little_in_the_water_and_pigment_it_lays(
+    paper, wetness
+):
+    # (the paper a stroke meets has soaked up to the time the brush reaches
+    # it: Surface._soak_to. The model's, over slices of 0.025 to 0.3 s
+    # against 0.1, three seeds: a dry brush on rough, water laid within
+    # 0.2%, pigment within 0.5%; on xuan, wet and damp, water within 0.1%,
+    # pigment within 1.4%. Where the paper soaked only between slices, the
+    # dry brush's pigment moved from -7% to +7%, and on xuan the water laid
+    # fell by 9% and 20% at slices of 0.05 and 0.025 s.)
+    def laid(every):
+        surface = Surface(200, 120, paper, seed=1, air=ROOM)
+        held = HeldBrush(brushes.ROUND_12)
+        held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
+        path = [(5.0, 15.0), (45.0, 15.0)]
+        paint(surface, held, path, pressure=0.6, every=every, seed=1)
+        return np.array([surface.water_laid, surface.pigment_laid])
+
+    whole = laid(0.1)
+    for every in (0.025, 0.3):
+        np.testing.assert_allclose(laid(every), whole, rtol=0.02)

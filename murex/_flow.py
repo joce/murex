@@ -311,41 +311,63 @@ def flow_rates(h, b, drop, op, pin, cos_tilt, g_nu, dx, height, lines, out):
 
 
 @flow
-def soak(h, w, cap, rate, dt, tiles, taken, gained):
+def soak(h, w, cap, rate, dt, ahead, credit, tiles, taken, gained, spent):
     """Water standing on the paper soaks into its fibres: the square of what
     they hold grows by ``rate * dt`` (Lucas-Washburn, the front going down
     into the sheet as the square root of the time), up to what they hold
-    when full, and no more than stands there. ``taken`` (tiles, TILE, TILE)
-    is the share of the standing water each pixel lost to its fibres, for
-    the pigment that goes with it (:func:`exchange`); ``gained`` what the
-    fibres gained, as stored."""
+    when full, and no more than stands there. With ``credit``, ``ahead``
+    (the sheet's) is the time each pixel has been brought on already of
+    the wait (:func:`soak_pixels`): it soaks the rest, and ``ahead`` is
+    that much less. ``taken`` (tiles, TILE, TILE) is the share of the
+    standing water each pixel lost to its fibres, for the pigment that goes
+    with it (:func:`exchange`); ``gained`` what the fibres gained, as
+    stored; ``spent`` the time each pixel soaked, s."""
     for k in prange(tiles.shape[0]):
         y0, x0 = tiles[k, 0] * TILE, tiles[k, 1] * TILE
         for y in range(TILE):
             for x in range(TILE):
                 r, c = y0 + y, x0 + x
-                stand = h[r, c]
-                if stand <= 0.0:
-                    taken[k, y, x] = 0.0
-                    gained[k, y, x] = 0.0
-                    continue
-                held = w[r, c]
-                reach = np.sqrt(held * held + rate[r, c] * dt)
-                if reach > cap[r, c]:
-                    reach = cap[r, c]
-                fuller = held + min(max(reach - held, 0.0), stand)
-                moved = fuller - held  # (what the fibres gained, as stored)
-                left = stand - moved
-                if left < 0.0:
-                    left = 0.0
-                taken[k, y, x] = moved / stand
-                gained[k, y, x] = moved
-                h[r, c] = left
-                w[r, c] = fuller
+                t = dt
+                if credit:
+                    done = ahead[r, c]
+                    if done > 0.0:
+                        t = max(dt - done, 0.0)
+                        ahead[r, c] = max(done - dt, 0.0)
+                spent[k, y, x] = t
+                taken[k, y, x], gained[k, y, x] = _soak_at(h, w, cap, rate, r, c, t)
+
+
+@plain
+def soak_pixels(h, w, cap, rate, rows, cols, dts, taken, gained):
+    """:func:`soak` at the pixels ``rows``, ``cols``, each for its time
+    ``dts``: ``taken`` and ``gained`` per pixel."""
+    for i in range(rows.shape[0]):
+        taken[i], gained[i] = _soak_at(h, w, cap, rate, rows[i], cols[i], dts[i])
+
+
+@plain
+def _soak_at(h, w, cap, rate, r, c, t):
+    """:func:`soak` at the pixel ``(r, c)`` for ``t`` s: the share of its
+    water that went in, and what its fibres gained."""
+    stand = h[r, c]
+    if stand <= 0.0:
+        return 0.0, 0.0
+    held = w[r, c]
+    reach = np.sqrt(held * held + rate[r, c] * t)
+    if reach > cap[r, c]:
+        reach = cap[r, c]
+    fuller = held + min(max(reach - held, 0.0), stand)
+    moved = fuller - held  # (what the fibres gained, as stored)
+    left = stand - moved
+    if left < 0.0:
+        left = 0.0
+    h[r, c] = left
+    w[r, c] = fuller
+    return moved / stand, moved
 
 
 @flow
-def exchange(M, D, into, tiles, taken, h, dt, adsorb, lift, dry_below, empty):
+def exchange(M, D, into, tiles, taken, h, spent, adsorb, lift, dry_below, empty):
     """What the matter suspended in the water of one class (``M``, a pool of
     tiles) gives up, per pixel of ``tiles``, in one pass:
 
@@ -360,8 +382,9 @@ def exchange(M, D, into, tiles, taken, h, dt, adsorb, lift, dry_below, empty):
     - to the paper (``D``, what has settled and is still wet): it settles
       at its particles' speed (SETTLE over volume) plus ``adsorb``, through
       the depth of water ``h`` over it, and lifts back at ``lift`` a
-      second: the exact solution over ``dt`` of the two rates, so a step of
-      any length is right. Where no water stands (``dry_below``), or less of
+      second: the exact solution over the time each pixel soaked
+      (``spent``, per tile) of the two rates, so a step of any length is
+      right. Where no water stands (``dry_below``), or less of
       it is suspended than ``empty`` (no pigment worth carrying), all of it
       settles."""
     for k in prange(tiles.shape[0]):
@@ -377,12 +400,50 @@ def exchange(M, D, into, tiles, taken, h, dt, adsorb, lift, dry_below, empty):
                     x,
                     h[y0 + y, x0 + x],
                     taken[k, y, x],
-                    dt,
+                    spent[k, y, x],
                     adsorb,
                     lift,
                     dry_below,
                     empty,
                 )
+
+
+@plain
+def exchange_pixels(
+    M,
+    D,
+    into,
+    places,
+    ys,
+    xs,
+    rows,
+    cols,
+    taken,
+    h,
+    dts,
+    adsorb,
+    lift,
+    dry_below,
+    empty,
+):
+    """:func:`exchange` at the pixels at ``places``, ``ys``, ``xs`` of the
+    pools (``rows``, ``cols`` of the sheet), each for its time ``dts``."""
+    for i in range(places.shape[0]):
+        _exchange_at(
+            M,
+            D,
+            into,
+            places[i],
+            ys[i],
+            xs[i],
+            h[rows[i], cols[i]],
+            taken[i],
+            dts[i],
+            adsorb,
+            lift,
+            dry_below,
+            empty,
+        )
 
 
 @plain

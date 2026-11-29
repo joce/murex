@@ -113,7 +113,9 @@ def paint(
                 way = legs[leg] / lengths[leg]
                 p = float(np.interp(mid / length, pressures[0], pressures[1]))
                 a_, b_ = _at(points, along, a), _at(points, along, b)
-                run.sweep(a_, b_, way, a, p, None)
+                # (the time into the slice of the middle of the step)
+                t = seconds / slices * (j + 0.5) / steps
+                run.sweep(a_, b_, way, a, p, None, t)
             surface.wait(seconds / slices)
 
 
@@ -142,8 +144,9 @@ def touch(
     down = np.array([0.0, 1.0])
     with surface._stroke():
         for _ in range(slices):
-            run.sweep(point, point, down, 0.0, pressure, seconds / slices / TOUCH)
-            surface.wait(seconds / slices)
+            dt = seconds / slices
+            run.sweep(point, point, down, 0.0, pressure, dt / TOUCH, 0.5 * dt)
+            surface.wait(dt)
 
 
 def _held(brush) -> HeldBrush:
@@ -237,12 +240,15 @@ class _Contact:
         self.relief = surface._statics().relief
         self.about = (0, surface.height, 0, surface.width)
 
-    def sweep(self, p0, p1, way, s0: float, pressure: float, passes) -> None:
+    def sweep(
+        self, p0, p1, way, s0: float, pressure: float, passes, when: float
+    ) -> None:
         """One step of the brush, its centre from ``p0`` to ``p1`` (px), going
         ``way`` (a unit vector: the way of the path), ``s0`` px along the
-        stroke, at ``pressure``. A brush held still (``passes`` given: the
-        share of a full pass it makes over what it covers) has ``p1`` its
-        ``p0`` and its tip ``way``."""
+        stroke, at ``pressure``, ``when`` s into the slice it is laid in (the
+        paper it meets has soaked up to then: ``Surface._soak_to``). A brush
+        held still (``passes`` given: the share of a full pass it makes over
+        what it covers) has ``p1`` its ``p0`` and its tip ``way``."""
         spec, s = self.b.brush, self.s
         px = s.px_per_mm
         # (the brush's way lies on a grid of GRID px, so that a stroke moved
@@ -314,6 +320,7 @@ class _Contact:
         )
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
+        s._soak_to(rows, cols, when)
         self._exchange(rows, cols, e, cov, along, lat[on], pressure)
 
     def _contact(self, rows, cols, along, lat, pressure: float, wetness: float):

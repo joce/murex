@@ -555,6 +555,9 @@ class Surface:
         self._paper_reads: _Statics | None = None
         # (a stroke's books, per pixel, while it is laid: _book)
         self._ledger: _Pool | None = None
+        # (the time, s, of the wait to come that each pixel has soaked
+        # already, or None: _soak_to)
+        self._ahead: np.ndarray | None = None
 
     @property
     def air(self) -> Air:
@@ -665,6 +668,8 @@ class Surface:
             raise ValueError(f"seconds must be 0 or more, got {seconds!r}")
         _Run(self).until(seconds)
         self.time += seconds
+        # (what a stroke brought on was of this wait alone)
+        self._ahead = None
 
     def dry(self) -> float:
         """Wait until no water is left (none deeper than :data:`DRY`).
@@ -676,6 +681,7 @@ class Surface:
             raise ValueError("the air is saturated: the water on the sheet never dries")
         seconds = _Run(self).until(math.inf)
         self.time += seconds
+        self._ahead = None
         return seconds
 
     # -- totals, in microlitres ---------------------------------------------
@@ -992,6 +998,66 @@ class Surface:
                 M[at] = after
                 pigment += after[:, mt.IV] - before[:, mt.IV]
         self._book(rows, cols, new - h, pigment)
+
+    def _soak_to(self, rows: np.ndarray, cols: np.ndarray, t: float) -> None:
+        """While a tool lays a stroke in slices (a wait after each), bring
+        the pixels at ``rows`` and ``cols`` (each once) to ``t`` s into the
+        wait to come before it touches them: the water standing there soaks
+        into the fibres for the time since they were last brought to it, as
+        the flow's soaking does (Lucas-Washburn, whose times add), with the
+        pigment small enough to go in, and what it carries settles as it
+        would over that time; the wait then soaks and settles them for the
+        rest of its time only. So that how a stroke is cut in slices shows
+        little in what the paper takes of the water it gives (its soaking is
+        quick against a slice), and the brush meets the paper as it is
+        then."""
+        if self._ahead is None:
+            self._ahead = np.zeros(self._standing.shape)
+        ahead = self._ahead
+        dt = np.maximum(t - ahead[rows, cols], 0.0)
+        ahead[rows, cols] = np.maximum(ahead[rows, cols], t)
+        h = self._standing[rows, cols]
+        on = (h > 0.0) & (dt > 0.0)
+        if not on.any():
+            return
+        rows, cols, dt = rows[on], cols[on], dt[on]
+        st = self._statics()
+        taken, gained = np.empty(rows.size), np.empty(rows.size)
+        _flow.soak_pixels(
+            self._standing,
+            self._wet,
+            st.cap,
+            st.soak_rate,
+            rows,
+            cols,
+            dt,
+            taken,
+            gained,
+        )
+        self._soaked += float(np.sum(gained))
+        layers = self.layers
+        if layers is None or not layers.wet_classes():
+            return
+        places = layers.wet.slot[rows // TILE, cols // TILE]
+        placed = places >= 0
+        rows, cols = rows[placed], cols[placed]
+        args = (places[placed], rows % TILE, cols % TILE, rows, cols)
+        for c in layers.wet_classes():
+            suspended, settled = layers.suspended[c], layers.settled[c]
+            assert suspended is not None and settled is not None
+            _flow.exchange_pixels(
+                suspended,
+                settled,
+                layers.soaked,
+                *args,
+                taken[placed],
+                self._standing,
+                dt[placed],
+                ADSORB[c],
+                LIFT[c],
+                DRY,
+                EMPTY,
+            )
 
     def _book(self, rows, cols, water, pigment) -> None:
         """Count what a tool laid (above 0) and took back (below 0) at the
@@ -1860,8 +1926,25 @@ class _Work:
         settles on the paper and lifts from it."""
         n = len(self.tiles)
         taken, gained = np.empty((n, TILE, TILE)), np.empty((n, TILE, TILE))
+        spent = np.empty((n, TILE, TILE))
         st = self.statics
-        self.k.soak(self.h, self.w, st.cap, st.soak_rate, dt, self.tiles, taken, gained)
+        ahead = self.s._ahead
+        credit = ahead is not None
+        if ahead is None:
+            ahead = np.zeros((1, 1))
+        self.k.soak(
+            self.h,
+            self.w,
+            st.cap,
+            st.soak_rate,
+            dt,
+            ahead,
+            credit,
+            self.tiles,
+            taken,
+            gained,
+            spent,
+        )
         self.s._soaked += float(np.sum(gained))
         for c in self.classes:
             suspended, settled, soaked = self._matter(c)
@@ -1872,7 +1955,7 @@ class _Work:
                 self.tiles,
                 taken,
                 self.h,
-                dt,
+                spent,
                 ADSORB[c],
                 LIFT[c],
                 DRY,
