@@ -1459,10 +1459,10 @@ def test_a_stroke_on_xuan_shows_little_how_the_flow_s_steps_are_limited(
 def test_a_fourth_stratum_buries_the_bottom_one_and_changes_nothing_seen(monkeypatch):
     # (review 6, F1: where a pixel holds three strata and a fourth comes, the
     # bottom one is baked into what it is seen over, whatever the strata
-    # are, its sheen kept with it; seen against the same strata kept four
+    # are, its skin kept with it; seen against the same strata kept four
     # deep, to float32 rounding. Where a veil joined the stratum under it
     # instead, neighbouring pixels either side of the switch differed by
-    # Delta E 1.7; where the baked stratum's sheen was lost, by 0.55.)
+    # Delta E 1.7; where the baked stratum's skin was lost, by 0.55.)
     def seen(kept):
         if kept:
             monkeypatch.setattr(sf, "STRATA", 4)

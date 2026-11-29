@@ -1462,12 +1462,15 @@ class _Layers:
         return self.held.arrays["buried"]
 
     @property
-    def sheen(self) -> np.ndarray | None:
-        """What the grains of the strata baked into what is buried send back
-        where they meet the air, as far as each lies bare of those baked
-        over it (``murex._surface_render.sheen``), or None until the first
-        is baked."""
-        return self.held.arrays.get("sheen")
+    def buried_skin(self) -> np.ndarray | None:
+        """The skin of what is buried, as ``murex._surface_render._skins``
+        has the strata baked into it from the top down: per pixel, the share
+        of it under a skin, that share times the skin's index, and the share
+        they leave open as 1 less it (zeros where nothing is baked), or None
+        until the first is baked."""
+        if not self._has_buried:
+            return None
+        return self.held.arrays["buried_skin"]
 
     def make_buried(self) -> np.ndarray:
         """What is buried, made if nothing was: letting all through."""
@@ -2715,14 +2718,19 @@ def _bake(layers: _Layers, at) -> None:
     new[:, 1] = down + through * through * R_f / (1.0 - up * R_f)
     new[:, 2] = T_f * through / lies
     buried[at] = new.astype(np.float32)
-    # (and the sheen of the stratum baked, over that of those baked before,
-    # as far as it leaves them bare: as the render's chain has it)
-    from ._surface_render import sheen
+    # (and its skin, over that of those baked before, as far as it leaves
+    # them open: as the render's chain has it)
+    from ._surface_render import _skins
 
-    covered, mirror = sheen(bottom[:, : mt.SHARED_PACK])
-    shine = layers.held.array("sheen", (), np.float32)
-    below = shine[at].astype(np.float64)
-    shine[at] = (covered * mirror + (1.0 - covered) * below).astype(np.float32)
+    skin = np.zeros(len(bottom))
+    index = np.zeros(len(bottom))
+    open_ = _skins([bottom[:, : mt.SHARED_PACK]], skin, index, np.ones(len(bottom)))
+    kept = layers.held.array("buried_skin", (3,), np.float32)
+    below = kept[at].astype(np.float64)
+    below[:, 0] = skin + open_ * below[:, 0]
+    below[:, 1] = index + open_ * below[:, 1]
+    below[:, 2] = 1.0 - open_ * (1.0 - below[:, 2])
+    kept[at] = below.astype(np.float32)
     layers.buried_volume += float(np.sum(bottom[:, mt.IV]))
     for a in (layers.strata, *layers.parts):
         strata = a[at]

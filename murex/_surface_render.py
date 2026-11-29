@@ -9,10 +9,13 @@ from the paper up (``docs/aquarelle/design.md``, "Rendering").
 - each stratum, from the bottom up, by Kubelka-Munk;
 - the wet layer: the pigment settled and suspended in the water, whose
   scattering is lowered where water fills the gaps between its grains (its
-  ``S_WET``, from refractive indices: :func:`murex.matter.wet_scattering`);
-- on top, where pigment meets the air (not under water), the white light its
-  grains' surfaces send back (their Fresnel reflectance:
-  :func:`murex.matter.mirrors`), the Saunderson correction;
+  ``S_WET``, from refractive indices and sizes:
+  :func:`murex.matter.wet_scattering`);
+- on top, where pigment covers the paper, the surface it is seen through
+  (the Saunderson correction, :func:`murex.matter.seen`): the water's where
+  water fills it, which mirrors the lamp away and holds light in; the
+  matte skin of gum it dries to where it meets the air, which holds more in
+  and sends some white light back;
 - under a lamp, the paper's relief shaded as fusain shades it, and water
   standing on the paper mirroring the lamp as water does (its index gives
   the share).
@@ -118,11 +121,13 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
             _lay(R, stratum, on, stratum[..., mt.IS])
     # the wet layer
     full = np.clip(h / FILL_DEPTH + wet_w / cap, 0.0, 1.0)
-    # (what lies on top and meets the air: the pigment settled and still
-    # wet where there is any, as far as no water fills it, then the strata
-    # from the top down, each as far as those over it leave it bare)
+    # (what lies on top: the pigment settled and still wet where there is
+    # any, dry as far as no water fills it, then the strata from the top
+    # down, dry as far as no water stands over them; and how much pigment
+    # covers the paper in all, wet or dry)
     bare = 1.0 - np.clip(h / FILL_DEPTH, 0.0, 1.0)
     over: list[np.ndarray] = []
+    volume = np.zeros(shape)
     classes = layers.wet_classes()
     if classes and has_wet.any():
         wet = np.zeros((*shape, mt.WET_PACK))
@@ -136,6 +141,7 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
             sigma += suspended[..., mt.ISW]
             sigma += full * settled[..., mt.ISW] + (1.0 - full) * settled[..., mt.IS]
         _lay(R, wet, wet[..., mt.IV] > 0.0, sigma)
+        volume += wet[..., mt.IV]
         lying = settled_all[..., mt.IV] > 0.0
         over.append(np.where(lying[..., None], settled_all, 0.0))
         bare = np.where(lying, 1.0 - full, bare)
@@ -144,58 +150,81 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
         if on.any():
             stratum = strata[..., k, : mt.SHARED_PACK].astype(np.float64)
             over.append(np.where(on[..., None], stratum, 0.0))
-    sheen = layers.sheen
-    under = None if sheen is None else part(layers.held, sheen).astype(np.float64)
-    _surface(R, over, bare, under)
+            volume += np.where(on, stratum[..., mt.IV], 0.0)
+    kept = layers.buried_skin
+    if kept is None:
+        _surface(R, over, volume, bare)
+        return
+    skin = part(layers.held, kept).astype(np.float64)
+    _surface(R, over, volume, bare, (skin[..., 0], skin[..., 1], 1.0 - skin[..., 2]))
 
 
-def sheen(pack: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """How far layers of pigment (packs, ..., SHARED_PACK) cover a pixel,
-    and how much light their grains' surfaces send back where they meet
-    the air (:func:`_surface`; a stratum baked into what is buried keeps
-    what these gave it, ``surface._bake``)."""
+def _skins(
+    packs: list[np.ndarray], skin: np.ndarray, index: np.ndarray, open_: np.ndarray
+) -> np.ndarray:
+    """Add to ``skin`` (the share of the surface under a skin) and ``index``
+    (that share times the skin's index) what each of ``packs`` brings, from
+    the top down, as far as it covers what those over it leave ``open_``
+    (1 - exp(-V / COVER) of it, :data:`murex.matter.COVER`), in place; return
+    what they leave open. A chain worked out apart (a stratum baked into
+    what is buried, say: its ``skin``, ``index`` and ``open_`` from zeros
+    and ones) is seen under the rest as ``skin += open_rest * skin_apart``,
+    ``index += open_rest * index_apart``, ``open_rest * open_apart``."""
     from .matter import COVER
 
-    vol = pack[..., mt.IV]
-    has = vol > 0.0
-    covered = np.where(has, -np.expm1(-vol / COVER), 0.0)
-    mirror = np.where(has, pack[..., mt.IMIR] / np.where(has, vol, 1.0), 0.0)
-    return covered, mirror
+    for pack in packs:
+        vol = pack[..., mt.IV]
+        has = vol > 0.0
+        if not has.any():
+            continue
+        covered = np.where(has, -np.expm1(-vol / COVER), 0.0)
+        n = np.where(has, pack[..., mt.IMIR] / np.where(has, vol, 1.0), 0.0)
+        share = open_ * covered * (n > 0.0)
+        skin += share
+        index += share * n
+        open_ = open_ * (1.0 - covered)
+    return open_
 
 
 def _surface(
     R: np.ndarray,
     over: list[np.ndarray],
+    volume: np.ndarray,
     bare: np.ndarray,
-    under: np.ndarray | None = None,
+    buried: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
 ) -> None:
-    """Where pigment meets the air (``over``, its packs from the top down,
-    as far as ``bare``), its grains' surfaces send back white light: each
-    layer as far as it covers the pixel and those over it leave it bare
-    (a ramp with its volume: a thin glaze leaves the sheen of what is under
-    it), over what is seen through them, a layer reflecting that much both
-    ways (the Saunderson correction, :func:`murex.matter.mirrors`); and
-    under them all, what was baked into what is buried, as far as they
-    leave it bare (``under``: what the strata baked sent back, as
-    :func:`sheen` had it). In place."""
-    if not over and under is None:
-        return
-    rho = np.zeros(bare.shape)
-    open_ = bare.copy()
-    for pack in over:
-        if not (pack[..., mt.IV] > 0.0).any():
-            continue
-        covered, mirror = sheen(pack)
-        rho += open_ * covered * mirror
-        open_ = open_ * (1.0 - covered)
-    if under is not None:
-        rho += open_ * under
-    on = rho > 0.0
+    """Where pigment covers the paper (``volume`` of it, wet or dry, and
+    what is ``buried``: its ``skin``, ``index`` and ``open_`` as
+    :func:`_skins` gives them), it is seen through its own surface (the
+    Saunderson correction, :func:`murex.matter.seen`): the water's as far as
+    water fills what lies on top (``over``, its packs from the top down),
+    the skin of gum it dries to as far as it is ``bare`` to the air, each
+    layer as far as it covers the pixel and those over it leave it bare (a
+    ramp with its volume: a thin glaze leaves the surface of what is under
+    it). Water's surface holds light in and mirrors the lamp away; a dried
+    paint's holds a third more in and sends some of the lamp to the eye. In
+    place."""
+    from .matter import COVER
+
+    skin = np.zeros(bare.shape)
+    index = np.zeros(bare.shape)
+    open_ = _skins(over, skin, index, np.ones(bare.shape))
+    covered = -np.expm1(-volume / COVER)
+    if buried is not None:
+        skin += open_ * buried[0]
+        index += open_ * buried[1]
+        covered = covered + (1.0 - covered) * (1.0 - buried[2])
+    on = covered > 0.0
     if not on.any():
         return
-    r = rho[on][:, None]
-    seen = R[on]
-    R[on] = r + (1.0 - r) ** 2 * seen / (1.0 - r * seen)
+    covered = covered[on]
+    filled = 1.0 - bare[on]
+    dry = bare[on] * np.minimum(skin[on] / np.maximum(covered, 1e-300), 1.0)
+    n = np.where(skin[on] > 0.0, index[on] / np.maximum(skin[on], 1e-300), 1.0)
+    k1 = covered * (filled * mt.WET_K1 + dry * mt.DRY_K1)
+    k2 = covered * (filled * mt.WET_K2 + dry * mt.held_in(n))
+    white = covered * (filled * mt.WET_WHITE + dry * mt.DRY_WHITE)
+    R[on] = mt.seen(R[on], k1[:, None], k2[:, None], white[:, None])
 
 
 def _lay(R: np.ndarray, layer: np.ndarray, where: np.ndarray, scatter: np.ndarray):

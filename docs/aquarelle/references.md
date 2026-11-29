@@ -1,6 +1,6 @@
 # References for the wet media
 
-<!-- cspell:ignore asadi colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer Lyubavin openstax patil revigo Swchuck walji webexhibits -->
+<!-- cspell:ignore asadi bohren colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer lekner Lyubavin openstax patil revigo Swchuck twomey walji webexhibits -->
 
 The register of what `murex.aquarelle` is judged against (`murex-cjx.11`).
 The owner has no wet media to paint swatches with, so these replace them:
@@ -74,7 +74,7 @@ The behaviours are those of `design.md` ("What aquarelle has to get right").
 | 5 | Granulation | Stokes (openstax_stokes); sizes and densities: gonzalez2019, handprint_attributes, handbook_mineralogy, webexhibits_pigments | the table under Ratings | 01, 02 |
 | 6 | Staining and lifting | | the table under Ratings; wn-inks-guide (waterproof inks) | 11 (lifting, as read) |
 | 7 | Glazing | deborah2022 (four thicknesses over paper); revigo (K and S, oil) | | 20 |
-| 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry); iapws_water, handprint_attributes, gumarabic_reviews (indices) | | |
+| 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry); iapws_water, handprint_attributes, gumarabic_reviews (indices); saunderson1942, lekner1988 (the surface), twomey1986, bohren1983 (scattering) | | |
 | 9 | The paper drinks | walji2016, das2019, krainer2018, wu2016xuan | | 06, 27 |
 | 10 | Dry brush | eclecticlight2015 (a brush near the end of its charge parts into clumps) | | 10, 21 |
 | 11 | Lines of ink | wu2016xuan (ink on xuan) | | 18, 19, 08, 28, 29; 07 and 15 (chromatography) |
@@ -412,9 +412,51 @@ Gathered 2026-11-28. Every number below was read in the source named, at the pla
   - Average over 75 paints: dL = 2.3, dC = -10.7, dh = -2.9, total 12.9 (27%). "over one third of the pigments listed here actually darkened"; "loss of chroma is the main cause of the drying shift".
   - Selected rows (dL, dC, dh, total): PB15:3 phthalo blue GS (W&N) 6.9, -10.4, -5.3, 12.7; PB15:1 phthalo blue RS 9.2, -14.7, -5.9, 17.6; PB27 prussian blue 11.4, -9.3, -11.3, 15.2; PB28 cobalt blue 6.5, -10.7, -2.9, 12.7; PB29 French ultramarine 7.3, -15.8, -4.1, 17.7; PB36 cerulean blue 0.0, -2.3, 0.0, 2.3; PBk7 lamp black 16.2, 1.5, 32.1, 16.2; PBk9 ivory black 13.3, 1.5, 7.5, 13.5; PBr7 burnt sienna (W&N, light) 0.0, -14.5, -2.9, 14.6; burnt sienna (Daniel Smith, dark) 3.7, -12.7, -4.2, 13.4; PG17 chromium oxide green -6.2, -12.1, 4.9, 13.6; PG7 phthalo green BS 6.4, -10.1, -2.1, 12.8; PR209 quinacridone red 0.6, -11.0, -3.9, 11.4; PV19 quinacridone rose 0.8, -9.7, -1.8, 9.9; PR122 quinacridone magenta 4.6, -12.0, -5.1, 13.2; PY35 cadmium yellow -4.5, -17.3, -7.5, 19.2; PY43 yellow ochre -0.3, -5.6, -1.6, 6.0; PY154 benzimidazolone yellow -0.8, -2.3, -1.3, 3.6. (Viridian is not in the table.)
   - Explanation given (cds.html): wet, the pigment sits in water of similar index and little white light is scattered; dry, it is in contact with air, "which has a much lower refractive index than pigment", so more white light is scattered.
+  - More rows (read 2026-11-29, cds.html, the full table of 75): PBr7 burnt sienna [dark] (Daniel Smith) 3.7, -12.7, -4.2, 13.4 and [light] (W&N) 0.0, -14.5, -2.9, 14.6; PR108 cadmium red deep (Utrecht) -0.5, -21.8, -9.4, 22.5, cadmium red (Daniel Smith) 1.2, -16.9, -7.0, 17.7, cadmium scarlet (W&N) -2.0, -13.0, -6.9, 14.2 (their mean -0.43, -17.23); PY35 cadmium lemon (W&N) -1.9, -2.3, -2.7, 4.0, cadmium yellow deep (W&N) -4.7, -16.2, -10.7, 19.2; PG17 chromium oxide green (W&N) -6.2, -12.1, 4.9, 13.6 (the most darkening); PY53 nickel titanate -2.9, -0.9; PY3, PY97, PY65 hansa yellows -1.8, -2.0, -1.6 (dL); PR254, PR255 pyrroles -0.1, -0.3 (dL); PBk7 lamp black and PBk9 ivory black the most lightening (16.2, 13.3). The darkening paints are the light, opaque and high-index ones (cadmiums, chromium oxide, nickel titanate, Naples yellow), the most lightening the dark ones. The percentage after each total is the total over the paint's chroma (lamp black's 990% is 16.2 over a chroma of about 1.6).
+  - (My note, for the model's measurement.) The instrument reads CIELAB from the spectrum, not from a colour clipped to sRGB: a wet paint is more saturated than sRGB holds (phthalo green, cadmium yellow), and clipped, its loss of chroma on drying reads far smaller.
   - Ratings (pigmt8.html): Diffusion (wet in wet) 0 = imperceptible to 4 = 1 inch or more ("Greater diffusion is caused by a smaller size and lower specific gravity" of the particles; "rapid, shooting diffusion" in cadmiums, chromium oxide, ultramarine, iron oxides is caused by a dispersant such as ox gall); Blossoming measured on a layer "allowed to dry until nonreflective, then rewetted with clear water"; Granulation 0 (liquid) to 4 (coarse).
 - Settles: wet-darker / dries-lighter: in watercolour, the dominant drying change is a loss of chroma (about -11 C*), the lightness change is small on average (+2.3 L*) and of either sign: dark, fine, transparent pigments (phthalos, prussian blue, blacks) lighten by 7-16 L*, while yellows and cadmiums darken by up to 6 L*; coarse cerulean barely changes.
 - Proposed test: painted as masstone on a white paper and rendered wet (pores filled with water, index 1.33) and dry (air, with the gum's film), the model's dry-minus-wet shift should average a chroma loss of order 10 C* with a lightness change of a few L*, larger lightening for fine dark pigments (phthalo blue +7 to +9 L*) than for coarse ones (cerulean about 0), and darkening for light yellows.
+
+#### saunderson1942
+- Citation: J. L. Saunderson, "Calculation of the color of pigmented plastics", Journal of the Optical Society of America 32, 727-736 (1942). DOI 10.1364/JOSA.32.000727
+- Address: https://opg.optica.org/josa/abstract.cfm?uri=josa-32-12-727 ; Archived: none
+- Read: 2026-11-29 (the citation; the correction in the form every later text gives it)
+- Licence: copyright Optical Society of America; not kept
+- Kept file (in `references/papers/`): none
+- Numbers: the correction of Kubelka-Munk for the surface of a layer of a higher index than air: seen = k1' + (1 - k1)(1 - k2) R / (1 - k2 R), R the reflectance of the body under the surface, k1 the share of the light falling on the surface that it reflects, k2 the share of the light inside, going every way, that it reflects back in, k1' the part of the first the instrument sees (none in a geometry that leaves out the specular reflection of a smooth surface).
+- Settles: how a wash is seen through its surface, wet (water) and dry (the skin of gum), and how much the surface sends back and holds in, from the indices (my arithmetic: for diffuse light, k1 = 0.066 and k2 = 0.475 for water, k1 = 0.087 for gum arabic, its reflectance at normal incidence 3.6%; k2 = 1 - (1 - k1) / n2).
+- Proposed test: the k2 of water worked out from Fresnel's equations is lekner1988's 0.475.
+
+#### lekner1988
+- Citation: J. Lekner, M. C. Dorf, "Why some things are darker when wet", Applied Optics 27, 1278-1280 (1988). DOI 10.1364/AO.27.001278
+- Address: https://opg.optica.org/ao/abstract.cfm?uri=ao-27-7-1278 (read through Fermat's Library, https://fermatslibrary.com/s/why-some-things-are-darker-when-wet) ; Archived: none
+- Read: 2026-11-29
+- Licence: copyright Optical Society of America; not kept
+- Kept file (in `references/papers/`): none
+- Numbers: light scattered back from under a film of water is reflected back down at the water's surface, beyond the critical angle, and gets more chances to be absorbed; the probability of that internal reflection, averaged over light going every way, is 0.475 for water (Angstrom's cos2 of the critical angle, 1 - 1/n2, gives 0.437); total absorption A = (1 - R1) a / (1 - p (1 - a)), R1 the reflectance of the air-water surface, a the single-interaction absorption, p the internal reflection; sand 0.182 dry and 0.091 wet, black mould 0.141 and 0.084. It holds this for rough solid surfaces and twomey1986's forward scattering for finely divided media.
+- Settles: the share of the light inside a wet wash that its water's surface holds in.
+- Proposed test: the model's k2 for water, from Fresnel's equations, is 0.475.
+
+#### twomey1986
+- Citation: S. A. Twomey, C. F. Bohren, J. L. Mergenthaler, "Reflectance and albedo differences between wet and dry surfaces", Applied Optics 25, 431-437 (1986). DOI 10.1364/AO.25.000431
+- Address: https://opg.optica.org/abstract.cfm?URI=ao-25-3-431 ; Archived: none
+- Read: 2026-11-29 (the abstract, and lekner1988's account of it)
+- Licence: copyright Optical Society of America; not kept
+- Kept file (in `references/papers/`): none
+- Numbers: media that scatter light many times (sand, soils) darken when wet because water in their pores lowers the grains' relative index and turns their scattering forward, so that light goes deeper and is absorbed more; their measurements of wetted sand agree with the simple theory.
+- Settles: that what a layer's scattering counts is the light turned aside from straight on, the scattering efficiency times (1 - g), g the mean cosine of the angle scattered through, which water raises.
+- Proposed test: a coarse grain (several micrometres) scatters less, so counted, in water than in air, though its efficiency stays near 2 in both.
+
+#### bohren1983
+- Citation: C. F. Bohren, D. R. Huffman, Absorption and Scattering of Light by Small Particles, Wiley (1983), DOI 10.1002/9783527618156; Appendix A, the program BHMIE.
+- Address: https://onlinelibrary.wiley.com/doi/book/10.1002/9783527618156 ; Archived: none
+- Read: not read here; the algorithm as BHMIE gives it, which is widely ported
+- Licence: copyright Wiley; not kept
+- Kept file (in `references/papers/`): none
+- Numbers: Mie's coefficients a_n, b_n of a sphere of relative index m and size parameter x = pi d n_medium / lambda, from the logarithmic derivative D_n(mx) by downward recurrence and the Riccati-Bessel functions upward, to x + 4.05 x^(1/3) + 2 terms; Q_sca = (2 / x2) sum (2n + 1)(|a_n|2 + |b_n|2); g Q_sca = (4 / x2) sum [n (n + 2) / (n + 1) Re(a_n a*_(n+1) + b_n b*_(n+1)) + (2n + 1) / (n (n + 1)) Re(a_n b*_n)]. (My check of murex's port: m = 1.5, x = 1 gives Q_sca = 0.2151, g = 0.199, the values other ports give.)
+- Settles: how much a pigment's grains scatter in water, gum and air, by their index and size against the wavelength in each.
+- Proposed test: m = 1.5, x = 1: Q_sca 0.2151.
 
 ### Settling
 
