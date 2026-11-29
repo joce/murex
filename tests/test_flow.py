@@ -1,0 +1,377 @@
+"""The flow on the shared surface (murex-cjx.3): water standing on the paper
+flows, held to where the paper is wet; it soaks in, wicks along the fibres as
+Lucas-Washburn says, and evaporates, the edge of the wet area faster; what it
+carries is conserved. It repeats to the bit on any number of threads, moved
+by whole pixels, and measures the same in millimetres at every scale."""
+
+# cspell:ignore IMIR ISET dryingshift
+
+import math
+
+import numba
+import numpy as np
+import pytest
+
+from murex import Air, Paper, Surface, _flow, papers
+from murex import matter as mt
+from murex import spectral as sp
+from murex import surface as sf
+
+#: A room as gonzalez2019's: 22 C, 35% relative humidity, still air.
+ROOM = Air(humidity=0.35, temperature=22.0)
+#: Saturated: nothing evaporates.
+DAMP = Air(humidity=1.0)
+
+
+def _disc(surface: Surface, radius_mm: float, centre=None) -> np.ndarray:
+    """A disc of ``radius_mm`` (in the middle, or around ``centre`` in mm),
+    as a share of each pixel (by sixteen points in each)."""
+    px = surface.px_per_mm
+    k = (np.arange(4) + 0.5) / 4
+    y = (np.arange(surface.height)[:, None] + k[None, :]).ravel() / px
+    x = (np.arange(surface.width)[:, None] + k[None, :]).ravel() / px
+    cy, cx = centre or (surface.height / px / 2, surface.width / px / 2)
+    inside = (y[:, None] - cy) ** 2 + (x[None, :] - cx) ** 2 <= radius_mm**2
+    return inside.reshape(surface.height, 4, surface.width, 4).mean(axis=(1, 3))
+
+
+def _matter(load: float = 1.0) -> np.ndarray:
+    """A fine and a heavy pigment, half and half, per unit of volume."""
+    out = np.zeros((3, mt.WET_PACK))
+    K = np.linspace(0.5, 2.0, sp.N_BANDS)
+    out[mt.FINE] = mt.pack(K, 0.5, 0.5 * load, wet=0.1, settles=1e-6, passes=0.8)
+    out[mt.HEAVY] = mt.pack(K[::-1], 1.0, 0.5 * load, wet=0.3, settles=1e-2)
+    return out
+
+
+def _state(surface: Surface) -> list[np.ndarray]:
+    """Everything a surface holds that the flow changes."""
+    layers = surface.layers
+    assert layers is not None
+    held = [surface.standing, surface.wet, layers.strata, layers.stain]
+    held += [a for a in layers.suspended + layers.settled if a is not None]
+    return held
+
+
+def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
+    surface.lay(depth, _disc(surface, radius, centre), _matter(load) / depth)
+
+
+# -- the kernels -------------------------------------------------------------
+
+
+def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
+    assert _flow.N == sp.N_BANDS == _flow.compiled_bands()
+    assert mt.WET_PACK == sp.N_BANDS + 7 and mt.STRATUM_PACK == sp.N_BANDS + 8
+    # (a stratum takes the first parts of the wet layer's pack as they are)
+    assert mt.SHARED_PACK == mt.IMIR + 1 <= mt.ISET
+
+
+def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch):
+    threads = numba.get_num_threads()
+    if threads < 2:
+        pytest.skip("one core: nothing to compare")
+
+    def run(n, parallel=True):
+        # (a box this small is worked on one core, unless told otherwise)
+        monkeypatch.setattr(sf, "PARALLEL_FROM", 0 if parallel else 10**9)
+        numba.set_num_threads(n)
+        try:
+            surface = Surface(64, 48, papers.COLD_PRESSED, seed=3, air=ROOM, tilt=8.0)
+            _wash(surface, 0.2, 5.0)
+            surface.lay_water(0.1, _disc(surface, 2.0, (4.0, 5.0)))
+            surface.wait(20.0)
+            middle = [a.copy() for a in _state(surface)]
+            surface.air = Air(humidity=0.2, temperature=30.0, speed=3.0)
+            surface.dry()
+            return middle, _state(surface), surface.reflectance()
+        finally:
+            numba.set_num_threads(threads)
+
+    one, many, serial = run(1), run(threads), run(threads, parallel=False)
+    for other in (many, serial):
+        for a, b in zip(one[0] + one[1], other[0] + other[1], strict=True):
+            np.testing.assert_array_equal(a, b)
+        np.testing.assert_array_equal(one[2], other[2])
+
+
+def test_a_wash_moved_by_whole_pixels_is_the_same_to_the_bit():
+    # the same tooth under it: a second, larger sheet holds the first's
+    # tooth where the wash goes
+    small = Surface(64, 56, papers.COLD_PRESSED, seed=5, air=ROOM, tilt=5.0)
+    large = Surface(64 + 23, 56 + 9, papers.COLD_PRESSED, seed=6, air=ROOM, tilt=5.0)
+    large.tooth[9:, 23:] = small.tooth
+    for surface, (dy, dx) in ((small, (0, 0)), (large, (9, 23))):
+        centre = ((28 + dy) / 4, (32 + dx) / 4)
+        _wash(surface, 0.2, 3.5, centre)
+        surface.wait(12.0)
+    for a, b in zip(_state(small), _state(large), strict=True):
+        if a.shape[:2] == small.standing.shape:
+            np.testing.assert_array_equal(a, b[9:, 23:])
+    small.dry()
+    large.dry()
+    np.testing.assert_array_equal(small.reflectance(), large.reflectance()[9:, 23:])
+
+
+# -- conservation ------------------------------------------------------------
+
+
+def _books(surface: Surface) -> tuple[float, float]:
+    """What conservation leaves over of the water and of the pigment, as a
+    share of what was laid."""
+    water = surface.water_laid - surface.water_on_sheet - surface.water_evaporated
+    pigment = surface.pigment_laid - surface.pigment_on_sheet
+    return abs(water) / surface.water_laid, abs(pigment) / surface.pigment_laid
+
+
+@pytest.mark.parametrize(
+    "paper", [papers.COLD_PRESSED, papers.XUAN], ids=lambda p: p.name
+)
+def test_water_and_pigment_are_conserved_through_every_operation(paper):
+    surface = Surface(72, 60, paper, seed=1, air=ROOM, tilt=4.0)
+    _wash(surface, 0.2, 5.0)
+    for seconds in (0.3, 5.0, 60.0):
+        surface.wait(seconds)
+        assert max(_books(surface)) < 1e-9
+    # wet in wet, then dried: a stratum and a stain
+    _wash(surface, 0.1, 3.0, (8.0, 7.0))
+    surface.wait(30.0)
+    assert max(_books(surface)) < 1e-9
+    surface.dry()
+    assert surface.water_on_sheet == 0.0
+    assert surface.pigment_suspended == surface.pigment_settled == 0.0
+    assert surface.pigment_strata > 0.0 and surface.pigment_stain > 0.0
+    assert max(_books(surface)) < 1e-6  # (float32 strata)
+    # glazes over it: the fourth buries the first, which is baked
+    for k in range(3):
+        _wash(surface, 0.12, 4.0 + k, load=0.3)
+        surface.dry()
+        assert max(_books(surface)) < 1e-6
+    layers = surface.layers
+    assert layers is not None and layers.buried is not None
+    assert layers.count.max() == sf.STRATA and layers.buried_volume > 0.0
+
+
+def test_a_fourth_stratum_buries_the_first_and_is_seen_as_it_was():
+    surface = Surface(40, 30, papers.HOT_PRESSED, seed=2, air=ROOM)
+    for k in range(3):
+        surface.lay(0.1, None, _matter(0.3 + 0.1 * k) / 0.1)
+        surface.dry()
+    seen = surface.reflectance()
+    layers = surface.layers
+    assert layers is not None and layers.buried is None
+    assert (layers.count == 3).all()
+    # the bottom stratum baked, by hand, where the fourth would go: the same
+    every = (np.arange(30)[:, None], np.arange(40)[None, :])
+    where = tuple(np.broadcast_arrays(*every))
+    sf._bake(layers, (where[0].ravel(), where[1].ravel()))
+    layers.count[...] = 2
+    np.testing.assert_allclose(surface.reflectance(), seen, atol=2e-6)
+
+
+# -- the water ---------------------------------------------------------------
+
+
+def test_water_does_not_run_onto_dry_paper():
+    # (a hard edge: on a sized paper, the wash stays where it was laid)
+    surface = Surface(80, 60, papers.COLD_PRESSED, seed=1, air=DAMP)
+    band = np.zeros((60, 80))
+    band[:, 20:40] = 1.0
+    surface.lay_water(0.2, band)
+    surface.wait(60.0)
+    wet = surface.standing > sf.DRY
+    assert not wet[:, :19].any() and not wet[:, 41:].any()
+    assert wet[:, 21:39].all()
+
+
+def test_on_damp_paper_water_spreads_the_further_the_wetter():
+    spread = []
+    for damp in (0.0, 0.5, 0.8, 1.0):
+        paper = papers.COLD_PRESSED
+        surface = Surface(120, 40, paper, seed=1, air=DAMP)
+        # (the fibres damp all over, no water standing on them)
+        surface.wet[...] = damp * paper.capacity
+        band = np.zeros((40, 120))
+        band[:, 50:70] = 1.0
+        surface.lay_water(0.2, band)
+        surface.wait(20.0)
+        columns = (surface.standing > 0.01).any(axis=0)
+        spread.append(int(columns.sum()))
+    assert spread[0] == 20  # (dry: it stays)
+    assert spread == sorted(spread) and spread[-1] > spread[1] > spread[0]
+
+
+def test_water_runs_down_a_tilted_board():
+    flat = Surface(40, 80, papers.HOT_PRESSED, seed=1, air=DAMP)
+    tilted = Surface(40, 80, papers.HOT_PRESSED, seed=1, air=DAMP, tilt=20.0)
+    for surface in (flat, tilted):
+        surface.lay_water(0.2, np.pad(np.ones((60, 30)), ((10, 10), (5, 5))))
+        surface.wait(5.0)
+    low, high = slice(50, 70), slice(10, 30)
+    assert tilted.standing[low].sum() > 2 * tilted.standing[high].sum()
+    assert flat.standing[low].sum() == pytest.approx(flat.standing[high].sum(), 0.2)
+    with pytest.raises(ValueError, match="tilt"):
+        tilted.tilt = 95.0
+
+
+def test_an_unsized_paper_drinks_at_once_and_a_sized_one_lets_it_stand():
+    xuan = Surface(30, 30, papers.XUAN, seed=1, air=ROOM)
+    xuan.lay_water(0.05, _disc(xuan, 2.0))
+    xuan.wait(0.01)
+    assert xuan.water_standing < 1e-6 * xuan.water_laid
+    sized = Surface(30, 30, papers.COLD_PRESSED, seed=1, air=ROOM)
+    sized.lay_water(0.1, _disc(sized, 2.0))
+    # (handprint_dryingshift: still glistening 30 to 60 s after it was laid)
+    sized.wait(45.0)
+    assert sized.water_standing > 0.25 * sized.water_laid
+
+
+def _front(surface: Surface) -> float:
+    """How far from the left edge the fibres are half full, mm (along the
+    middle row)."""
+    s = surface.wet[surface.height // 2] / surface.maps.capacity[0, 0]
+    i = int(np.argmax(s < 0.5))
+    return (i - 1 + (s[i - 1] - 0.5) / (s[i - 1] - s[i])) / surface.px_per_mm
+
+
+def test_water_wicks_along_the_fibres_as_the_square_root_of_the_time():
+    # (Lucas-Washburn: walji2016 Eq. 1. Fibres full of water on the left of
+    # an unsized sheet, dry on the right: the front between goes as the
+    # square root of the time)
+    paper = Paper(sizing=0.0, thickness=1.0, porosity=0.6, fibre_ratio=1.0)
+    surface = Surface(320, 9, paper, px_per_mm=8.0, air=DAMP)
+    surface.wet[:, :160] = paper.capacity
+    fronts = []
+    for seconds in (0.25, 1.0, 4.0):
+        surface.wait(seconds - surface.time)
+        fronts.append(_front(surface) - 20.0)
+    assert fronts[2] / fronts[1] == pytest.approx(2.0, rel=0.05)
+    assert fronts[1] / fronts[0] == pytest.approx(2.0, rel=0.1)
+    assert surface.water_on_sheet == pytest.approx(paper.capacity * 160 * 9 / 64)
+
+
+def test_the_front_from_a_full_edge_goes_at_lucas_washburn_s_coefficient():
+    # (the fibres at the edge kept full: das2019's 3.8 mm/s**0.5)
+    dx, D = 0.02, sf.WICK_SHAPE * sf.WICKING**2
+    w, cap = np.zeros((1, 400)), np.ones((1, 400))
+    work = np.empty((1, 5, 401))
+    t, dt = 0.0, 1e-6
+    while t < 0.1:
+        w[0, 0] = 1.0
+        _flow.wick_rows(w, cap, np.full((1, 400), D * dt / dx**2), sf.WICK_POWER, work)
+        t, dt = t + dt, min(dt * 1.02, 2e-5)
+    s = w[0]
+    i = int(np.argmax(s < 0.5))
+    x = (i - 1 + (s[i - 1] - 0.5) / (s[i - 1] - s[i])) * dx
+    assert x / math.sqrt(t) == pytest.approx(sf.WICKING, rel=0.06)
+
+
+def test_water_wicks_further_along_the_fibres():
+    # (walji2016: 30% faster along the machine direction, as the ratio of
+    # the times; under the square root, 14% further at the same time)
+    # (how far the water has gone each way: the growth of the spread of a
+    # drop's water in the fibres along x, where they run, and along y)
+    paper = Paper(sizing=0.0, thickness=1.0, porosity=0.6, fibre_ratio=1.3)
+    surface = Surface(121, 121, paper, px_per_mm=8.0, air=DAMP)
+    surface.wet[_disc(surface, 1.5) > 0.5] = paper.capacity
+
+    def spread():
+        w, (y, x) = surface.wet, np.mgrid[0:121, 0:121] - 60.0
+        return (w * x * x).sum() / w.sum(), (w * y * y).sum() / w.sum()
+
+    x0, y0 = spread()
+    surface.wait(0.4)
+    x1, y1 = spread()
+    assert math.sqrt((x1 - x0) / (y1 - y0)) == pytest.approx(math.sqrt(1.3), rel=0.08)
+
+
+def test_the_wet_edge_dries_faster_than_the_middle():
+    surface = Surface(80, 80, papers.HOT_PRESSED, seed=1, air=ROOM)
+    surface.lay_water(0.1, _disc(surface, 7.0))
+    surface.wait(1.0)
+    run = sf._Run(surface)
+    box = run._box()
+    assert box is not None
+    work = sf._Work(run, box)
+    counts, boost = np.empty(work.h.shape), np.empty(work.h.shape)
+    _flow.vapour_rows(work.h, work.w, sf.DRY, run.reach, counts)
+    _flow.vapour_columns(counts, run.reach, sf.EDGE_GAIN, boost)
+    middle = boost[box[0].stop // 2 - box[0].start, box[1].stop // 2 - box[1].start]
+    assert middle == 1.0
+    assert boost.max() > 1.5
+    # a sheet wet all over dries evenly, at the air's rate
+    whole = Surface(20, 20, papers.HOT_PRESSED, seed=1, air=ROOM)
+    whole.lay_water(0.05)
+    whole.wait(10.0)
+    assert whole.water_evaporated == pytest.approx(ROOM.rate * 10.0 * 25, rel=1e-9)
+
+
+# -- time ----------------------------------------------------------------------
+
+
+def test_how_many_steps_a_wait_takes_does_not_hang_on_its_last_bit():
+    def nudged(x):
+        return math.nextafter(x, -math.inf), x, math.nextafter(x, math.inf)
+
+    for longest in (sf.STEP, 0.37, 1e-3):
+        for count in (1, 3, 7, 600, 2500):
+            assert {sf.steps(s, longest) for s in nudged(count * longest)} == {count}
+    # 0.1 s thirty times is 3.0000000000000004 s: three steps of 1, not four
+    assert sf.steps(sum([0.1] * 30), 1.0) == 3
+    assert sf.steps(0.0) == 1 and sf.steps(1e-300) == 1
+
+
+def test_a_sheet_dries_in_the_time_of_gonzalez2019_s_drop():
+    # 50 uL on a 300 g/m2 cold-pressed paper at 22 C and 35%: about 2500 s
+    # (gonzalez2019, t_c = 2490 s). Here the drop is a pool of standing
+    # water 5 mm across: it stands, soaks in, flows out to its edge and
+    # evaporates, the edge the faster.
+    # A pool as deep as it is here dries slower than gonzalez's drop, which
+    # spreads: it is the order of it, as step 1's sheet was (4646 s).
+    surface = Surface(100, 100, papers.COLD_PRESSED, px_per_mm=4.0, air=ROOM, seed=1)
+    surface.lay_water(50.0 / (math.pi * 25.0), _disc(surface, 5.0))
+    assert surface.water_laid == pytest.approx(50.0, rel=0.01)
+    waited = surface.dry()
+    assert 1000.0 < waited < 10000.0  # (the reference)
+    assert waited == pytest.approx(7010.0, rel=0.02)  # (the model, as it is)
+    assert surface.water_on_sheet == 0.0
+
+
+def test_the_same_wash_measures_the_same_at_every_scale():
+    found = []
+    windy = Air(humidity=0.35, temperature=22.0, speed=2.0)
+    for px in (2.0, 4.0, 8.0):
+        surface = Surface(int(24 * px), int(24 * px), papers.COLD_PRESSED, px, 1, windy)
+        _wash(surface, 0.15, 6.0)
+        surface.wait(30.0)
+        standing = surface.water_standing
+        dried = surface.dry()
+        found.append(
+            (
+                surface.water_laid,
+                standing,
+                dried,
+                surface.pigment_stain / surface.pigment_laid,
+            )
+        )
+    laid, standing, dried, stain = np.array(found).T
+    assert laid == pytest.approx(laid[1], rel=2e-3)
+    # (the bounds: each scale draws its own tooth, over whose hollows the
+    # water stands deeper, and the last of it dries; at 2 px/mm a pixel is
+    # half a millimetre, as wide as the paper's bumps)
+    assert standing == pytest.approx(standing[1], rel=0.02)
+    assert dried == pytest.approx(dried[1], rel=0.08)
+    assert stain == pytest.approx(stain[1], rel=0.01)
+
+
+def test_a_surface_checks_the_matter_it_is_given():
+    surface = Surface(10, 8)
+    with pytest.raises(ValueError, match="matter must be"):
+        surface.lay(0.1, None, np.zeros((2, mt.WET_PACK)))
+    with pytest.raises(ValueError, match="finite"):
+        surface.lay(0.1, None, -_matter())
+    surface.lay(0.0, None, _matter())  # (no water: nothing laid)
+    assert surface.layers is None and surface.pigment_laid == 0.0
+    assert surface.pigment_on_sheet == 0.0
+    surface.lay(0.1, np.zeros((8, 10)), _matter())
+    assert surface.layers is None
