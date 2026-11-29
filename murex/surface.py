@@ -830,10 +830,12 @@ class _Layers:
         at = (slice(y0 - new[0], y1 - new[0]), slice(x0 - new[1], x1 - new[1]))
         shape = (new[2] - new[0], new[3] - new[1])
 
-        def moved(a: np.ndarray | None) -> np.ndarray | None:
+        def moved(a: np.ndarray | None, buried: bool = False) -> np.ndarray | None:
             if a is None:
                 return None
             out = np.zeros((*shape, *a.shape[2:]), a.dtype)
+            if buried:
+                out[:, :, 2] = 1.0  # (nothing buried there: it lets all through)
             out[at] = a
             return out
 
@@ -843,7 +845,7 @@ class _Layers:
         strata, count, stain = moved(self.strata), moved(self.count), moved(self.stain)
         assert strata is not None and count is not None and stain is not None
         self.strata, self.count, self.stain = strata, count, stain
-        self.buried = moved(self.buried)
+        self.buried = moved(self.buried, buried=True)
         self.origin, self.shape = (new[0], new[1]), shape
 
     def wet_classes(self) -> list[int]:

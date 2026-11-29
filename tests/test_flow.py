@@ -178,6 +178,28 @@ def test_a_fourth_stratum_buries_the_first_and_is_seen_as_it_was():
     np.testing.assert_allclose(surface.reflectance(), seen, atol=2e-6)
 
 
+def test_what_is_buried_lets_all_through_where_the_layers_grow_to():
+    # (four glazes on the left bury the first; water laid on the right then
+    # grows the layers' box over paper nothing was ever laid on, which must
+    # be seen as the paper still)
+    surface = Surface(120, 30, papers.HOT_PRESSED, seed=2, air=ROOM)
+    left = np.zeros((30, 120))
+    left[:, :10] = 1.0
+    for k in range(4):
+        surface.lay(0.1, left, _matter(0.3 + 0.1 * k) / 0.1)
+        surface.dry()
+    layers = surface.layers
+    assert layers is not None and layers.buried is not None
+    right = np.zeros((30, 120))
+    right[:, 110:] = 1.0
+    surface.lay_water(0.1, right)
+    surface.dry()
+    paper = Surface(120, 30, papers.HOT_PRESSED, seed=2, air=ROOM)
+    np.testing.assert_array_equal(
+        surface.reflectance()[:, 40:90], paper.reflectance()[:, 40:90]
+    )
+
+
 # -- the water ---------------------------------------------------------------
 
 
