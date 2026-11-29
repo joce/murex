@@ -53,8 +53,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   (`VEIL`), never through a stratum of another paint; what is left lies
   as a stratum of its own, joining the top one only as rounding
   (`TRACE`), or as a trace where a pixel is full (`TRACE_FULL`); a
-  fourth stratum bakes the bottom one into what it is seen over. A
-  glaze of another paint, however pale, dries as a stratum of its own,
+  fourth stratum bakes the bottom one into what it is seen over and
+  into the skin it dries to, which changes nothing seen (a Delta E of
+  1e-5 at most). A glaze of another paint, however pale, dries as a stratum of its own,
   and so does a paint alike in colour but not in grain. The skin of a dry
   surface comes from each stratum as far as those over it leave it open,
   and from those baked into what is buried after them: a thin glaze no

@@ -2488,6 +2488,8 @@ def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:
     count = count[left]
     full = count >= STRATA
     if full.any():
+        # (a pixel full: its bottom stratum is baked, which changes nothing
+        # seen, to make room)
         _bake(layers, tuple(a[full] for a in held))
         count[full] = STRATA - 1
     stratum = np.zeros((rest.shape[0], mt.STRATUM_PACK), np.float32)
@@ -2705,7 +2707,11 @@ def _joining(new: np.ndarray, stack: np.ndarray, count: np.ndarray):
 def _bake(layers: _Layers, at) -> None:
     """Bake the bottom stratum of the pixels ``at`` (places in the strata's
     pool: place, row, column) into what is buried, and move the others down
-    one."""
+    one. What is buried keeps both what the stratum does to the light that
+    passes it (its film, by the adding method) and its part of the skin the
+    surface dries to (``_Layers.buried_skin``): so a pixel is seen as it was
+    with the stratum kept, to float32 rounding (a Delta E of 1e-5 at most
+    after a fourth glaze, ``tests/aquarelle/test_brush.py``)."""
     buried = layers.make_buried()
     bottom = layers.strata[at[0], at[1], at[2], 0].astype(np.float64)
     R_f, T_f = sp.km_film(bottom[:, : sp.N_BANDS], bottom[:, mt.IS])

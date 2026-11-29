@@ -1456,32 +1456,46 @@ def test_a_stroke_on_xuan_shows_little_how_the_flow_s_steps_are_limited(
     assert np.abs(halved - whole).sum() < 0.002 * whole.sum()
 
 
-def test_a_fourth_stratum_buries_the_bottom_one_and_changes_nothing_seen(monkeypatch):
-    # (review 6, F1: where a pixel holds three strata and a fourth comes, the
-    # bottom one is baked into what it is seen over, whatever the strata
-    # are, its skin kept with it; seen against the same strata kept four
-    # deep, to float32 rounding. Where a veil joined the stratum under it
-    # instead, neighbouring pixels either side of the switch differed by
-    # Delta E 1.7; where the baked stratum's skin was lost, by 0.55.)
-    def seen(kept):
-        if kept:
-            monkeypatch.setattr(sf, "STRATA", 4)
-        surface = Surface(120, 100, papers.COLD_PRESSED, seed=1, air=ROOM)
-        for paint_, load in (
-            (palette.ULTRAMARINE, 0.5),
-            (palette.BURNT_SIENNA, 0.5),
-            (palette.ULTRAMARINE, 0.05),
-            (palette.QUINACRIDONE, 0.3),
-        ):
-            lay_wash(surface, paint_, depth=0.15, load=load)
+def _four_glazes(paper, loads, strata=None):
+    """Yellow, phthalo blue, quinacridone and ultramarine glazed one over
+    another, each dried, at ``loads`` (the last 0.1): what is seen, and how
+    many strata each pixel holds, kept ``strata`` deep."""
+    surface = Surface(48, 48, paper, seed=2, air=ROOM)
+    with pytest.MonkeyPatch.context() as patch:
+        if strata is not None:
+            patch.setattr(sf, "STRATA", strata)
+        paints = (
+            palette.CADMIUM_YELLOW,
+            palette.PHTHALO_BLUE,
+            palette.QUINACRIDONE,
+            palette.ULTRAMARINE,
+        )
+        for paint_, load in zip(paints, (*loads, 0.1), strict=True):
+            lay_wash(surface, paint_, depth=0.1, load=load)
             surface.dry()
         layers = surface.layers
         assert layers is not None
-        R = surface.reflectance()[30:70, 30:90]
-        monkeypatch.undo()
-        return R, layers.buried is not None
+        inner = (slice(8, -8), slice(8, -8))
+        return surface.reflectance()[inner], layers.sheet("count")[inner]
 
-    baked, buried = seen(False)
-    kept, _ = seen(True)
-    assert buried
-    assert np.abs(baked - kept).max() < 1e-5
+
+@pytest.mark.parametrize(
+    "paper",
+    [papers.HOT_PRESSED, papers.COLD_PRESSED, papers.ROUGH],
+    ids=["hot-pressed", "cold-pressed", "rough"],
+)
+@pytest.mark.parametrize(
+    "loads", [(0.1, 0.1, 0.1), (0.5, 0.5, 0.5), (1.0, 0.2, 0.2), (1.0, 0.05, 0.05)]
+)
+def test_a_fourth_glaze_bakes_the_bottom_stratum_and_changes_nothing_seen(paper, loads):
+    # (review 6, F1, and the review of the drying shift: where a pixel holds
+    # three strata and a fourth glaze comes, the bottom one is baked into
+    # what it is seen over, its skin with it, whatever the strata are; seen
+    # against the same strata kept four deep. Where a veil joined the
+    # stratum under it instead, neighbouring pixels either side of the
+    # switch differed by Delta E 1.7; with the baked stratum's skin dropped,
+    # these glazes on hot-pressed changed by Delta E 1.1 to 19.9.)
+    baked, count = _four_glazes(paper, loads)
+    kept, deep = _four_glazes(paper, loads, strata=4)
+    assert (count == 3).all() and (deep == 4).all()
+    assert np.linalg.norm(_lab(baked) - _lab(kept), axis=-1).max() < 1e-3
