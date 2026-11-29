@@ -101,7 +101,7 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   off on the scale: the graded wash of `tests/test_flow.py` (160 uL laid
   on cold-pressed paper) runs off 113, 111 and 112 uL in a minute on a
   board at 15 degrees at 2, 4 and 8 px/mm, over three seeds (it ran 71,
-  71 and 57), within 3% of that with every step limit halved or
+  71 and 57), within 5% of that with every step limit halved or
   quartered, and 120, 122 and 123 uL at 30 degrees. A wash 11 mm across
   on hot-pressed paper at 30 degrees runs off 15.4 and 15.9 uL of its 19
   at 4 and 8 px/mm (9.2 and 11.0 before), and 11.5 at 2 px/mm (6.1),

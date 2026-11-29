@@ -1908,7 +1908,8 @@ def _grow(h, op, pin, area, still_, inside, rows, cols, n, size):
     run onto and that no water crossed into or out of in the step's trial
     (``still_``, and within the step's ``area`` of tiles): what the trial
     left of them is as they were. Returns the region's new count, and
-    whether water would run onto a pixel out of the step's reach."""
+    whether water would run onto a pixel out of the step's reach (or past
+    the room ``rows`` has)."""
     width, height = size
     m = n
     blocked = False
@@ -1938,6 +1939,9 @@ def _grow(h, op, pin, area, still_, inside, rows, cols, n, size):
             if still_[qr, qc] == 0:
                 continue
             if _face_open(op[r, c], op[qr, qc], d0, d1, pin) > 0.0:
+                if m == rows.shape[0]:  # (no room left: as if out of reach)
+                    blocked = True
+                    continue
                 inside[qr, qc] = m + 1
                 rows[m], cols[m] = qr, qc
                 m += 1
@@ -1957,7 +1961,7 @@ def fast_water(
     edges,
     flux,
     Ms,
-    nclass,
+    n_classes,
     slot,
     pin,
     params,
@@ -1974,7 +1978,7 @@ def fast_water(
     each pixel lets water on and how far it is laid, over the sheet, ``size``
     its width and height), ``paper`` (its fibres' water, what they hold, the
     step's reach), ``area`` (the step's map of tiles), ``still_`` (where the
-    trial moved no water), ``Ms`` (``nclass`` pools of the matter suspended
+    trial moved no water), ``Ms`` (``n_classes`` pools of the matter suspended
     in the water, ``slot`` their map). The region: its ``n`` pixels
     (``rows``, ``cols``, with room for more; each one's place among them
     plus one in ``inside``, 0 outside it), the faces of its edge (``edges``:
@@ -2021,7 +2025,7 @@ def fast_water(
     chunks = np.empty((room, 4), np.int64)
     nl, nc = _region_runs(rows, cols, n, width, height, lines, chunks)
     work = np.empty((11, max(width, height) + 1))
-    coming = _coming(h, t, edges, flux, Ms, nclass, slot)
+    coming = _coming(h, t, edges, flux, Ms, n_classes, slot)
     due = np.abs(flux)  # (water still to come in, or to leave)
     given = np.empty(edges.shape[0])
     ahead, before = np.empty(room), np.empty(room)
@@ -2051,8 +2055,8 @@ def fast_water(
         worst_moved, worst_opened = max(worst_moved, moved), max(worst_opened, opened)
         for i in range(n):
             h[rows[i], cols[i]] = t[rows[i], cols[i]]
-        _exchange_edges(Ms, nclass, slot, region, coming, before, last)
-        for c in range(nclass):
+        _exchange_edges(Ms, n_classes, slot, region, coming, before, last)
+        for c in range(n_classes):
             run_matter += _region_carry(
                 Ms[c], slot, across, h, sx, sy, runs, size, work
             )
@@ -2076,14 +2080,14 @@ def fast_water(
 
 
 @plain
-def _coming(h, t, edges, flux, Ms, nclass, slot):
+def _coming(h, t, edges, flux, Ms, n_classes, slot):
     """What comes into a region across its ``edges`` (:func:`fast_water`):
     of the matter of the pixel outside, the share that the water it sent
     was of its water as the trial left it, taken from it (``t``, a room of
     the sheet, kept the water each pixel has left to give)."""
     m = edges.shape[0]
     parts = Ms[0].shape[3]
-    coming = np.zeros((m, max(nclass, 1), parts))
+    coming = np.zeros((m, max(n_classes, 1), parts))
     for e in range(m):
         if flux[e] > 0.0:
             t[edges[e, 1], edges[e, 2]] = h[edges[e, 1], edges[e, 2]]
@@ -2093,11 +2097,11 @@ def _coming(h, t, edges, flux, Ms, nclass, slot):
     for e in range(m):
         if flux[e] <= 0.0:
             continue
-        orow, ocol = edges[e, 1], edges[e, 2]
-        share = flux[e] / t[orow, ocol]
-        t[orow, ocol] -= flux[e]
-        for c in range(nclass):
-            pack = _pack_at(Ms[c], slot, orow, ocol)
+        out_r, out_c = edges[e, 1], edges[e, 2]
+        share = flux[e] / t[out_r, out_c]
+        t[out_r, out_c] -= flux[e]
+        for c in range(n_classes):
+            pack = _pack_at(Ms[c], slot, out_r, out_c)
             for p in range(parts):
                 x = pack[p] * share
                 coming[e, c, p] = x
@@ -2136,7 +2140,7 @@ def _sources(h, region, n, share, done, last, ahead, before):
 
 
 @plain
-def _exchange_edges(Ms, nclass, slot, region, coming, before, last):
+def _exchange_edges(Ms, n_classes, slot, region, coming, before, last):
     """The matter that came into a region with a sub-step's water (its
     share of ``coming``, or all that is left at the ``last``), and left it
     (as large a share of its pixel's as of the water ``before`` any left);
@@ -2147,7 +2151,7 @@ def _exchange_edges(Ms, nclass, slot, region, coming, before, last):
         i = edges[e, 0]
         if flux[e] > 0.0:
             part = given[e] / due[e] if due[e] > 0.0 else 0.0
-            for c in range(nclass):
+            for c in range(n_classes):
                 pack = _pack_at(Ms[c], slot, rows[i], cols[i])
                 for p in range(parts):
                     x = coming[e, c, p] if last else coming[e, c, p] * part
@@ -2156,7 +2160,7 @@ def _exchange_edges(Ms, nclass, slot, region, coming, before, last):
         elif given[e] > 0.0:
             part = given[e] / before[i]
             before[i] -= given[e]
-            for c in range(nclass):
+            for c in range(n_classes):
                 pack = _pack_at(Ms[c], slot, rows[i], cols[i])
                 there = _pack_at(Ms[c], slot, edges[e, 1], edges[e, 2])
                 for p in range(parts):
@@ -2175,10 +2179,10 @@ def _give_back(h, region):
     short = 0.0
     for e in range(edges.shape[0]):
         if flux[e] < 0.0 and due[e] > 0.0:
-            orow, ocol = edges[e, 1], edges[e, 2]
+            out_r, out_c = edges[e, 1], edges[e, 2]
             i = edges[e, 0]
-            back = min(due[e], h[orow, ocol])
-            h[orow, ocol] -= back
+            back = min(due[e], h[out_r, out_c])
+            h[out_r, out_c] -= back
             rest = min(due[e] - back, h[rows[i], cols[i]])
             h[rows[i], cols[i]] -= rest
             short += due[e] - back - rest

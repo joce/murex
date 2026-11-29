@@ -153,7 +153,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   water wets the paper as it goes there, and an edge gives way by the
   depth at it, led on from the pixels behind (`murex._flow._at_face`). So
   how much of a bead runs off no longer hangs on the steps or the scale:
-  RUNOFF_CHANGELOG. `Surface` keeps how far its steps kept to the bound
+  the test's graded wash runs off 113, 111 and 112 uL of its 160 at 2, 4
+  and 8 px/mm (was 71, 71 and 57), within 5% of that with every step
+  limit halved or quartered, at 1.3 to 2.0 times the cost where a wash
+  runs off. `Surface` keeps how far its steps kept to the bound
   (`_bound`), which `tests/test_flow.py` checks.
 - The flow works on tiles of 16 px within reach of water, and holds the
   wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops

@@ -522,8 +522,12 @@ Where the design above left a choice, round 2 made it so
   it is worked on one core, so the bits do not hang on the threads. What
   only shuts again (a drip draining once it has broken through, a pulse
   at the sheet's edge) is not resolved: it passes on what comes to it.
-  Ordinary washes never go past the bound and are stepped as before, to
-  the bit. RUNOFF_DESIGN.
+  The washes that move no faster than their steps are stepped as before,
+  to the bit. The test's graded wash runs off 113, 111 and 112 uL at 2, 4
+  and 8 px/mm over three seeds (71, 71 and 57 before), within 5% of that
+  with every step limit halved or quartered, at 1.3 to 2.0 times the cost
+  where a wash runs off (the test's graded wash, and a wash on a board at
+  30 degrees, at 2 to 8 px/mm).
 - **The brush's water.** A brush holds what eclecticlight2015 weighed of a
   size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
   its belly. Its wetness is what it holds over that; the paper's, at a

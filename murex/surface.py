@@ -188,15 +188,15 @@ INERTIA_DEPTH = 0.25
 #:   taken as FAST_PACE times slower, and no longer than the water of a
 #:   fast region took to reach the edge of the step's reach, which it may
 #:   not cross. The first such step lets the water move COURANT pixels at
-#:   the speed it has. (FAST_PACE is a balance of cost, an estimate: a step
-#:   sized on the fast regions' pace too is a step over the whole area for
-#:   each few of theirs, one sized on the rest alone grows them over half
-#:   the wash; on the test's graded wash at 8 px/mm, 1 and 4 cost 1.6 and
-#:   1.4 times what 2 does.)
+#:   the speed it has. (FAST_PACE is an estimate, of cost: on the test's
+#:   graded wash at 4 px/mm, 1, 2 and 4 cost the same within 1% and move
+#:   what runs off by 1%, less than a seed.)
 #: - The water's part of it is tried first; where the trial takes more
 #:   than MOVED_MOST of any pixel's water, it is cut into as many equal
 #:   sub-steps as would each take MOVED_MOST at the trial's pace, CUTS at
-#:   most (what moves faster than that is a fast region's).
+#:   most (what moves faster than that is a fast region's; an estimate:
+#:   the washes of the tests and the benchmarks that move no faster than
+#:   their steps took no more, and 2 cost the test's graded wash as much).
 #: - The bound. No step of the standing water, and no sub-step, takes more
 #:   than MOVED_BOUND of any pixel's water (of MOVED_DEPTH, if it held
 #:   less), or opens a face onto dry paper by more than OPENING: the rise
@@ -215,8 +215,9 @@ INERTIA_DEPTH = 0.25
 #:   goes, and the region takes in the still pixels it runs onto. A
 #:   sub-step a FINEST share of its step long is taken whatever it does:
 #:   none was, in the tests and the benchmarks (``tests/test_flow.py``
-#:   holds every step to the bound). FAST_AROUND, FINEST and FAST_AIM are
-#:   estimates (an aim of 1 tried 12% more sub-steps).
+#:   holds every step to the bound). MOVED_BOUND is the aim, MOVED, held;
+#:   OPENING, FAST_AROUND, FINEST and FAST_AIM are estimates (an aim of 1
+#:   tried 12% more sub-steps).
 #: - An edge that gives way onto paper water has stood on is not held to
 #:   OPENING, nor an edge at the sheet's: a bead's first break onto dry
 #:   paper, and a drip's front opening each pixel it reaches, decide where
@@ -247,8 +248,10 @@ INERTIA_DEPTH = 0.25
 #: test's graded wash (160 uL laid, a minute on a board at 15 degrees)
 #: runs off 113, 111 and 112 uL at 2, 4 and 8 px/mm, three seeds each,
 #: where it ran 71, 71 and 57 while the bound was an aim; for one seed,
-#: 112 and 113 at 2 and 4 px/mm, 115 and 113 with every limit here halved,
-#: 111 and 115 quartered. At 30 degrees, 120, 122 and 123 uL.
+#: 112, 113 and 111 at 2, 4 and 8 px/mm, 115, 113 and 116 with every limit
+#: here halved, 111 and 115 at 2 and 4 px/mm quartered. At 30 degrees,
+#: 120, 122 and 123 uL. Where it runs off, a wash costs about twice what
+#: it did (1.3 to 2.0 times, at 2 to 8 px/mm).
 STEP = 10.0
 STEP_DAMP = 20.0
 COURANT = 1.0
@@ -262,6 +265,11 @@ FINEST = 2.0**-20
 MOVED_DEPTH = 0.05
 FAST_PACE = 2.0
 FAST_AIM = 0.8
+#: How far a fast region may grow in a step: to four times its pixels and
+#: GROW_ROOM more (an estimate: a drip runs some tens of pixels in a step;
+#: water that would take a region further stops as at the edge of the
+#: step's reach, and the next step is shorter).
+GROW_ROOM = 4096
 WICK_COURANT = 0.25
 #: How settled pigment of each class (dissolved, fine, heavy) sticks to the
 #: paper besides falling on it, mm/s, and how much of it lifts back into
@@ -2414,7 +2422,7 @@ class _Work:
             tiles[at, 1] * TILE + x,
             s.height,
             s.width,
-            self.area.pixels,
+            0,
         )
         edge = region.edge_for(fx, fy, self.room("trial"))
         rows, cols, n = region.rows, region.cols, region.n
@@ -2471,7 +2479,9 @@ class _Work:
         for part in range(count):
             mine = np.flatnonzero(label == part)
             local[mine] = np.arange(mine.size)
-            room = self.area.pixels
+            # (room to grow: as far as a drip runs in a step, and no
+            # further than the step's area)
+            room = min(self.area.pixels, 4 * mine.size + GROW_ROOM)
             part_rows, part_cols = np.zeros(room, np.int64), np.zeros(room, np.int64)
             part_rows[: mine.size], part_cols[: mine.size] = rows[mine], cols[mine]
             edges = edge.pixels[whose == part].copy()
