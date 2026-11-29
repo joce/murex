@@ -8,6 +8,41 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `murex.aquarelle`, the wet media (murex-cjx.3, round 1): watercolour.
+  `Watercolour` is a `murex.Pigment` that knows its particles (their sizes,
+  density and refractive index, and how soluble the paint is once dry); a
+  palette of core paints (French ultramarine, phthalo blue and green,
+  quinacridone magenta, burnt sienna, cerulean, cadmium yellow, viridian),
+  each number naming its source in `docs/aquarelle/references.md`; and
+  `lay_wash`, water and paint laid under a mask, the stand-in for the wet
+  brush to come. `examples/aquarelle/washes.py` lays a few washes.
+- The fluid engine, on the shared `murex.Surface` (`murex/_flow.py`,
+  `murex/matter.py`), so that water flows whenever anyone waits. The water
+  standing on the paper flows down its relief and the board's `tilt`, in
+  the thin-film limit of Curtis's shallow water, and only as far as the
+  paper is wet (a ramp over its wetness): a wash stops with a hard edge on
+  dry paper and spreads softly on damp paper. It soaks into the fibres and
+  wicks along them, faster along the grain, as Lucas-Washburn has it, and
+  evaporates faster at the edge of the wet area (Deegan), so that the water
+  flowing out to the edge darkens the rim. It carries pigment in three
+  classes of particle (dissolved, fine, heavy): the heavy settle (Stokes)
+  over the hollows of the tooth and slide into them, and granulate; the
+  small go into the fibres with the water, and stain. Where a pixel dries,
+  what settled becomes a stratum (three; a fourth buries the first, baked
+  into how it is seen) and what went into the fibres a stain.
+  `Surface.lay(depth, where, matter)` lays water carrying matter;
+  `pigment_laid`, `pigment_suspended`, `pigment_settled`, `pigment_stain`,
+  `pigment_strata`, `pigment_on_sheet` keep the books, and water and
+  pigment are conserved. `Surface.reflectance()` and `Surface.render()`
+  render the surface from the paper up: paper, stain, what is buried,
+  strata and wet layer by Kubelka-Munk; wet pigment scatters less (from its
+  index against water's, by its size) and meets no air, so a wash is more
+  saturated wet than dry; standing water mirrors the lamp. The flow's
+  kernels are the only parallel ones in murex, and repeat to the bit on any
+  number of threads. `tools/aquarelle/benchmark.py` times washes dried on a
+  quarter sheet (1200 by 800 px): a flat wash dries in 18 s on four cores,
+  a graded one on a tilted board, whose bead stands for hours, in 2 min.
+
 - `murex.Surface` (`murex/surface.py`): the surface every medium will lay
   its matter on, in its first step (murex-cjx.2). It holds a paper's tooth
   and maps at a scale (`px_per_mm`, 4 by default), the water standing on the
@@ -41,6 +76,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `docs/aquarelle/references.md`, or are marked as estimates.
 
 ### Changed
+
+- **The water on a `Surface` behaves differently (not fusain's pictures, nor
+  huile's).** It flows, wicks and evaporates faster at a wet edge, so how
+  long a sheet takes to dry hangs a little on how its water spreads, and a
+  wait cut into shorter ones moves it a little differently (by 1e-4 mm in
+  the tests; the totals do not change). `surface.SIZED` is 2e-6 (was 1e-4):
+  a sized paper drinks more slowly, so that a wash 0.1 mm deep stands about
+  four minutes on cold-pressed paper, between handprint's swatches still
+  glistening after 30 to 60 s and gonzalez2019's drop evaporating as a drop
+  over some 2500 s. `surface.steps(seconds, longest)` takes the longest
+  step. A 50 uL pool 10 mm across on cold-pressed now dries in about 7000 s
+  (gonzalez2019's drop, which spreads: about 2500 s). Water on a surface is
+  lit and seen: `Surface.render()`, `reflectance()` and `save()`.
 
 - **Breaking, in the API (not in the pictures):** a `Paper`'s sizes are in
   millimetres. `Paper.grain` was in pixels; it is now in millimetres, and
