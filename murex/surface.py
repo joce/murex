@@ -85,6 +85,13 @@ EVAPORATION_WIND = 19.0
 #: replace what the edge loses carries pigment there.
 EDGE_GAIN = 2.0
 EDGE_REACH = 2.0
+#: Deegan's flux is far steeper than that close to the edge: a pixel also
+#: evaporates EDGE_NEAR_GAIN times the share of the paper within
+#: EDGE_NEAR mm of it that is dry, faster again (estimates: four times the
+#: air's rate at the very edge of a straight one, against Deegan's
+#: singular profile; nothing changes further in).
+EDGE_NEAR_GAIN = 4.0
+EDGE_NEAR = 0.5
 #: The Lucas-Washburn coefficient of water into an unsized paper, mm/s**0.5:
 #: the front of the water is this far in at 1 s, and goes as the square root
 #: of the time (das2019: 0.38 cm/s**0.5, Whatman grade 1 filter paper; the
@@ -127,22 +134,45 @@ SIZED = 2e-6
 WICK_POWER = 3.0
 WICK_SHAPE = 1.67
 #: The relief the water lies on: the paper's tooth (0 in its valleys, 1 on
-#: its peaks) times this share of its grain and its depth, in mm: 0.2 mm from
-#: valley to peak on COLD_PRESSED, 0.02 on HOT_PRESSED. (An estimate: the
-#: height fusain lights the tooth with, ``fusain.sheet.TOOTH_HEIGHT``.)
+#: its peaks) times RELIEF of its grain and its depth, in mm. (An estimate,
+#: and half the height fusain lights the tooth with, its TOOTH_HEIGHT of
+#: 0.12, which is set by eye: a cold-pressed watercolour paper is about a
+#: tenth of a millimetre from its hollows to its bumps, rough paper twice
+#: that. It gives 0.1 mm from valley to peak on COLD_PRESSED, 0.2 on ROUGH
+#: and 0.01 on HOT_PRESSED.)
 RELIEF = 0.06
-#: How readily standing water goes onto a pixel: a ramp over its wetness
-#: (the share of its fibres that is full, plus the depth standing on it over
-#: OPEN_DEPTH mm), from OPEN_FROM (shut) to OPEN_FULL (open), not a switch:
-#: water does not run onto dry paper (a hard edge) and runs onto damp paper
-#: the further the wetter (a soft one). (Estimates; gonzalez2019 saw the
-#: three stages of a wet paper, a drop spreading softly on the wetter.)
-OPEN_DEPTH = 0.01
+#: How readily standing water goes onto a pixel: a ramp over its wetness,
+#: from OPEN_FROM (shut) to OPEN_FULL (open), not a switch. Its wetness is
+#: the share of its fibres that is full, or of it that water was laid on
+#: (``Surface.laid``), whichever is more: water does not run onto dry paper
+#: (a hard edge), and runs onto damp paper the further the damper (a soft
+#: one); water that has run on opens it further only as far as it stands
+#: deep against PIN_FROM, a drip's front, so that a thin film does not
+#: spread itself. (Estimates;
+#: gonzalez2019 saw the three stages of a wet paper, a drop spreading
+#: softly on the wetter.)
 OPEN_FROM = 0.25
 OPEN_FULL = 0.75
+#: An edge of water on paper it is not let onto holds, by its surface
+#: tension, until the water behind it is about as deep as water's capillary
+#: length, sqrt(sigma / (rho g)) = 2.73 mm (iapws_water: 72.74 mN/m at 20
+#: C; a puddle on a surface it does not wet stands 2 l sin(theta / 2) deep,
+#: l at a contact angle of 60 degrees, an estimate for a sized paper).
+#: Then it gives way, a ramp from half that depth to all of it, and runs
+#: on as a drip; at the sheet's edge, it runs off the sheet.
+CAPILLARY = math.sqrt(72.74e-3 / (998.2 * 9.80665)) * 1e3
+PIN_FROM = 0.5 * CAPILLARY
+PIN_FULL = 0.6 * CAPILLARY
+#: The thin-film flow holds while the paper's drag outweighs the water's
+#: inertia: its Reynolds number, g h3 sin(a) / (3 nu2), is about 10 at a
+#: depth of 0.25 mm on a board at 15 degrees. Water deeper than
+#: INERTIA_DEPTH moves no faster than water that deep (an estimate: past
+#: it the film law would have a bead 1.3 mm deep run off at metres a
+#: second).
+INERTIA_DEPTH = 0.25
 #: The longest a step may be while water stands on the paper, and once it
-#: has gone into the fibres, s. Within these, a step changes any pixel's
-#: water by no more than MOVED of it (or of MOVED_DEPTH mm, if it holds
+#: has gone into the fibres, s. Within these, a step takes from any pixel's
+#: water no more than MOVED of it (or of MOVED_DEPTH mm, if it holds
 #: less: a film draining down a tilted board, a third of a wash deep or
 #: less, would otherwise hold every step to a second for hours); the first
 #: step of a wait lets the water move COURANT pixels at the speed it has;
@@ -157,8 +187,9 @@ STEP = 10.0
 STEP_DAMP = 20.0
 COURANT = 1.0
 MOVED = 0.25
+MOVED_MOST = 0.1
 MOVED_DEPTH = 0.05
-WICK_COURANT = 0.25
+WICK_COURANT = 0.15
 #: How settled pigment of each class (dissolved, fine, heavy) sticks to the
 #: paper besides falling on it, mm/s, and how much of it lifts back into
 #: the water standing over it, a second. Estimates, with no reference:
@@ -168,6 +199,18 @@ WICK_COURANT = 0.25
 #: lifts but a little of the fine (a brush lifts more: step 3).
 ADSORB = (0.0, 1e-4, 0.0)
 LIFT = (0.0, 1e-4, 0.0)
+#: Settled heavy pigment is rolled along the paper by the water flowing
+#: over it, at the speed the water has a grain's height above the paper:
+#: in a film h deep, 3 d / h of its mean speed (Poiseuille), d the grain's
+#: size, worked back from how fast it settles (Stokes, openstax_stokes)
+#: at ROLL_DENSITY g/cm3 (an estimate). It counts where the water is thin
+#: and moving: at a wet edge it is drawn to, so that a heavy pigment rings
+#: too, if less than a fine one (gonzalez2019: every pigment rings).
+ROLL_DENSITY = 3.0
+#: A grain rolls only as far as the drag on it beats ROLL_GRIP of its weight
+#: (less than the GRIP it slides against: a ball rolls far more readily
+#: than it slides; an estimate).
+ROLL_GRIP = 0.005
 #: Settled heavy pigment slides down the slopes of the tooth under the
 #: water at its settling speed times the slope's sine (openstax_stokes: the
 #: share of its weight along the slope, against the same drag), less GRIP:
@@ -179,7 +222,7 @@ LIFT = (0.0, 1e-4, 0.0)
 #: order across the palette does, ``tests/aquarelle/test_washes.py``.)
 #: And no grain rolls faster than ROLL_MOST mm/s, ultramarine's coarse
 #: grains' settling speed (an estimate: a grain much larger lodges among
-#: the paper's fibres, some 20 um across, rather than roll on; unheld, a
+#: the paper's fibres, some 20 um across, rather than roll on; held by nothing, a
 #: cerulean's grains gather in channels and leave the paper white between
 #: them over the minutes a wash stands).
 GRIP = 0.03
@@ -215,7 +258,9 @@ AMBIENT = 0.3
 #: squarely it faces halfway between the lamp and the eye (an estimate: a
 #: smooth film, but on a bumpy paper).
 WATER_SHININESS = 200.0
-#: Water this deep, mm, shines fully; less, as far as it is.
+#: Water this deep, mm, shines fully; less, as far as it is (an estimate:
+#: a film of water a few hundredths of a millimetre deep smooths the
+#: paper's fibres under it).
 GLOSS_DEPTH = 0.02
 
 
@@ -343,22 +388,28 @@ class Surface:
         self.maps = self.paper.maps(H, W, self.px_per_mm, sequence)
         self.standing = np.zeros((H, W))
         self.wet = np.zeros((H, W))
+        #: The share of each pixel that water was laid on since it was last
+        #: dry, 0..1: as wet as that to the water around it
+        #: (:data:`OPEN_FROM`).
+        self.laid = np.zeros((H, W))
         self.time = 0.0
         #: The matter on the sheet and the strata, from the first time any
         #: is laid (:class:`_Layers`).
         self.layers: _Layers | None = None
-        # (the velocity of the standing water in the last step, mm/s, on
-        # the faces between pixels: (H, W + 1) along x, (H + 1, W) along y)
-        self.flow_x: np.ndarray | None = None
-        self.flow_y: np.ndarray | None = None
-        # (the water laid, evaporated and soaked into the fibres, summed over
-        # the pixels in mm, and the pigment laid: each counted from the
-        # change in what is stored)
+        # (the water laid, evaporated, run off the sheet and soaked into the
+        # fibres, summed over the pixels in mm, and the pigment laid and run
+        # off: each counted from the change in what is stored)
         self._laid = 0.0
         self._evaporated = 0.0
+        self._run_off = 0.0
         self._soaked = 0.0
         self._pigment_laid = 0.0
+        self._pigment_run_off = 0.0
         self._paper_reads: _Statics | None = None
+        # (the last step that moved standing water, how long it was and how
+        # much it changed any pixel's water, for the next wait to go on
+        # from: forgotten when water is laid)
+        self._flowed: tuple[float, float] | None = None
 
     @property
     def tilt(self) -> float:
@@ -406,6 +457,9 @@ class Surface:
             )
         self._laid += float(np.sum(new - old))
         self.standing[...] = new
+        if depth > 0.0:
+            np.maximum(self.laid, share, out=self.laid)
+            self._flowed = None
         if carried is None or depth == 0.0:
             return
         box = _box_of(share > 0, 0, self.height, self.width)
@@ -467,6 +521,11 @@ class Surface:
         return self._evaporated / self.px_per_mm**2
 
     @property
+    def water_run_off(self) -> float:
+        """The water that has run off the sheet's edges, in microlitres."""
+        return self._run_off / self.px_per_mm**2
+
+    @property
     def water_soaked(self) -> float:
         """The water that has soaked into the fibres, in microlitres (what
         evaporated from them since included)."""
@@ -485,8 +544,8 @@ class Surface:
     @property
     def water_on_sheet(self) -> float:
         """The water on the sheet, standing and in the fibres, in
-        microlitres. With what has evaporated, it is what was laid, to
-        rounding."""
+        microlitres. With what has evaporated and run off, it is what was
+        laid, to rounding."""
         return self.water_standing + self.water_held
 
     # -- totals of pigment, in units of a layer times mm2 --------------------
@@ -532,8 +591,14 @@ class Surface:
         return on + layers.buried_volume / self.px_per_mm**2
 
     @property
+    def pigment_run_off(self) -> float:
+        """The pigment carried off the sheet's edges by water running off."""
+        return self._pigment_run_off / self.px_per_mm**2
+
+    @property
     def pigment_on_sheet(self) -> float:
-        """All the pigment on the sheet. It is what was laid, to rounding."""
+        """All the pigment on the sheet. With what ran off, it is what was
+        laid, to rounding."""
         return (
             self.pigment_suspended
             + self.pigment_settled
@@ -767,9 +832,13 @@ class _Run:
         # length, kept from hanging on its last bit)
         self.reach = max(whole_floor(EDGE_REACH * surface.px_per_mm), 1)
         self.margin = self.reach + 2
+        self.near = max(whole_floor(EDGE_NEAR * surface.px_per_mm), 1)
+        self.margin = max(self.reach, self.near) + 2
         # (the last step that moved standing water: how long it was, and the
-        # largest share of a pixel's water it moved across a face)
-        self.last: tuple[float, float] | None = None
+        # largest share of a pixel's water it changed; kept by the surface
+        # from one wait to the next, so that how a wait is cut shows as
+        # little as it can)
+        self.last: tuple[float, float] | None = surface._flowed
 
     # -- the box worked on ---------------------------------------------------
 
@@ -801,6 +870,7 @@ class _Run:
             count = 1 if longest >= remaining else steps(remaining, longest)
             dt = remaining if count == 1 else remaining / count
             changed = work.step(dt, rate)
+            s._flowed = self.last
             done = seconds if (count == 1 and math.isfinite(seconds)) else done + dt
             if not changed and seconds - done > 0.0:
                 # (in saturated air, nothing moved: the water stays as it is,
@@ -847,6 +917,13 @@ class _Work:
         self.b = np.ascontiguousarray(self.cos_tilt * s.relief(box))
         self.drop = math.sin(tilt) * run.dx
         self.op = np.empty(self.h.shape)
+        self.laid = s.laid[box]
+        self.pin = np.array([PIN_FROM, PIN_FULL, INERTIA_DEPTH])
+        # (whether the box's ends are the sheet's edges, which water runs
+        # off: along the rows, along the columns)
+        self.ends_x = (int(cols.start == 0), int(cols.stop == s.width))
+        self.ends_y = (int(rows.start == 0), int(rows.stop == s.height))
+        self.flowed: tuple[np.ndarray, np.ndarray] | None = None
         self.layers = s.layers
         self.classes = [] if self.layers is None else self.layers.wet_classes()
         self.sub = box
@@ -864,7 +941,7 @@ class _Work:
         longest = math.inf
         standing = bool(h.any())
         if standing:
-            self.k.openness(h, w, self.cap, OPEN_DEPTH, OPEN_FROM, OPEN_FULL, self.op)
+            self.k.openness(w, self.cap, self.laid, OPEN_FROM, OPEN_FULL, self.op)
             last = self.run.last
             if last is None:
                 # (the first step: as far as the water would move at the
@@ -876,6 +953,7 @@ class _Work:
                     self.b,
                     self.drop,
                     self.op,
+                    self.pin,
                     self.cos_tilt,
                     g_nu,
                     self.run.dx,
@@ -917,11 +995,12 @@ class _Work:
             self._evaporate(dt, rate)
         # the heavy pigment slides into the hollows; where a pixel dried,
         # what it held becomes a stratum and a stain
-        if self.layers is not None:
-            if mt.HEAVY in self.classes and h.any():
-                self._slide(dt)
-            dried = was_wet & ~((h > 0) | (w > 0))
-            if dried.any():
+        if self.layers is not None and mt.HEAVY in self.classes and h.any():
+            self._slide(dt)
+        dried = was_wet & ~((h > 0) | (w > 0))
+        if dried.any():
+            self.laid[dried] = 0.0
+            if self.layers is not None:
                 _dry_out(self.layers, self.sub, dried, self.classes)
         if before is None:
             return True
@@ -955,53 +1034,119 @@ class _Work:
             )
 
     def _flow(self, dt: float) -> None:
-        """The standing water flows, and carries its pigment."""
+        """The standing water flows, and carries its pigment; what reaches
+        the sheet's edge deep enough runs off it. The water's step is tried
+        first on its own: where it would take more than MOVED_MOST of any
+        pixel's water (an edge giving way, its depths lagged at the start of
+        a step grown long while the water was still), the step is cut in as
+        many as keep each to it (``whole_ceil``)."""
         h = self.h
-        bh, bw = h.shape
         before = h.copy()
+        trial = h.copy()
+        self._water(trial, dt, None, None)
+        lost = np.maximum(before - trial, 0.0) / np.maximum(before, MOVED_DEPTH)
+        cuts = max(whole_ceil(float(lost.max()) / MOVED_MOST), 1)
+        fx = fy = None
+        for _ in range(cuts):
+            fx, fy = self._water(h, dt / cuts, self._carried, True)
+        assert fx is not None and fy is not None
+        self.flowed = (fx * cuts, fy * cuts) if cuts > 1 else (fx, fy)
+        # (water standing as deep as a front holds has wet the paper under
+        # it through: as wet as if it had been laid there, in proportion)
+        np.maximum(self.laid, np.minimum(h / PIN_FROM, 1.0), out=self.laid)
+        # (how much the step took from any pixel's water, as a share of it:
+        # not what crossed its faces, which the sweeps along rows and along
+        # columns can pass round and round at rest, each undoing the other;
+        # and not what it gave, which is what others lost, as fast as a
+        # drip's front fills from the bead behind it)
+        moved = np.maximum(before - h, 0.0) / np.maximum(before, MOVED_DEPTH)
+        self.run.last = (dt, float(moved.max()))
+
+    def _water(self, h, dt, carried, count):
+        """One step of the standing water ``h`` (along the rows, then the
+        columns), and of what it carries if ``carried``; counting what runs
+        off the sheet if ``count``. Returns the fluxes."""
+        bh, bw = h.shape
         k = dt * mt.GRAVITY / (3.0 * mt.KINEMATIC_VISCOSITY * self.run.dx**2)
         fx, fy = np.zeros((bh, bw + 1)), np.zeros((bh + 1, bw))
         room = np.empty((bh, 7, bw + 1))
-        self.k.water_rows(h, self.b, self.op, self.cos_tilt, k, fx, room)
-        room = np.empty((bh, 3, bw))
-        for c in self.classes:
-            self.k.carry_rows(self._matter(c)[0], h, fx, room)
+        self.k.water_rows(
+            h, self.b, self.op, self.pin, self.ends_x, self.cos_tilt, k, fx, room
+        )
+        if carried is not None:
+            carried(fx[:, 0], fx[:, -1], self.k.carry_rows, fx, np.empty((bh, 3, bw)))
         room = np.empty((bw, 11, bh + 1))
-        self.k.water_columns(h, self.b, self.drop, self.op, self.cos_tilt, k, fy, room)
-        room = np.empty((bw, 5, bh + 1))
+        self.k.water_columns(
+            h,
+            self.b,
+            self.drop,
+            self.op,
+            self.pin,
+            self.ends_y,
+            self.cos_tilt,
+            k,
+            fy,
+            room,
+        )
+        if carried is not None:
+            room = np.empty((bw, 5, bh + 1))
+            carried(fy[0], fy[-1], self.k.carry_columns, fy, room)
+        if count:
+            # (what left by the sheet's edges: the flux out across them)
+            off = float(np.sum(fx[:, -1]) - np.sum(fx[:, 0]))
+            off += float(np.sum(fy[-1]) - np.sum(fy[0]))
+            self.s._run_off += off
+        return fx, fy
+
+    def _carried(self, first, last, carry, faces, room) -> None:
+        """Carry each class's suspended matter with the water's ``faces``,
+        counting what leaves by the sheet's edges (where the end faces,
+        ``first`` and ``last``, have any flux)."""
+        leaves = bool(first.any() or last.any())
         for c in self.classes:
-            self.k.carry_columns(self._matter(c)[0], h, fy, room)
-        self._velocities(fx, fy, dt)
-        # (how much the step changed any pixel's water, as a share of it: not
-        # what crossed its faces, which the sweeps along rows and along
-        # columns can pass round and round at rest, each undoing the other)
-        moved = np.abs(h - before) / np.maximum(before, MOVED_DEPTH)
-        self.run.last = (dt, float(moved.max()))
+            suspended = self._matter(c)[0]
+            held = float(np.sum(suspended[..., mt.IV])) if leaves else 0.0
+            carry(suspended, self.h, faces, room)
+            if leaves:
+                self.s._pigment_run_off += held - float(np.sum(suspended[..., mt.IV]))
 
     def _wick(self, dt: float) -> None:
-        """The water in the fibres wicks."""
+        """The water in the fibres wicks: twice, the second time with the
+        fibres' conductance taken midway between where the first began and
+        ended (a predictor and a corrector: the front then keeps up with
+        Lucas-Washburn at steps as long as :data:`WICK_COURANT` lets it)."""
         w = self.w
         bh, bw = w.shape
-        room = np.empty((bh, 5, bw + 1))
-        self.k.wick_rows(w, self.cap, self.wick_x * dt, WICK_POWER, room)
-        room = np.empty((bw, 8, bh + 1))
-        self.k.wick_columns(w, self.cap, self.wick_y * dt, WICK_POWER, room)
+        start = w.copy()
+        rows, cols = np.empty((bh, 5, bw + 1)), np.empty((bw, 9, bh + 1))
+        wx, wy = self.wick_x * dt, self.wick_y * dt
+        self.k.wick_rows(w, start, self.cap, wx, WICK_POWER, rows)
+        self.k.wick_columns(w, start, self.cap, wy, WICK_POWER, cols)
+        guess = 0.5 * (start + w)
+        w[...] = start
+        self.k.wick_rows(w, guess, self.cap, wx, WICK_POWER, rows)
+        self.k.wick_columns(w, guess, self.cap, wy, WICK_POWER, cols)
 
     def _evaporate(self, dt: float, rate: float) -> None:
         """The water evaporates, the edge of the wet area the faster."""
         h, w = self.h, self.w
         counts, boost, lost = np.empty(h.shape), np.empty(h.shape), np.empty(h.shape)
+        near = np.empty(h.shape)
         self.k.vapour_rows(h, w, DRY, self.run.reach, counts)
         self.k.vapour_columns(counts, self.run.reach, EDGE_GAIN, boost)
+        self.k.vapour_rows(h, w, DRY, self.run.near, counts)
+        self.k.vapour_columns(counts, self.run.near, EDGE_NEAR_GAIN, near)
+        boost += near - 1.0
         self.k.evaporate(h, w, boost, rate * dt, DRY, lost)
         self.s._evaporated += float(np.sum(lost))
 
     def _slide(self, dt: float) -> None:
         """The heavy pigment settled on the paper slides down the slopes
         under the water, into the hollows of the tooth: it granulates
-        (``murex._flow.slide_rows``). (Fine particles are held where they
+        (``murex._flow.slide_rows``); and the water flowing over it rolls
+        it along (:data:`ROLL_DENSITY`). (Fine particles are held where they
         land by their own motion and the paper's pull, against which their
-        weight is nothing: they do not slide.)"""
+        weight is nothing: they neither slide nor roll.)"""
         layers, h = self.layers, self.h
         assert layers is not None
         settled = layers.settled[mt.HEAVY]
@@ -1011,35 +1156,48 @@ class _Work:
         with np.errstate(divide="ignore", invalid="ignore"):
             vol = D[..., mt.IV]
             speed = np.where(vol > 0.0, D[..., mt.ISET] / vol, 0.0)
-        speed = np.minimum(speed, ROLL_MOST)
-        ones = np.ones((bh, bw))
         fx, fy = np.empty((bh, bw + 1)), np.empty((bh + 1, bw))
-        self.k.slide_rows(speed, h, self.b, FILL_DEPTH, GRIP, self.run.dx, dt, fx)
+        sliding = np.minimum(speed, ROLL_MOST)
+        dx = self.run.dx
+        self.k.slide_rows(sliding, h, self.b, FILL_DEPTH, GRIP, dx, dt, fx)
+        self.k.slide_columns(sliding, h, self.b, FILL_DEPTH, GRIP, dx, dt, fy)
+        if self.flowed is not None:
+            # (a grain's size, mm, from how fast it settles: Stokes, worked
+            # back at ROLL_DENSITY)
+            excess = (ROLL_DENSITY - mt.WATER_DENSITY) * 1e-3 * mt.GRAVITY
+            size = np.sqrt(18.0 * mt.WATER_VISCOSITY * 1e-3 * speed / excess)
+            held = ROLL_GRIP * speed * dt / dx
+            fx += _rolled(self.flowed[0], h, size, held, axis=1)
+            fy += _rolled(self.flowed[1], h, size, held, axis=0)
+        ones = np.ones((bh, bw))
         self.k.carry_rows(D, ones, fx, np.empty((bh, 3, bw)))
-        self.k.slide_columns(
-            speed, h, self.b, self.drop, FILL_DEPTH, GRIP, self.run.dx, dt, fy
-        )
         self.k.carry_columns(D, ones, fy, np.empty((bw, 5, bh + 1)))
 
-    def _velocities(self, fx: np.ndarray, fy: np.ndarray, dt: float) -> None:
-        """Keep the velocity of the water across each face, mm/s."""
-        s, (rows, cols) = self.s, self.box
-        if s.flow_x is None or s.flow_y is None:
-            s.flow_x = np.zeros((s.height, s.width + 1))
-            s.flow_y = np.zeros((s.height + 1, s.width))
-        s.flow_x[...] = 0.0
-        s.flow_y[...] = 0.0
-        h = self.h
-        hx = np.zeros(fx.shape)
-        hx[:, 1:-1] = 0.5 * (h[:, 1:] + h[:, :-1])
-        hy = np.zeros(fy.shape)
-        hy[1:-1] = 0.5 * (h[1:] + h[:-1])
-        dx = self.run.dx
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ux = np.where(hx > 0, fx * dx / (dt * hx), 0.0)
-            uy = np.where(hy > 0, fy * dx / (dt * hy), 0.0)
-        s.flow_x[rows, cols.start : cols.stop + 1] = ux
-        s.flow_y[rows.start : rows.stop + 1, cols] = uy
+
+def _rolled(faces, h, size, held, axis: int):
+    """The share of the settled grains of the pixel upwind of each face that
+    the water crossing it (``faces``, a share of a pixel's water) rolls
+    across: 3 d / h of the water's (Poiseuille, at the grain's height), no
+    more than all of it, less what their grip holds (``held``: the share
+    GRIP of their weight would move in the step, as for sliding: the drag
+    must beat it, and the heavier a grain the more it takes)."""
+    out = np.zeros(faces.shape)
+    inner = [slice(None), slice(None)]
+    inner[axis] = slice(1, -1)
+    inner = tuple(inner)
+    f = faces[inner]
+    lo = [slice(None), slice(None)]
+    hi = [slice(None), slice(None)]
+    lo[axis] = slice(None, -1)
+    hi[axis] = slice(1, None)
+    up_h = np.where(f > 0.0, h[tuple(lo)], h[tuple(hi)])
+    up_d = np.where(f > 0.0, size[tuple(lo)], size[tuple(hi)])
+    up_held = np.where(f > 0.0, held[tuple(lo)], held[tuple(hi)])
+    deep = np.maximum(up_h, FILL_DEPTH)
+    share = np.minimum(3.0 * up_d / deep, 1.0)
+    rolled = np.maximum(share * np.abs(f) / deep - up_held, 0.0)
+    out[inner] = np.where(up_h > DRY, np.sign(f) * rolled, 0.0)
+    return out
 
 
 def _dry_out(layers: _Layers, sub, dried: np.ndarray, classes: list[int]) -> None:

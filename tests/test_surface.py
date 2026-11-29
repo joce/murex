@@ -387,10 +387,8 @@ def test_a_wait_cut_into_short_waits_is_the_same_wait(paper):
         np.testing.assert_allclose(
             cut.standing + cut.wet, whole.standing + whole.wet, atol=5e-4
         )
-        # which of the two holds it can differ by what a step evaporates
-        np.testing.assert_allclose(
-            cut.wet, whole.wet, atol=5e-4 + 1.5 * ROOM.rate * sf.STEP
-        )
+        # (in the fibres, full under the water, to rounding)
+        np.testing.assert_allclose(cut.wet, whole.wet, atol=1e-12)
 
 
 @pytest.mark.parametrize("cut", [1e-4, 1e-3])

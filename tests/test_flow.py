@@ -19,6 +19,8 @@ from murex import surface as sf
 
 #: A room as gonzalez2019's: 22 C, 35% relative humidity, still air.
 ROOM = Air(humidity=0.35, temperature=22.0)
+#: How long the model's 50 uL pool takes to dry (gonzalez2019's drop: 2500 s).
+DROP_DRIES = 6800.0
 #: Saturated: nothing evaporates.
 DAMP = Air(humidity=1.0)
 
@@ -120,7 +122,8 @@ def _books(surface: Surface) -> tuple[float, float]:
     """What conservation leaves over of the water and of the pigment, as a
     share of what was laid."""
     water = surface.water_laid - surface.water_on_sheet - surface.water_evaporated
-    pigment = surface.pigment_laid - surface.pigment_on_sheet
+    water -= surface.water_run_off
+    pigment = surface.pigment_laid - surface.pigment_on_sheet - surface.pigment_run_off
     return abs(water) / surface.water_laid, abs(pigment) / surface.pigment_laid
 
 
@@ -214,6 +217,53 @@ def test_water_runs_down_a_tilted_board():
         tilted.tilt = 95.0
 
 
+def _graded(px: float, tilt: float = 15.0, seconds: float = 60.0) -> Surface:
+    """A wash of burnt sienna 20 by 40 mm, 0.2 mm deep, on a board at
+    ``tilt``, its foot 5 mm above the sheet's edge, after ``seconds``."""
+    width, height, margin = int(30 * px), int(50 * px), int(5 * px)
+    surface = Surface(width, height, papers.COLD_PRESSED, px, 1, ROOM, tilt)
+    where = np.zeros((height, width))
+    where[margin : height - margin, margin : width - margin] = 1.0
+    surface.lay(0.2, where, _matter(0.6) / 0.2)
+    surface.wait(seconds)
+    return surface
+
+
+def test_a_bead_at_the_foot_of_a_tilted_wash_breaks_through_and_runs_off():
+    # The water runs down into a bead at the wash's foot, held on the dry
+    # paper by its surface tension until it is about as deep as water's
+    # capillary length (iapws_water); then it breaks through, runs down the
+    # dry paper and off the sheet's edge, counted as it goes.
+    for tilt in (5.0, 15.0, 30.0):
+        surface = _graded(4.0, tilt)
+        assert surface.standing.max() < sf.CAPILLARY
+        assert max(_books(surface)) < 1e-9
+    assert surface.water_run_off > 0.2 * surface.water_laid
+    assert surface.pigment_run_off > 0.0
+    surface.dry()
+    assert surface.water_on_sheet == 0.0 and max(_books(surface)) < 1e-6
+    # on a flat board nothing leaves
+    flat = _graded(4.0, 0.0)
+    assert flat.water_run_off == 0.0 and flat.pigment_run_off == 0.0
+
+
+def test_a_tilted_wash_measures_the_same_at_every_scale():
+    # (the bounds: how the bead's first water breaks through, and so how
+    # much runs off, is the least alike: 59, 80 and 55 uL at 2, 4 and 8
+    # px/mm, of 152 laid, and so the water still standing a minute on, 65,
+    # 46 and 68 uL; how a wait is cut moves them as much)
+    found = []
+    for px in (2.0, 4.0, 8.0):
+        surface = _graded(px)
+        found.append(
+            (surface.standing.max(), surface.water_run_off, surface.water_standing)
+        )
+    deepest, run_off, standing = np.array(found).T
+    assert deepest == pytest.approx(deepest[1], rel=0.05)
+    assert run_off == pytest.approx(run_off[1], rel=0.4)
+    assert standing == pytest.approx(standing[1], rel=0.5)
+
+
 def test_an_unsized_paper_drinks_at_once_and_a_sized_one_lets_it_stand():
     xuan = Surface(30, 30, papers.XUAN, seed=1, air=ROOM)
     xuan.lay_water(0.05, _disc(xuan, 2.0))
@@ -250,20 +300,36 @@ def test_water_wicks_along_the_fibres_as_the_square_root_of_the_time():
     assert surface.water_on_sheet == pytest.approx(paper.capacity * 160 * 9 / 64)
 
 
-def test_the_front_from_a_full_edge_goes_at_lucas_washburn_s_coefficient():
-    # (the fibres at the edge kept full: das2019's 3.8 mm/s**0.5)
-    dx, D = 0.02, sf.WICK_SHAPE * sf.WICKING**2
-    w, cap = np.zeros((1, 400)), np.ones((1, 400))
-    work = np.empty((1, 5, 401))
-    t, dt = 0.0, 1e-6
-    while t < 0.1:
-        w[0, 0] = 1.0
-        _flow.wick_rows(w, cap, np.full((1, 400), D * dt / dx**2), sf.WICK_POWER, work)
-        t, dt = t + dt, min(dt * 1.02, 2e-5)
-    s = w[0]
-    i = int(np.argmax(s < 0.5))
-    x = (i - 1 + (s[i - 1] - 0.5) / (s[i - 1] - s[i])) * dx
-    assert x / math.sqrt(t) == pytest.approx(sf.WICKING, rel=0.06)
+@pytest.mark.parametrize("px", [4.0, 8.0])
+def test_the_front_from_a_full_edge_goes_at_lucas_washburn_s_coefficient(
+    px, monkeypatch
+):
+    # (das2019's 3.8 mm/s**0.5, walji2016's square root of the time: the
+    # fibres at the edge kept full, through Surface.wait itself. Within
+    # 10%: the model's is 3.52 at 4 px/mm and 3.63 at 8, a step at its
+    # longest moving the front a pixel's 0.15 at most, WICK_COURANT; at a
+    # tenth of that it is 3.66 and 3.71, the pixels' own error.)
+    paper = Paper(sizing=0.0, thickness=1.0, porosity=0.6, fibre_ratio=1.0)
+    surface = Surface(int(40 * px), 5, paper, px_per_mm=px, air=DAMP, seed=1)
+    cap = surface.maps.capacity[0, 0]
+    step = sf._Work.step
+
+    def kept_full(work, dt, rate):  # (the edge refilled before each step)
+        work.s.wet[:, :2] = cap
+        return step(work, dt, rate)
+
+    monkeypatch.setattr(sf._Work, "step", kept_full)
+    surface.wet[:, :2] = cap
+    fronts = []
+    for seconds in (1.0, 4.0):
+        surface.wait(seconds - surface.time)
+        s = surface.wet[2] / cap
+        i = int(np.argmax(s < 0.5))
+        fronts.append((i - 1 + (s[i - 1] - 0.5) / (s[i - 1] - s[i])) / px - 2 / px)
+    assert fronts[1] / math.sqrt(4.0) == pytest.approx(sf.WICKING, rel=0.1)
+    # (the square root of the time: 2.14 between 1 and 4 s, the front
+    # still finding its shape at 1 s)
+    assert fronts[1] / fronts[0] == pytest.approx(2.0, rel=0.1)
 
 
 def test_water_wicks_further_along_the_fibres():
@@ -333,7 +399,7 @@ def test_a_sheet_dries_in_the_time_of_gonzalez2019_s_drop():
     assert surface.water_laid == pytest.approx(50.0, rel=0.01)
     waited = surface.dry()
     assert 1000.0 < waited < 10000.0  # (the reference)
-    assert waited == pytest.approx(7010.0, rel=0.02)  # (the model, as it is)
+    assert waited == pytest.approx(DROP_DRIES, rel=0.02)  # (the model, as it is)
     assert surface.water_on_sheet == 0.0
 
 

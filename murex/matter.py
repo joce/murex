@@ -108,10 +108,13 @@ GUM_INDEX = 1.47
 #: the rest is air (an estimate: handprint_attributes says watercolour
 #: pigments lie "almost naked" on the fibres, little gum among them). With
 #: it, the palette laid at one unit on hot-pressed paper shifts on drying by
-#: +5.8 L* and -7.5 C* on average, against +2.3 and -10.7 in
-#: handprint_dryingshift's 75 paints: mostly a loss of chroma, as there, but
-#: twice the lightening (``tests/aquarelle/test_washes.py``). Less gum, more
-#: of both.
+#: about +7 L* and -7 C* on average, against +2.3 and -10.7 in
+#: handprint_dryingshift's 75 paints: as much chroma as lightness, and every
+#: paint lighter, where a third of handprint's darken
+#: (``tests/aquarelle/test_washes.py``). Less gum, more of both; tried from
+#: none to a quarter with the grains' reflection from none to all of it, the
+#: nearest the per-paint shifts came to handprint's was 7.8 CIELAB units on
+#: average, this 8.3.
 GUM_FILL = 0.25
 #: How much of a pixel a layer of pigment covers, as 1 - exp(-V / COVER), V
 #: its volume in units of a layer: where it covers, its grains' surfaces

@@ -117,25 +117,43 @@ def smooth(x):
 
 
 @flow
-def openness(h, w, cap, depth_open, frm, full, out):
+def openness(w, cap, laid, frm, full, out):
     """How far each pixel lets standing water onto it, 0..1 (``out``): a
-    ramp over its wetness (the share of its fibres full, plus the standing
-    water over ``depth_open`` mm), from ``frm`` to ``full``, not a switch."""
-    rows, cols = h.shape
+    ramp over its wetness, from ``frm`` to ``full``, not a switch. Its
+    wetness is the share of its fibres that is full, or of it that water
+    was laid on (``laid``), whichever is more. Water that runs onto damp
+    paper does not open it further: it spreads the further the damper the
+    paper, not the further it has already spread."""
+    rows, cols = w.shape
     span = full - frm
     for r in prange(rows):
         for c in range(cols):
-            wet = w[r, c] / cap[r, c] + h[r, c] / depth_open
-            if wet > 1.0:
-                wet = 1.0
+            wet = max(w[r, c] / cap[r, c], laid[r, c])
             out[r, c] = smooth((wet - frm) / span)
 
 
+@plain
+def _gives(h_before, h_after, pin):
+    """How far the edge of the water gives way at a face, 0..1, by the depth
+    behind it (the deeper of the two sides): a ramp over ``pin`` (from, to,
+    mm; its third number is for :func:`_water_line`). Below it, an edge on
+    paper the water is not let onto holds."""
+    deep = max(h_before, h_after)
+    return smooth((deep - pin[0]) / (pin[1] - pin[0]))
+
+
+@plain
+def _face_open(op_before, op_after, h_before, h_after, pin):
+    """How far a face is open: as far as both its pixels let water on, or
+    as far as the water behind it breaks through (:func:`_gives`)."""
+    return max(min(op_before, op_after), _gives(h_before, h_after, pin))
+
+
 @flow
-def flow_rates(h, b, drop, op, cos_tilt, g_nu, dx, out_rows):
+def flow_rates(h, b, drop, op, pin, cos_tilt, g_nu, dx, out_rows):
     """The fastest the water would move at the start of a step, in pixels a
     second, along each row (``out_rows[r]``): the lubrication velocity on
-    each face, open as far as both its pixels are. The caller takes the
+    each face, open as :func:`_face_open` says. The caller takes the
     largest, on one core."""
     rows, cols = h.shape
     for r in prange(rows):
@@ -143,20 +161,22 @@ def flow_rates(h, b, drop, op, cos_tilt, g_nu, dx, out_rows):
         for c in range(cols):
             hc = h[r, c]
             if c + 1 < cols:
-                o = min(op[r, c], op[r, c + 1])
+                o = _face_open(op[r, c], op[r, c + 1], hc, h[r, c + 1], pin)
                 hf = 0.5 * (hc + h[r, c + 1])
                 if o > 0.0 and hf > 0.0:
                     slope = cos_tilt * (h[r, c + 1] - hc) + (b[r, c + 1] - b[r, c])
-                    u = o * g_nu * hf * hf * abs(slope) / dx
+                    m = min(hf, pin[2])
+                    u = o * g_nu * m * m * abs(slope) / dx
                     top = max(top, u / dx)
             if r + 1 < rows:
-                o = min(op[r, c], op[r + 1, c])
+                o = _face_open(op[r, c], op[r + 1, c], hc, h[r + 1, c], pin)
                 hf = 0.5 * (hc + h[r + 1, c])
                 if o > 0.0 and hf > 0.0:
                     slope = cos_tilt * (h[r + 1, c] - hc) + (
                         b[r + 1, c] - b[r, c] - drop
                     )
-                    u = o * g_nu * hf * hf * abs(slope) / dx
+                    m = min(hf, pin[2])
+                    u = o * g_nu * m * m * abs(slope) / dx
                     top = max(top, u / dx)
         out_rows[r] = top
 
@@ -171,7 +191,7 @@ def soak(h, w, cap, rate, dt, taken):
     into the sheet as the square root of the time), up to what they hold
     when full, and no more than stands there. ``taken`` is the share of the
     standing water each pixel lost to its fibres, for the pigment that goes
-    with it (:func:`soak_matter`)."""
+    with it (:func:`exchange`)."""
     rows, cols = h.shape
     for r in prange(rows):
         for c in range(cols):
@@ -283,9 +303,8 @@ def slide_rows(speed, h, b, fill, grip, dx, dt, faces):
 
 
 @flow
-def slide_columns(speed, h, b, drop, fill, grip, dx, dt, faces):
-    """:func:`slide_rows` down the columns: ``faces`` (rows + 1, cols);
-    ``drop`` the board's fall from one row to the next."""
+def slide_columns(speed, h, b, fill, grip, dx, dt, faces):
+    """:func:`slide_rows` down the columns: ``faces`` (rows + 1, cols)."""
     rows, cols = h.shape
     chunks = (cols + CHUNK - 1) // CHUNK
     for chunk in prange(chunks):
@@ -298,7 +317,7 @@ def slide_columns(speed, h, b, drop, fill, grip, dx, dt, faces):
                     speed[i, c],
                     h[i - 1, c],
                     h[i, c],
-                    b[i, c] - b[i - 1, c] - drop,
+                    b[i, c] - b[i - 1, c],
                     fill,
                     grip,
                     dx,
@@ -349,7 +368,22 @@ def _solve(lower, diag, upper, x):
 
 @plain
 def _water_line(
-    h, b, drop, op, cos_tilt, k, faces, a, cp, cm, lower, diag, upper, change
+    h,
+    b,
+    drop,
+    op,
+    pin,
+    ends,
+    cos_tilt,
+    k,
+    faces,
+    a,
+    cp,
+    cm,
+    lower,
+    diag,
+    upper,
+    change,
 ):
     """One line of :func:`water_rows` / :func:`water_columns`: solve the
     implicit step of the water along it, in place in ``h``, and leave the
@@ -362,42 +396,50 @@ def _water_line(
     the slope of what it lies on (the paper's relief ``b``, and the board,
     which falls by ``drop`` from each pixel to the next), times ``k`` and
     the square of the depth, taken upwind (the water running downhill).
-    Both are open as far as both pixels let water on. The depths in the
-    coefficients are those at the start: the matrix is then an M-matrix
-    whose columns sum to one."""
+    Both are open as :func:`_face_open` says. Water deeper than ``pin[2]``
+    mm moves as water that deep does: past it the film's flow would be fast
+    enough for its inertia, not the paper's drag, to hold it back, and the
+    thin-film law would overstate it many times over. Where an end of the
+    line is
+    the sheet's edge (``ends``: before its first pixel, after its last),
+    the water runs off it as onto dry paper beyond, nothing standing there
+    and the board going on as it goes: held until it is deep enough to
+    break through, then gone. The depths in the coefficients are those at
+    the start: the matrix is then an M-matrix whose columns sum to one, or
+    less where water leaves by an end."""
     n = h.shape[0]
-    faces[0] = 0.0
-    faces[n] = 0.0
-    for j in range(1, n):
-        o = min(op[j - 1], op[j])
-        hf = 0.5 * (h[j - 1] + h[j])
-        if o <= 0.0 or hf <= 0.0:
-            a[j] = 0.0
-            cp[j] = 0.0
-            cm[j] = 0.0
+    for j in range(n + 1):
+        a[j] = 0.0
+        cp[j] = 0.0
+        cm[j] = 0.0
+    for j in range(n + 1):
+        inside = 0 < j < n
+        if not (inside or (j == 0 and ends[0]) or (j == n and ends[1])):
             continue
-        a[j] = k * cos_tilt * o * hf * hf * hf
-        c = -k * o * hf * hf * (b[j] - b[j - 1] - drop)
+        h0 = h[j - 1] if j > 0 else 0.0
+        h1 = h[j] if j < n else 0.0
+        if inside:
+            o = _face_open(op[j - 1], op[j], h0, h1, pin)
+            rise = b[j] - b[j - 1] - drop
+        else:  # (the sheet's edge: dry paper beyond, the board going on)
+            o = _gives(h0, h1, pin)
+            rise = -drop
+        hf = 0.5 * (h0 + h1)
+        if o <= 0.0 or hf <= 0.0:
+            continue
+        m = min(hf, pin[2])  # (the depth the water moves as: see below)
+        a[j] = k * cos_tilt * o * hf * m * m
+        c = -k * o * m * m * rise
         cp[j] = max(c, 0.0)
         cm[j] = max(-c, 0.0)
     # (solved for the change, so that water with nowhere to go stays to the
     # bit as it is: what the fluxes of the depths at the start take from
     # each pixel)
-    for j in range(1, n):
-        faces[j] = a[j] * (h[j - 1] - h[j]) + cp[j] * h[j - 1] - cm[j] * h[j]
+    _fluxes(h, a, cp, cm, faces)
     for j in range(n):
-        d = 1.0
-        if j > 0:
-            d += a[j] + cm[j]
-            lower[j] = -(a[j] + cp[j])
-        else:
-            lower[j] = 0.0
-        if j + 1 < n:
-            d += a[j + 1] + cp[j + 1]
-            upper[j] = -(a[j + 1] + cm[j + 1])
-        else:
-            upper[j] = 0.0
-        diag[j] = d
+        lower[j] = -(a[j] + cp[j]) if j > 0 else 0.0
+        upper[j] = -(a[j + 1] + cm[j + 1]) if j + 1 < n else 0.0
+        diag[j] = 1.0 + a[j] + cm[j] + a[j + 1] + cp[j + 1]
     for j in range(n):
         change[j] = faces[j] - faces[j + 1]
     _solve(lower, diag, upper, change)
@@ -405,15 +447,26 @@ def _water_line(
         h[j] = h[j] + change[j]
         if h[j] < 0.0:  # (rounding)
             h[j] = 0.0
-    for j in range(1, n):
-        faces[j] = a[j] * (h[j - 1] - h[j]) + cp[j] * h[j - 1] - cm[j] * h[j]
+    _fluxes(h, a, cp, cm, faces)
+
+
+@plain
+def _fluxes(h, a, cp, cm, faces):
+    """The flux across each face of a line, of depths ``h`` (nothing
+    standing beyond its ends)."""
+    n = h.shape[0]
+    for j in range(n + 1):
+        h0 = h[j - 1] if j > 0 else 0.0
+        h1 = h[j] if j < n else 0.0
+        faces[j] = a[j] * (h0 - h1) + cp[j] * h0 - cm[j] * h1
 
 
 @flow
-def water_rows(h, b, op, cos_tilt, k, faces, work):
+def water_rows(h, b, op, pin, ends, cos_tilt, k, faces, work):
     """The implicit step of the standing water ``h`` along each row, in
     place; ``faces`` (rows, cols + 1) the flux across each face (see
-    :func:`_water_line`). ``k`` is ``dt g / (3 nu dx2)`` for the step.
+    :func:`_water_line`; ``ends``, whether the box's first and last columns
+    are the sheet's edges). ``k`` is ``dt g / (3 nu dx2)`` for the step.
     ``work`` is room to work in, (rows, 7, cols + 1)."""
     rows, cols = h.shape
     for r in prange(rows):
@@ -427,6 +480,8 @@ def water_rows(h, b, op, cos_tilt, k, faces, work):
             b[r],
             0.0,
             op[r],
+            pin,
+            ends,
             cos_tilt,
             k,
             faces[r],
@@ -441,9 +496,10 @@ def water_rows(h, b, op, cos_tilt, k, faces, work):
 
 
 @flow
-def water_columns(h, b, drop, op, cos_tilt, k, faces, work):
+def water_columns(h, b, drop, op, pin, ends, cos_tilt, k, faces, work):
     """:func:`water_rows` down the columns: ``faces`` (rows + 1, cols),
-    ``work`` (cols, 11, rows + 1). ``drop`` is how far the board falls
+    ``work`` (cols, 11, rows + 1); ``ends``, whether the box's first and
+    last rows are the sheet's edges. ``drop`` is how far the board falls
     from one row to the next, mm (its tilt: written apart from the relief,
     so that a wash moved down by whole pixels is worked out to the same
     bits). Columns are taken a chunk at a time (:data:`CHUNK`), each copied
@@ -470,6 +526,8 @@ def water_columns(h, b, drop, op, cos_tilt, k, faces, work):
                 under[:rows],
                 drop,
                 opened[:rows],
+                pin,
+                ends,
                 cos_tilt,
                 k,
                 crossing,
@@ -620,22 +678,23 @@ def _carry_chunk(M, work, first, last, moving):
 
 
 @plain
-def _wick_line(w, cap, diff, power, faces, lower, diag, upper, change):
+def _wick_line(w, ws, cap, diff, power, faces, lower, diag, upper, change):
     """One line of :func:`wick_rows`: the implicit step of the water in the
     fibres along it, in place in ``w``. The flux across a face goes as the
     difference of how full the fibres are either side, times the
     conductance ``diff`` there (``dt D / dx2``, D the fibres' diffusivity
     when full, for the face's direction) and how full the fibres are there,
     to ``power`` (the wetter fibres carry water far more readily: the front
-    is sharp). Lagged at the start of the step, and solved for the change,
-    as the water is: fibres as full as their neighbours stay to the bit as
-    they are. Returns whether anything moved."""
+    is sharp), as ``ws`` has them (the water at the start of the step, or a
+    guess at it midway: see ``murex.surface``). Solved for the change, as
+    the water is: fibres as full as their neighbours stay to the bit as they
+    are. Returns whether anything moved."""
     n = w.shape[0]
     moves = False
     faces[0] = 0.0
     faces[n] = 0.0
     for j in range(1, n):
-        s = 0.5 * (w[j - 1] / cap[j - 1] + w[j] / cap[j])
+        s = 0.5 * (ws[j - 1] / cap[j - 1] + ws[j] / cap[j])
         if s <= 0.0:
             faces[j] = 0.0
             continue
@@ -643,43 +702,69 @@ def _wick_line(w, cap, diff, power, faces, lower, diag, upper, change):
         faces[j] = diff[j - 1] * 0.5 * (cap[j - 1] + cap[j]) * s**power
     if not moves:
         return False
+    # Crank-Nicolson (half of the conductance in the matrix, the flux at the
+    # start on the right: second order in time), unless it would leave the
+    # fibres emptier than empty or fuller than full somewhere along the line
+    # (it overshoots at a sharp front): then backward Euler, which cannot.
+    for theta in (0.5, 1.0):
+        if _wick_try(w, cap, faces, theta, lower, diag, upper, change):
+            break
+    for j in range(n):
+        w[j] = w[j] + change[j]
+        if w[j] < 0.0:  # (rounding)
+            w[j] = 0.0
+        elif w[j] > cap[j]:
+            w[j] = cap[j]
+    return True
+
+
+@plain
+def _wick_try(w, cap, faces, theta, lower, diag, upper, change):
+    """Solve one line of :func:`_wick_line` for the change, ``theta`` of the
+    conductances ``faces`` in the matrix; returns whether the fibres stay
+    between empty and full (to rounding) all along it."""
+    n = w.shape[0]
     for j in range(n):
         d = 1.0
         lower[j] = 0.0
         upper[j] = 0.0
         if j > 0:
-            d += faces[j] / cap[j]
-            lower[j] = -faces[j] / cap[j - 1]
+            d += theta * faces[j] / cap[j]
+            lower[j] = -theta * faces[j] / cap[j - 1]
         if j + 1 < n:
-            d += faces[j + 1] / cap[j]
-            upper[j] = -faces[j + 1] / cap[j + 1]
+            d += theta * faces[j + 1] / cap[j]
+            upper[j] = -theta * faces[j + 1] / cap[j + 1]
         diag[j] = d
-    for j in range(1, n):  # (the conductances become the fluxes)
-        faces[j] = faces[j] * (w[j - 1] / cap[j - 1] - w[j] / cap[j])
     for j in range(n):
-        change[j] = faces[j] - faces[j + 1]
+        into = 0.0
+        if j > 0:
+            into += faces[j] * (w[j - 1] / cap[j - 1] - w[j] / cap[j])
+        if j + 1 < n:
+            into -= faces[j + 1] * (w[j] / cap[j] - w[j + 1] / cap[j + 1])
+        change[j] = into
     _solve(lower, diag, upper, change)
+    inside = True
     for j in range(n):
-        w[j] = w[j] + change[j]
-        if w[j] < 0.0:
-            w[j] = 0.0
-        elif w[j] > cap[j]:  # (rounding: implicit diffusion keeps it full at most)
-            w[j] = cap[j]
-    return True
+        slack = 1e-12 * cap[j]
+        after = w[j] + change[j]
+        if after < -slack or after > cap[j] + slack:
+            inside = False
+    return inside
 
 
 @flow
-def wick_rows(w, cap, diff, power, work):
+def wick_rows(w, ws, cap, diff, power, work):
     """The water in the fibres wicks along each row (see :func:`_wick_line`).
     ``diff`` (rows, cols) is the conductance of the face after each pixel
     along the row; ``work`` (rows, 5, cols + 1)."""
     rows, cols = w.shape
     for r in prange(rows):
-        if not _any_positive(w[r]):
+        if not _any_positive(ws[r]):
             continue
         line = work[r]
         _wick_line(
             w[r],
+            ws[r],
             cap[r],
             diff[r],
             power,
@@ -692,23 +777,26 @@ def wick_rows(w, cap, diff, power, work):
 
 
 @flow
-def wick_columns(w, cap, diff, power, work):
+def wick_columns(w, ws, cap, diff, power, work):
     """:func:`wick_rows` down the columns, a chunk at a time; ``diff`` is the
-    conductance of the face below each pixel; ``work`` (cols, 8, rows + 1)."""
+    conductance of the face below each pixel; ``work`` (cols, 9, rows + 1)."""
     rows, cols = w.shape
     chunks = (cols + CHUNK - 1) // CHUNK
     for k in prange(chunks):
         for c in range(k * CHUNK, min((k + 1) * CHUNK, cols)):
             line = work[c]
             held, room, cond = line[5][:rows], line[6][:rows], line[7][:rows]
+            guess = line[8][:rows]
             for r in range(rows):
                 held[r] = w[r, c]
+                guess[r] = ws[r, c]
                 room[r] = cap[r, c]
                 cond[r] = diff[r, c]
-            if not _any_positive(held):
+            if not _any_positive(guess):
                 continue
             if _wick_line(
                 held,
+                guess,
                 room,
                 cond,
                 power,
