@@ -47,30 +47,59 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
 `murex/matter.py`), and so every wet medium's:
 
 - The water standing on the paper flows down its relief and the board's
-  tilt (`Surface.tilt`), in the thin-film limit of Curtis's shallow water,
-  and only as far as the paper is wet: a ramp over its wetness, so a wash
-  stops with a hard edge on dry paper and spreads softly on damp paper, the
-  further the wetter.
+  tilt (`Surface.tilt`), in the thin-film limit of Curtis's shallow water
+  (no faster than water 0.25 mm deep, past which its inertia would hold it
+  back), and only as far as the paper is wet: a ramp over its wetness, so
+  a wash stops with a hard edge on dry paper and spreads softly on damp
+  paper, the further the damper. On dry paper its edge holds until the
+  water behind it is about as deep as water's capillary length; then it
+  breaks through and runs on as a drip, and off the sheet's edge, counted
+  as run off (`water_run_off`, `pigment_run_off`).
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
-  along them from pixel to pixel (faster along the grain), and evaporates
-  at the rate the air sets, faster at the edge of the wet area: the water
-  flowing out to replace what the edge loses carries the fine pigment
-  there, and the rim dries darker (Deegan). The heavy pigment has settled
-  before it can go: it rings less.
+  along them from pixel to pixel (faster along the grain; the front within
+  10% of das2019's coefficient at 4 px/mm, 5% at 8), and evaporates at the
+  rate the air sets, faster at the edge of the wet area, the more so the
+  nearer: the water flowing out to replace what the edge loses carries the
+  pigment there, and every paint dries darker at its rim (Deegan,
+  gonzalez2019). The fine rides the water (a rim 1.1 to 1.45 times its
+  middle); the heavy has mostly settled, and only the water's drag on it
+  rolls it out, so it rings less (1.01 to 1.2).
 - The pigment is in three classes of particle: dissolved, fine and heavy.
-  The heavy settle in seconds, deeper where the water is deeper, over the
-  hollows of the tooth, and slide down its slopes: they granulate, and in a
-  mixture part from the fine. The small particles go into the fibres with
-  the water: they stain.
+  Every pigment that ends where its water stood is denser over the hollows
+  of the tooth, where the water stands deeper (phthalo too: a quarter
+  denser there than on the bumps of cold-pressed paper, half on rough).
+  The heavy settle in seconds while the water is still deep, and slide
+  down the tooth's slopes into the hollows besides: they follow the tooth
+  half as much again as phthalo (ultramarine: +0.37 on cold-pressed,
+  +0.82 on rough), and in a mixture part from the fine. On hot-pressed
+  paper they hardly slide. The small particles go into the fibres with the
+  water: they stain. How strongly they granulate has no reference; its
+  order across the palette has.
 - Where a pixel dries, what settled there becomes a stratum on the paper
   (three of them; a fourth buries the bottom one, baked into how it is
   seen), and what went into its fibres a stain.
 - Water and pigment are conserved, to rounding: laid = standing + in the
-  fibres + evaporated; laid = suspended + settled + stain + strata.
+  fibres + evaporated + run off; laid = suspended + settled + stain +
+  strata + run off.
 - The surface renders from the paper up: the paper, its stain, what is
   buried, the strata and the wet layer, each by Kubelka-Munk; wet pigment
-  scatters less, so a wash is more saturated wet than dry; standing water
-  mirrors the lamp.
+  scatters less, and dry grains bare to the air send back white light, so a
+  wash loses chroma as it dries; standing water mirrors the lamp.
+
+## What is off
+
+- **Drying shift.** On drying the palette loses 7 C* on average and gains
+  5 to 7 L* (handprint_dryingshift: -10.7 and +2.3). Mostly chroma, as
+  measured, but every paint lightens where handprint has a third of them
+  darken (cadmium yellow +3 against -4.5, burnt sienna +9 against 0), and
+  phthalo green and cerulean lose too little chroma. The model has no way
+  for a paint to darken as it dries: water lowers its scattering, and air
+  at its surface adds white.
+- **Drying time.** A 50 uL pool on cold-pressed paper dries in about 6800
+  s, against the 2500 s of gonzalez2019's drop, which spreads.
+- **A tilted board.** How much of a bead's water breaks through and runs
+  off is the least alike across scales and cuts of a wait: 55 to 80 uL of
+  152 in the tests.
 
 ## What it costs
 
@@ -80,10 +109,12 @@ movement allows (every part of it exact or implicit), up to 10 s while water
 stands and 20 s once it is all in the fibres. `tools/aquarelle/benchmark.py`
 times washes over most of a quarter sheet (1200 by 800 px at 4 px/mm), laid
 and dried, on four cores: a flat wash of ultramarine on cold-pressed paper
-in 18 s (151 steps; 49 s on one core), a granulating mixture on rough in
-32 s, three drops on xuan in 38 s, and a graded wash on a board tilted 15
-degrees in 2 minutes: its water runs into a bead that stands for nine
-hours of the clock (3456 steps).
+in 30 s (149 steps; 65 s on one core), a granulating mixture on rough in
+42 s, three drops on xuan in 1 min 49 s (1573 steps: the wicking's steps
+are kept short for its front to move at das2019's speed), and a graded
+wash on a board tilted 15 degrees in 2 min 29 s (1164 steps): its bead
+breaks through and runs off, and what is left dries in three hours of the
+clock.
 
 ## What is left for the next round
 
@@ -92,3 +123,10 @@ modules), backruns, wet-in-wet from a brush, lifting, glazing judged as
 such, dry brush; strata softening under water; alcohol as a second fluid.
 The fields leave room for them: pigment settled and still wet can lift
 again, and a stratum keeps the volume soluble in water and in alcohol.
+
+Two costs the brush will meet: the flow works on the box around
+everything wet (two drops at opposite corners cost the whole sheet), and
+a quarter sheet wet all over holds about 1.7 GB. Working on tiles of the
+sheet where there is water, rather than one box, is for then; and taking
+water and pigment back, with its own term in the books, comes with the
+brush.

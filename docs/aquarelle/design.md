@@ -360,33 +360,56 @@ Where the model above left a choice, round 1 made it so
   0.01), so its velocity is what the pressure gradient and the drag
   balance at, the lubrication flux g h3 / (3 nu) times the slope of the
   free surface (the depth, the paper's relief and the board's tilt). No
-  momentum is kept; the velocity on the faces is kept as the step left it.
-  Surface tension is left out: it flattens the free surface as gravity
-  does, at the scale of the tooth, and its curvature at a wet edge (the
-  meniscus) is not drawn.
+  momentum is kept. Water deeper than 0.25 mm moves no faster than water
+  that deep: past it its inertia, not the drag, would hold it (its
+  Reynolds number passes 10 on a board at 15 degrees). Surface tension
+  flattens the free surface as gravity does, at the scale of the tooth,
+  and its curvature at a wet edge (the meniscus) is not drawn; what it
+  does at an edge is: an edge on paper the water is not let onto holds
+  until the water behind it is half to six tenths of the capillary length
+  deep (1.4 to 1.6 mm, an estimate), then breaks through and runs on as a
+  drip, and off the sheet's edge, counted as run off.
+- **Wetness**: a pixel lets water on by a ramp over its fibres' fullness,
+  or the share of it water was laid on, or how near the depth standing on
+  it is to that of a drip's front: water running onto damp paper does not
+  open it further for itself, so it spreads the further the damper the
+  paper.
 - **Each part of a step is exact or implicit**, so that a step is as long
   as accuracy allows: the water's flow and the pigment it carries
   (implicit, upwind, along the rows and then along the columns: one
   tridiagonal system per line, conserving and positive), the wicking
   (implicit the same way, its diffusivity growing with how full the fibres
-  are, so the front is sharp, calibrated to Lucas-Washburn), soaking in
+  are, so the front is sharp, calibrated to Lucas-Washburn; Crank-Nicolson
+  with its coefficients taken midway, backward Euler on a line where that
+  would leave a pixel's fibres below empty: the front within 10% of
+  das2019's coefficient at 4 px/mm), soaking in
   (the sqrt law, closed form), settling and lifting (the exact solution of
-  the two rates). A step changes any pixel's water by a quarter at most and
-  lasts at most 10 s while water stands, 20 s once it is all in the fibres;
+  the two rates). A step takes a quarter of any pixel's water at most (its
+  water's own step tried first, and cut into sub-steps where it would take
+  more than a tenth, as when an edge gives way), and lasts at most 10 s
+  while water stands, 20 s once it is all in the fibres;
   a flat wash over a quarter sheet dries in 18 s of wall time on four
   cores.
 - **Edge darkening comes from evaporation faster at the edge**: a pixel
   evaporates at the air's rate times 1 plus 2 times the share of the paper
-  within 2 mm of it that is dry (Deegan's vapour escaping over the dry
-  paper; the profile is his in kind, not fitted). The water flowing out to
-  replace it carries the fine pigment; the heavy has settled.
-- **Granulation**: the heavy pigment settles where the water is deepest,
-  over the hollows, and once settled slides down the tooth's slopes at its
+  within 2 mm of it that is dry, plus 4 times that within 0.5 mm (Deegan's
+  vapour escaping over the dry paper; the profile is his in kind, steeper
+  near the edge, not fitted). The water flowing out to replace it carries
+  the fine pigment, and rolls the settled heavy grains along as far as its
+  drag at a grain's height (Poiseuille, 3 d / h of its mean speed) beats a
+  grip of half a percent of their weight: every paint rings, the heavy
+  less.
+- **Granulation**: every pigment that ends where its water was is denser
+  over the hollows, where the water stood deeper: the fine too, a quarter
+  denser there than on the bumps of cold-pressed paper. The heavy pigment
+  settles while the water is deep, over the hollows, and once settled slides down the tooth's slopes at its
   Stokes speed times the slope's sine, less a grip of the fibres (sliding
   is a ramp above a sine of 0.03, an estimate: a hot-pressed paper's
   slopes are gentler), no faster than 10 um/s (an estimate: a larger grain
-  lodges among the fibres). The fine pigment does neither: it rides the water,
-  goes into the fibres with it and lands slowly.
+  lodges among the fibres); the slope of the board does not pull it, the
+  fibres holding it there. The fine pigment does neither: it rides the
+  water, goes into the fibres with it and lands slowly. So a granulating
+  paint follows the tooth half as much again as a fine one.
 - **Staining**: the particles smaller than the paper's pores go into the
   fibres with the water that soaks in, in proportion; the others are left
   in the water. The stain is rendered wet as far as the fibres are full.
@@ -401,9 +424,9 @@ Where the model above left a choice, round 1 made it so
   scatters about as much wet as dry); and where dry grains meet the air on
   top they send back white light, their Fresnel reflectance (the
   Saunderson correction), which water takes away. On hot-pressed paper the
-  palette shifts on drying by +5.8 L* and -7.5 C* on average, against
+  palette shifts on drying by +6.8 L* and -7.2 C* on average, against
   handprint_dryingshift's +2.3 and -10.7: mostly chroma, as measured, but
-  with twice the lightening.
+  every paint lightens, where a third of handprint's darken.
 - **Classes**: a pigment's particles are split between the fine and the
   heavy class by their Stokes speed (a ramp in its logarithm from 0.3 to 3
   um/s); each class carries the mean speed and the share that passes into

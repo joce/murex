@@ -77,7 +77,7 @@ What every medium shares is at the top of the package:
 - `papers.py`: the presets, dry and wet (hot-pressed, cold-pressed, rough, xuan).
 - `surface.py`: the shared `Surface` (`murex-cjx`): a paper's tooth and maps at a scale (`px_per_mm`, 4 by default), the water standing on it and in its fibres, a clock, the `Air` over it and the board's `tilt`; the matter the water carries and the strata it leaves (`_Layers`, over the box that has been wet); `wait` and `dry`, which run the flow in steps as long as the water's movement allows (`_Run`, `_Work`); totals kept for conservation.
 - `matter.py`: matter in water, which every wet medium lays: the pack of each of the three classes of particle (dissolved, fine, heavy) and of a stratum, and the physics the flow reads of a pigment (Stokes settling, the share that goes into the fibres, the scattering lowered by water between the grains).
-- `_flow.py`: the flow's kernels, the only parallel ones in murex: the standing water's implicit thin-film flow, the pigment it carries, soaking, wicking, evaporation faster at a wet edge, settling, lifting and sliding.
+- `_flow.py`: the flow's kernels, the only parallel ones in murex: the standing water's implicit thin-film flow (its edge on dry paper holding until the water behind it is near the capillary length deep, and running off the sheet's edge), the pigment it carries, soaking, wicking, evaporation faster at a wet edge, settling, lifting, sliding, and rolling by the water's drag.
 - `_surface_render.py`: how a surface is seen, from the paper up (paper, stain, what is buried, strata, the wet layer; the relief under a lamp and the gloss of standing water).
 
 A medium has a subpackage, and a folder of its name under `tests/`, `tools/`, `examples/` (scripts, and the images they write to `output/`) and `docs/` (its README, its design, its changelog from before it moved here).
@@ -127,8 +127,9 @@ For all of murex:
 For the shared surface and `murex.aquarelle`:
 
 - A number in the wet media's code or tests names its entry in `docs/aquarelle/references.md` (the key after `####`), or says it is an estimate. Don't polish what has no reference (backruns, granulation strength): build it present and of the right sign.
-- Water and pigment are conserved, counted from the change in what is stored: laid = standing + in the fibres + evaporated; laid = suspended + settled + stain + strata. What changes by small amounts at every step (water, the wet layer, what the fibres take while wet) is float64; what changes once, as a pixel dries (strata, stain), float32.
-- Every part of a step of the flow is exact or implicit, so a step's length is set by accuracy, not stability (`surface.STEP`, `MOVED`, `WICK_COURANT`); the count of steps in a wait comes from `whole_ceil`. Whether water goes onto a pixel is a ramp over its wetness, not a switch.
+- Water and pigment are conserved, counted from the change in what is stored: laid = standing + in the fibres + evaporated + run off the sheet's edge; laid = suspended + settled + stain + strata + run off. What changes by small amounts at every step (water, the wet layer, what the fibres take while wet) is float64; what changes once, as a pixel dries (strata, stain), float32.
+- Every part of a step of the flow is exact or implicit, so a step's length is set by accuracy, not stability (`surface.STEP`, `MOVED`, `MOVED_MOST`, `WICK_COURANT`); the count of steps in a wait, and of sub-steps of the water, comes from `whole_ceil`. Whether water goes onto a pixel, and whether an edge of water on dry paper gives way, are ramps (over its wetness, over the depth behind the edge), not switches.
+- Tests of the wet media measure through `Surface.wait`, as a painter would, not by driving a kernel; where a number hangs on the tooth drawn, over several seeds.
 - A wash moved by whole pixels is the same to the bit: what the flow reads of the board's tilt is a fall per row, not a height per row (`tests/test_flow.py`).
 
 For `murex.fusain`:
