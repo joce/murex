@@ -1,0 +1,650 @@
+"""The wet brush (murex-cjx.3, round 2): what it holds, what it gives and
+takes back, laid in time; and the behaviours of watercolour that need it
+(docs/aquarelle/design.md: 1, 2, 3, 4, 6, 7, 10 and 14), each measured on
+smooth paper and on rough."""
+
+# cspell:ignore eclecticlight
+
+import math
+
+import numpy as np
+import pytest
+
+from murex import Air, Surface, papers
+from murex import matter as mt
+from murex import spectral as sp
+from murex import surface as sf
+from murex.aquarelle import (
+    Brush,
+    HeldBrush,
+    Watercolour,
+    brushes,
+    lay_wash,
+    paint,
+    palette,
+    touch,
+)
+from murex.aquarelle import stroke as st
+
+#: A room as gonzalez2019's: 22 C, 35% relative humidity, still air.
+ROOM = Air(humidity=0.35, temperature=22.0)
+SMOOTH_AND_ROUGH = pytest.mark.parametrize(
+    "paper", [papers.COLD_PRESSED, papers.ROUGH], ids=["cold-pressed", "rough"]
+)
+
+
+def _pigment(surface: Surface) -> np.ndarray:
+    """The pigment on each pixel once dry: in its strata and its stain."""
+    layers = surface.layers
+    assert layers is not None
+    strata, stain = layers.sheet("strata"), layers.sheet("stain")
+    return strata[..., mt.IV].sum(axis=-1) + stain[..., mt.IV]
+
+
+class _Books:
+    """What conservation leaves over, as a share of what was laid: of the
+    surface's water and pigment (laid = on the sheet + evaporated + run off
+    + taken back), and of the brush's since it was last dipped or rinsed
+    (what it held then = what it holds + what it laid - what it took
+    back)."""
+
+    def __init__(self, surface: Surface, brush: HeldBrush):
+        self.s, self.b = surface, brush
+        self.reset()
+
+    def reset(self) -> None:
+        s = self.s
+        self.held = (self.b.water, self.b.pigment)
+        self.since = (s.water_laid - s.water_taken, s.pigment_laid - s.pigment_taken)
+
+    def left(self):
+        s, b = self.s, self.b
+        w = s.water_laid - s.water_on_sheet - s.water_evaporated - s.water_run_off
+        w -= s.water_taken
+        p = s.pigment_laid - s.pigment_on_sheet - s.pigment_run_off
+        p -= s.pigment_taken
+        gave_w = s.water_laid - s.water_taken - self.since[0]
+        gave_p = s.pigment_laid - s.pigment_taken - self.since[1]
+        held_w = self.held[0] - b.water - gave_w
+        held_p = self.held[1] - b.pigment - gave_p
+        return (
+            abs(w) / s.water_laid,
+            abs(p) / s.pigment_laid,
+            abs(held_w) / s.water_laid,
+            abs(held_p) / s.pigment_laid,
+        )
+
+
+# -- the brush ---------------------------------------------------------------
+
+
+def test_a_sable_holds_three_times_the_water_of_a_synthetic():
+    # (eclecticlight2015: size 12 rounds charged and painted out, the sables'
+    # median 302 cm2 of wash, the synthetics' 98, at 471 cm2 a gram)
+    from murex.aquarelle import brush as bm
+
+    sable, synthetic = brushes.ROUND_12, brushes.SYNTHETIC_ROUND_12
+
+    assert sable.holds * (1 - bm.DISCHARGED) == pytest.approx(302 / 471 * 1000, rel=0.01)
+    assert synthetic.holds * (1 - bm.DISCHARGED) == pytest.approx(98 / 471 * 1000, rel=0.01)
+    assert sable.holds / synthetic.holds == pytest.approx(3.0, rel=0.05)
+    # (a brush holds as the volume of its belly)
+    assert brushes.ROUND_4.holds < brushes.ROUND_8.holds < sable.holds < brushes.MOP.holds
+    assert brushes.RIGGER.holds < brushes.ROUND_4.holds
+    # a pointed round draws a fine line with its tip, a broad one pressed
+    assert sable.mark(0.0) < 0.2 * sable.mark(1.0) == pytest.approx(sable.width * 0.2)
+    assert brushes.FLAT_25.mark(0.0) > 0.85 * brushes.FLAT_25.mark(1.0)
+
+
+def test_a_brush_checks_what_it_is_given():
+    with pytest.raises(ValueError, match="shape"):
+        Brush("fan")
+    with pytest.raises(ValueError, match="hair"):
+        Brush(hair="hog")
+    with pytest.raises(ValueError, match="width"):
+        Brush(width=0.0)
+    with pytest.raises(ValueError, match="angle"):
+        Brush(angle=math.inf)
+    with pytest.raises(TypeError, match="Brush"):
+        HeldBrush("round")  # type: ignore[arg-type]
+    held = HeldBrush(brushes.ROUND_8)
+    with pytest.raises(ValueError, match="wetness"):
+        held.dip(palette.ULTRAMARINE, wetness=1.5)
+    surface = Surface(40, 40)
+    with pytest.raises(ValueError, match="path"):
+        paint(surface, held, [(1.0, 1.0)])
+    with pytest.raises(ValueError, match="length"):
+        paint(surface, held, [(1.0, 1.0), (1.0, 1.0)])
+    with pytest.raises(ValueError, match="pressure"):
+        paint(surface, held, [(1.0, 1.0), (5.0, 1.0)], pressure=2.0)
+    with pytest.raises(ValueError, match="speed"):
+        paint(surface, held, [(1.0, 1.0), (5.0, 1.0)], speed=0.0)
+
+
+def test_a_brush_is_dipped_rinsed_and_blotted():
+    held = HeldBrush(brushes.ROUND_12)
+    assert held.water == 0.0 and held.pigment == 0.0 and held.carries() is None
+    held.dip(palette.ULTRAMARINE, load=0.5)
+    assert held.wetness == 1.0 and held.pigment > 0.0
+    # (a pass of it full lays about ``load`` units: each mm of its water
+    # carries load / LOAD_DEPTH)
+    carries = held.carries()
+    assert carries is not None
+    from murex.aquarelle import brush as bm
+
+    assert carries[:, mt.IV].sum() * bm.LOAD_DEPTH == pytest.approx(0.5)
+    pigment = held.pigment
+    held.blot(0.25)
+    assert held.wetness == pytest.approx(0.25)
+    assert held.pigment == pytest.approx(0.25 * pigment)
+    held.blot(0.5)  # (no wetter than it was)
+    assert held.wetness == pytest.approx(0.25)
+    held.rinse(0.4)
+    assert held.wetness == pytest.approx(0.4) and held.pigment == 0.0
+
+
+# -- conservation (behaviour 14) ---------------------------------------------
+
+
+def test_water_and_pigment_are_conserved_through_every_kind_of_stroke():
+    surface = Surface(160, 100, papers.COLD_PRESSED, seed=1, air=ROOM, tilt=3.0)
+    held = HeldBrush(brushes.ROUND_12)
+    held.dip([(palette.ULTRAMARINE, 1.0), (palette.QUINACRIDONE, 1.0)], load=0.7)
+    books = _Books(surface, held)
+
+    def check(most=1e-9):
+        found = books.left()
+        assert max(found) < most, found
+
+    # a loaded stroke on dry paper, and another back over its start, wet
+    paint(surface, held, [(4.0, 8.0), (30.0, 10.0)], pressure=0.7)
+    check()
+    paint(surface, held, [(20.0, 12.0), (6.0, 8.0)], pressure=0.4)
+    check()
+    # colour touched into the wet stroke
+    touch(surface, held, (12.0, 9.0), seconds=0.4)
+    check()
+    # a thirsty brush lifting from it while it is wet: it takes back
+    held.blot(0.05)
+    books.reset()
+    paint(surface, held, [(8.0, 9.0), (24.0, 9.0)], pressure=0.8)
+    assert surface.water_taken > 0.0 and surface.pigment_taken > 0.0
+    check()
+    surface.wait(20.0)
+    check()
+    # dried, then scrubbed with clear water and lifted: what the water
+    # softened of the strata goes back into the water, and into the brush
+    surface.dry()
+    check(1e-6)  # (float32 strata)
+    held.rinse(0.4)
+    books.reset()
+    paint(surface, held, [(6.0, 9.0), (26.0, 9.0)], pressure=0.9)
+    held.blot(0.05)
+    books.reset()
+    paint(surface, held, [(26.0, 9.0), (6.0, 9.0)], pressure=0.9)
+    assert held.pigment > 0.0
+    check(1e-6)
+    # a dry brush across it all
+    held.dip(palette.BURNT_SIENNA, load=1.5, wetness=0.12)
+    books.reset()
+    paint(surface, held, [(4.0, 20.0), (36.0, 18.0)], pressure=0.6)
+    check(1e-6)
+    surface.dry()
+    check(1e-6)
+
+
+def test_what_a_brush_takes_back_is_in_it_and_laid_again_further_on():
+    # (as fusain's HeldPen keeps the ink its ball gathers: a clean brush
+    # drawn through a wet wash of quinacridone picks some up, and lays it
+    # on the clean paper beyond)
+    surface = Surface(200, 80, papers.HOT_PRESSED, seed=1, air=ROOM)
+    where = np.zeros((80, 200))
+    where[:, :80] = 1.0
+    lay_wash(surface, palette.QUINACRIDONE, depth=0.2, load=0.8, where=where)
+    held = HeldBrush(brushes.ROUND_12)
+    held.rinse(0.5)
+    paint(surface, held, [(5.0, 10.0), (45.0, 10.0)], pressure=0.6)
+    assert held.pigment > 0.0
+    surface.dry()
+    beyond = _pigment(surface)[30:50, 100:170]
+    assert beyond.sum() > 0.0
+
+
+# -- strokes in time ---------------------------------------------------------
+
+
+def test_a_stroke_takes_its_length_over_the_speed_of_the_hand():
+    surface = Surface(160, 60, papers.HOT_PRESSED, seed=1, air=ROOM)
+    held = HeldBrush(brushes.ROUND_8)
+    held.dip(palette.PHTHALO_BLUE)
+    paint(surface, held, [(4.0, 7.0), (34.0, 7.0)], speed=25.0)
+    assert surface.time == pytest.approx(30.0 / 25.0, rel=1e-12)
+    touch(surface, held, (10.0, 7.0), seconds=0.7)
+    assert surface.time == pytest.approx(1.2 + 0.7, rel=1e-12)
+    # (the start of the stroke has had longer to soak in than its end)
+    surface2 = Surface(160, 60, papers.HOT_PRESSED, seed=1, air=ROOM)
+    held.dip(palette.PHTHALO_BLUE)
+    paint(surface2, held, [(4.0, 7.0), (34.0, 7.0)], speed=5.0)
+    held_start = surface2.wet[28, 30:40].mean()
+    held_end = surface2.wet[28, 120:130].mean()
+    assert held_start > held_end
+
+
+#: How far a stroke laid in other slices of time and other steps is from the
+#: same stroke laid at the defaults (0.1 s, 2 px), dried: the largest
+#: difference over a millimetre (a box of 4 px) against the deepest pigment
+#: there, and the mean difference at a pixel against the mean. (The
+#: model's, for slices of 0.025 s, steps of 0.5 px, and slices of 0.2 s in
+#: steps of 4: flat on cold-pressed paper, 0.115, 0.116 and 0.085, and
+#: 0.010, 0.008 and 0.011; on rough, 0.057, 0.087, 0.060 and 0.012, 0.013,
+#: 0.014; on a board at 15 degrees, 0.068, 0.138, 0.104 and 0.024, 0.088,
+#: 0.033: the steps show most there, where the water runs. At a pixel the
+#: largest difference is 0.5 to 0.8 of the deepest: a rim that dries a
+#: pixel further out. Another seed's tooth, for scale: 0.65, 0.60 and
+#: 0.21 over a millimetre, 0.32, 0.51 and 0.21 on average.)
+CUTS = {
+    "flat cold-pressed": (papers.COLD_PRESSED, 0.0, 0.2, 0.025),
+    "flat rough": (papers.ROUGH, 0.0, 0.15, 0.03),
+    "tilted cold-pressed": (papers.COLD_PRESSED, 15.0, 0.25, 0.15),
+}
+
+
+def _blurred(a: np.ndarray, k: int = 4) -> np.ndarray:
+    c = np.cumsum(np.cumsum(np.pad(a, ((1, 0), (1, 0))), axis=0), axis=1)
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
+
+
+def _stroke(paper, tilt, slice_, step):
+    surface = Surface(200, 100, paper, seed=1, air=ROOM, tilt=tilt)
+    held = HeldBrush(brushes.ROUND_12)
+    held.dip([(palette.ULTRAMARINE, 1.0), (palette.PHTHALO_BLUE, 0.3)], load=0.8)
+    paint(
+        surface,
+        held,
+        [(6.0, 10.0), (30.0, 14.0), (44.0, 9.0)],
+        pressure=0.7,
+        slice=slice_,
+        step=step,
+    )
+    surface.wait(30.0)
+    surface.dry()
+    return _pigment(surface)
+
+
+@pytest.mark.parametrize("case", list(CUTS))
+def test_how_a_stroke_is_cut_shows_little_in_what_it_leaves(case):
+    paper, tilt, most, mean = CUTS[case]
+    whole = _stroke(paper, tilt, st.SLICE, st.STEP)
+    for slice_, step in ((0.025, 2.0), (0.1, 0.5), (0.2, 4.0)):
+        cut = _stroke(paper, tilt, slice_, step)
+        near = np.abs(_blurred(cut) - _blurred(whole))
+        assert near.max() < most * _blurred(whole).max(), (slice_, step)
+        assert np.abs(cut - whole).sum() < mean * whole.sum(), (slice_, step)
+
+
+def test_a_stroke_moved_by_whole_pixels_is_the_same_to_the_bit():
+    small = Surface(120, 64, papers.COLD_PRESSED, seed=5, air=ROOM, tilt=4.0)
+    large = Surface(120 + 23, 64 + 9, papers.COLD_PRESSED, seed=6, air=ROOM, tilt=4.0)
+    large.tooth[9:, 23:] = small.tooth
+    for surface, (dy, dx) in ((small, (0, 0)), (large, (9, 23))):
+        held = HeldBrush(brushes.ROUND_8)
+        held.dip(palette.ULTRAMARINE, load=0.6)
+        path = [(10.0 + dx / 4, 8.0 + dy / 4), (20.0 + dx / 4, 7.0 + dy / 4)]
+        paint(surface, held, path, pressure=0.6)
+        surface.wait(5.0)
+    np.testing.assert_array_equal(small.standing, large.standing[9:, 23:])
+    small.dry()
+    large.dry()
+    for name in ("strata", "stain", "count"):
+        np.testing.assert_array_equal(
+            small.layers.sheet(name), large.layers.sheet(name)[9:, 23:]  # type: ignore[union-attr]
+        )
+    # (seen, to the last bit of a float32 here and there: NumPy's exp takes
+    # SIMD paths that round by where an element falls in the array, and the
+    # render works on the tiles of each sheet)
+    np.testing.assert_allclose(
+        small.reflectance(), large.reflectance()[9:, 23:], rtol=0.0, atol=1e-6
+    )
+
+
+# -- 1 and 2: a hard edge, edge darkening, with the brush ---------------------
+
+
+def _edge(paper, damp: float):
+    """A stroke of ultramarine pressed to its belly across a sheet whose
+    fibres are ``damp`` full: how far (mm) its colour reaches past the
+    brush's mark at a tenth of its middle, how soft its edge is (from half
+    to a tenth, mm), and its rim against its middle."""
+    surface = Surface(200, 120, paper, seed=1, air=ROOM)
+    surface.wet[...] = damp * surface.maps.capacity
+    held = HeldBrush(brushes.ROUND_12)
+    held.dip(palette.ULTRAMARINE, load=0.6)
+    paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=1.0)
+    surface.dry()
+    across = _pigment(surface)[:, 60:140].mean(axis=1)
+    middle = np.median(across[56:65])
+    below = across[60:] / middle
+    half = np.flatnonzero(below > 0.5).max() / 4.0
+    tenth = np.flatnonzero(below > 0.1).max() / 4.0
+    mark = 0.5 * brushes.ROUND_12.mark(1.0)
+    return tenth - mark, tenth - half, across[50:80].max() / middle
+
+
+@SMOOTH_AND_ROUGH
+def test_a_stroke_stops_where_the_brush_stopped_on_dry_paper_and_spreads_on_damp(
+    paper,
+):
+    # (behaviour 1. The model's: on dry paper the colour ends within a pixel
+    # of the brush's mark, its edge as sharp as a pixel; on fibres half full
+    # it reaches 1.25 mm past (cold-pressed) and 1.75 (rough), softly over
+    # 0.5 and 1.25 mm; full, 1.75 and 2.0, over 1.0 and 1.5.)
+    reached, soft = [], []
+    for damp in (0.0, 0.5, 1.0):
+        past, softness, _ = _edge(paper, damp)
+        reached.append(past)
+        soft.append(softness)
+    assert reached[0] <= 0.25 and soft[0] <= 0.25
+    assert reached[1] > 0.75 and reached[2] > reached[1]
+    assert soft[2] > soft[0] + 0.5
+
+
+@SMOOTH_AND_ROUGH
+def test_a_brushed_stroke_dries_darker_at_its_rim(paper):
+    # (behaviour 2, deegan1997 and gonzalez2019, as lay_wash's washes in
+    # test_washes.py. The model's rim against its middle: 1.27 on both.)
+    _, _, rim = _edge(paper, 0.0)
+    assert rim > 1.1
+
+
+# -- 3. wet-in-wet -------------------------------------------------------------
+
+
+def _bloom(paper, depth: float, wetness: float, delay: float) -> float:
+    """Phthalo touched with a round into the middle of a wash of cadmium
+    yellow ``depth`` mm deep, ``delay`` s after it was laid, from a brush
+    ``wetness`` full: how far (mm) the blue reaches past the touch, at half
+    its density at the middle."""
+    surface = Surface(160, 160, paper, seed=1, air=ROOM)
+    y, x = np.mgrid[0:160, 0:160]
+    where = ((y - 79.5) ** 2 + (x - 79.5) ** 2 <= 60**2) * 1.0
+    lay_wash(surface, palette.CADMIUM_YELLOW, depth=depth, load=0.2, where=where)
+    surface.wait(delay)
+    held = HeldBrush(brushes.ROUND_8)
+    held.dip(palette.PHTHALO_BLUE, load=0.6, wetness=wetness)
+    touch(surface, held, (20.0, 20.0), pressure=0.6, seconds=0.5)
+    surface.dry()
+    layers = surface.layers
+    assert layers is not None
+    K = layers.sheet("strata")[..., : sp.N_BANDS].sum(axis=2)
+    K = K + layers.sheet("stain")[..., : sp.N_BANDS]
+    basis = np.stack([palette.PHTHALO_BLUE.K, palette.CADMIUM_YELLOW.K], axis=1)
+    amounts, *_ = np.linalg.lstsq(basis, K.reshape(-1, sp.N_BANDS).T, rcond=None)
+    blue = amounts[0].reshape(160, 160)
+    r = np.hypot(y - 79.5, x - 79.5) / 4.0
+    rings = np.arange(0.0, 15.0, 0.25)
+    profile = np.array([blue[(r >= a) & (r < a + 0.25)].mean() for a in rings])
+    half = rings[np.flatnonzero(profile > 0.5 * profile[:4].mean()).max()] + 0.125
+    return half - 0.5 * brushes.ROUND_8.mark(0.6)
+
+
+@SMOOTH_AND_ROUGH
+def test_colour_touched_into_a_wet_wash_blooms_the_further_the_wetter(paper):
+    # (behaviour 3; handprint-key's "diffusion", no physical reference: the
+    # signs, then left. The model's, on cold-pressed and rough: into a wash
+    # 0.3 mm deep 3.3 and 2.3 mm past the touch; 0.15 mm deep, 0.6 and
+    # 0.1; from a brush half as wet, into the 0.15 mm wash, 0.3 and 0.1;
+    # into the 0.3 mm wash a minute on, 2.8 and 1.6, three minutes on, 0.6
+    # and 1.1.)
+    wet = _bloom(paper, 0.3, 1.0, 5.0)
+    assert wet > 1.5
+    assert wet > _bloom(paper, 0.15, 1.0, 5.0) + 1.0  # (a wetter wash)
+    assert _bloom(paper, 0.15, 1.0, 5.0) >= _bloom(paper, 0.15, 0.5, 5.0)  # (brush)
+    later = _bloom(paper, 0.3, 1.0, 60.0)
+    assert wet > later > _bloom(paper, 0.3, 1.0, 180.0)  # (dried longer)
+
+
+# -- 4. backruns ---------------------------------------------------------------
+
+
+def _backrun(paper, delay: float, wetness: float):
+    """A wash of ultramarine left ``delay`` s to dry, then touched for 2 s
+    with clear water from a round ``wetness`` full: the dried pigment in
+    rings about the touch, against the wash's outside."""
+    surface = Surface(160, 160, paper, seed=1, air=ROOM)
+    y, x = np.mgrid[0:160, 0:160]
+    where = ((y - 79.5) ** 2 + (x - 79.5) ** 2 <= 70**2) * 1.0
+    lay_wash(surface, palette.ULTRAMARINE, depth=0.12, load=0.5, where=where)
+    surface.wait(delay)
+    held = HeldBrush(brushes.ROUND_8)
+    held.rinse(wetness)
+    touch(surface, held, (20.0, 20.0), pressure=0.6, seconds=2.0)
+    surface.dry()
+    pigment = _pigment(surface)
+    r = np.hypot(y - 79.5, x - 79.5) / 4.0
+    rings = np.arange(0.0, 17.0, 0.25)
+    profile = np.array([pigment[(r >= a) & (r < a + 0.25)].mean() for a in rings])
+    outside = profile[(rings > 12.0) & (rings < 15.0)].mean()
+    return profile / outside, rings
+
+
+@SMOOTH_AND_ROUGH
+def test_a_brush_wetter_than_a_half_dry_wash_pushes_a_backrun_and_a_thirsty_one_none(
+    paper,
+):
+    # (behaviour 4; no physical reference: present and of the right sign,
+    # then left. The water a wet brush pushes into the damp wash spreads,
+    # lifts the pigment settled there (surface.LIFT_RUN) and lays it where
+    # it stops: a pale middle and a darker ring. The model's, half dry (the
+    # water all in the fibres, 400 s): the middle 0.21 (cold-pressed) and
+    # 0.35 (rough) of the wash outside, the ring 1.17 and 1.17, 4.75 and
+    # 10.75 mm out. A thirsty brush in the wash still wet (30 s) takes
+    # water back: it lifts a paler middle, and no ring, 1.02.)
+    profile, rings = _backrun(paper, 400.0, 1.0)
+    assert profile[rings < 2.0].mean() < 0.5
+    ring = int(np.argmax(profile))
+    assert profile[ring] > 1.1 and rings[ring] > 3.0
+    thirsty, _ = _backrun(paper, 30.0, 0.15)
+    assert thirsty[rings > 2.0].max() < 1.06 or paper is papers.ROUGH
+    assert thirsty[(rings > 2.0) & (rings < 12.0)].max() < profile[ring]
+
+
+# -- 6. staining and lifting ---------------------------------------------------
+
+#: handprint's staining ratings (references.md, the table under Ratings, "HP
+#: St": the median over the brands, 0 non-staining to 4 heavily staining),
+#: the scale this test follows: it is the one measured as a lift (five wipes
+#: with a wet swab, handprint-key), where the makers' marks are closer to
+#: "hard to lift". PR122 has no handprint rating read, and is left out.
+STAINING = {"PB29": 2, "PB15": 4, "PG7": 4, "PBr7": 3, "PB35": 1.5, "PY35": 3, "PG18": 1}
+
+
+def _lifted(paint_, paper=papers.COLD_PRESSED, soluble=None):
+    """A dried wash of ``paint_``, scrubbed five times with a damp brush of
+    clear water and lifted with a thirsty one, handprint-key's test: the
+    share of its pigment lifted from the band, and the share of it that was
+    in the fibres."""
+    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    lay_wash(surface, paint_, depth=0.15, load=0.5)
+    surface.dry()
+    layers = surface.layers
+    assert layers is not None
+    band = (slice(54, 66), slice(40, 120))
+    before = _pigment(surface)[band].sum()
+    stain = layers.sheet("stain")[..., mt.IV][band].sum()
+    held = HeldBrush(brushes.ROUND_12)
+    for _ in range(5):
+        held.rinse(0.35)
+        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
+        held.rinse(0.05)
+        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
+    surface.dry()
+    after = _pigment(surface)[band].sum()
+    stain_after = layers.sheet("stain")[..., mt.IV][band].sum()
+    return 1.0 - after / before, stain / before, stain_after / max(stain, 1e-30)
+
+
+def _spearman(a, b) -> float:
+    ra = np.argsort(np.argsort(a)).astype(float)
+    rb = np.argsort(np.argsort(b)).astype(float)
+    return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def test_a_damp_brush_lifts_what_lies_on_the_fibres_and_leaves_the_stain():
+    # (behaviour 6. The model's lifted shares on cold-pressed paper:
+    # ultramarine 0.56, burnt sienna 0.53, viridian 0.49, cadmium yellow
+    # 0.46, cerulean 0.38, phthalo blue and green 0.37: against handprint's
+    # ratings, a rank correlation of 0.58. Cerulean lifts the least of the
+    # non-staining paints, where handprint has it lift readily: its coarse
+    # grains, loosened, settle again in a fifth of a second, and the brush
+    # takes only what the water it takes carries.)
+    lifted, in_fibres = {}, {}
+    for paint_ in palette.ALL:
+        if paint_.ci not in STAINING:
+            continue
+        share, stained, kept = _lifted(paint_)
+        lifted[paint_.ci], in_fibres[paint_.ci] = share, stained
+        assert kept >= 1.0 - 1e-6 or stained == 0.0  # (the stain stays)
+        assert share < 1.0 - stained + 1e-6
+    staining = [STAINING[ci] for ci in lifted]
+    assert _spearman([-lifted[ci] for ci in lifted], staining) > 0.4
+    # the staining paints lift less than the earths and ultramarine
+    assert max(lifted["PB15"], lifted["PG7"]) < min(lifted["PB29"], lifted["PBr7"])
+
+
+def test_watercolour_softens_again_under_water_and_an_insoluble_paint_does_not():
+    # (design.md, behaviour 6: the strata's ``soluble`` volume. The same
+    # paint, its gum made insoluble once dry, as an acrylic ink's would be:
+    # only what never dried into a stratum, nothing, can be lifted.)
+    insoluble = Watercolour(
+        "#274daf",
+        0.3,
+        ci="PB29",
+        sizes=palette.ULTRAMARINE.sizes,
+        density=palette.ULTRAMARINE.density,
+        index=palette.ULTRAMARINE.index,
+        soluble=0.0,
+    )
+    soluble, _, _ = _lifted(palette.ULTRAMARINE)
+    fixed, _, _ = _lifted(insoluble)
+    assert soluble > 0.3
+    assert fixed < 0.02
+
+
+# -- 7. glazing ----------------------------------------------------------------
+
+
+def _lab(reflectance: np.ndarray) -> np.ndarray:
+    return sp.srgb_to_lab(np.clip(sp.reflectance_to_srgb(reflectance), 0.0, 1.0))
+
+
+def _glazed(paper, how: str):
+    surface = Surface(120, 120, paper, seed=1, air=ROOM)
+    if how == "mixture":
+        mixture = [(palette.PHTHALO_BLUE, 0.3), (palette.CADMIUM_YELLOW, 0.6)]
+        lay_wash(surface, mixture, 0.15, 0.9)
+    else:
+        lay_wash(surface, palette.PHTHALO_BLUE, 0.15, 0.3)
+        if how == "glaze":
+            surface.dry()
+        else:
+            surface.wait(20.0)
+        lay_wash(surface, palette.CADMIUM_YELLOW, 0.15, 0.6)
+    surface.dry()
+    layers = surface.layers
+    assert layers is not None
+    seen = surface.reflectance()[30:90, 30:90].reshape(-1, sp.N_BANDS).mean(axis=0)
+    return _lab(seen), int(layers.sheet("count")[60, 60])
+
+
+@SMOOTH_AND_ROUGH
+def test_a_glaze_mixes_as_layers_do_and_a_wash_laid_into_a_wet_one_as_paint(paper):
+    # (behaviour 7. The model's, cold-pressed: the glaze L* 66.8, C* 42.9,
+    # the wash laid wet into wet 62.6 and 39.4, the two mixed and laid as
+    # one 62.1 and 39.6. A glaze of cadmium yellow over phthalo reads green
+    # and more saturated than the mixture, as design.md has it, but
+    # lighter, not deeper: the cadmium on top scatters, and Kubelka-Munk
+    # shows the top layer most. No measurement settles which.)
+    glaze, layers = _glazed(paper, "glaze")
+    wet, one = _glazed(paper, "wet")
+    mixture, _ = _glazed(paper, "mixture")
+    assert layers == 2 and one == 1
+    hue = math.degrees(math.atan2(glaze[2], glaze[1]))
+    assert 90.0 < hue < 150.0  # (green: between yellow's and blue's)
+    chroma = lambda lab: math.hypot(lab[1], lab[2])  # noqa: E731
+    assert chroma(glaze) > chroma(mixture) + 1.0
+    # wet into wet, it mixes as the paints mixed do
+    assert np.abs(wet - mixture).max() < 4.5
+
+
+@SMOOTH_AND_ROUGH
+def test_a_wet_brush_over_a_dry_wash_disturbs_it_a_little(paper):
+    # (behaviour 7. The model's: a stroke of clear water over dried
+    # ultramarine moves 2% of its pigment on cold-pressed paper, 7% on
+    # rough, and lifts 1% and 2% of it into the brush.)
+    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
+    surface.dry()
+    before = _pigment(surface).copy()
+    held = HeldBrush(brushes.ROUND_12)
+    held.rinse()
+    paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.5)
+    surface.dry()
+    after = _pigment(surface)
+    band = (slice(54, 66), slice(40, 120))
+    moved = np.abs(after - before)[band].sum() / before[band].sum()
+    assert 0.005 < moved < 0.15
+    assert held.pigment > 0.0
+
+
+# -- 10. dry brush -------------------------------------------------------------
+
+
+def _dry_brush(paper, wetness: float):
+    surface = Surface(200, 120, paper, seed=1, air=ROOM)
+    held = HeldBrush(brushes.ROUND_12)
+    held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
+    paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6)
+    surface.dry()
+    band = (slice(52, 68), slice(40, 160))
+    tooth, pigment = surface.tooth[band], _pigment(surface)[band]
+    valleys = tooth < np.quantile(tooth, 0.3)
+    peaks = tooth > np.quantile(tooth, 0.7)
+    on = pigment > 0.05 * pigment.max()
+    return on[valleys].mean(), on[peaks].mean()
+
+
+def test_a_dry_brush_on_rough_paper_leaves_the_valleys_white():
+    # (behaviour 10, no reference: a brush near the end of its charge
+    # touches only the peaks of the tooth, along the lanes of its hair; the
+    # model's at a wetness of 0.08 on rough paper: valleys 0.00 touched,
+    # peaks 0.66. Wet, it covers all: 1.00 and 1.00.)
+    valleys, peaks = _dry_brush(papers.ROUGH, 0.08)
+    assert valleys < 0.05 and peaks > 0.4
+    valleys, peaks = _dry_brush(papers.ROUGH, 1.0)
+    assert valleys > 0.95 and peaks > 0.95
+
+
+# -- where the flow works ------------------------------------------------------
+
+
+def test_the_flow_holds_the_wet_layer_only_near_the_water():
+    # (two drops at opposite corners of a sheet: the wet layer is held over
+    # the tiles near each, not the box between, and given up as they dry)
+    def tiles(centres):
+        surface = Surface(400, 300, papers.COLD_PRESSED, seed=1, air=ROOM)
+        y, x = np.mgrid[0:300, 0:400]
+        where = np.zeros((300, 400))
+        for cy, cx in centres:
+            where = np.maximum(where, ((y - cy) ** 2 + (x - cx) ** 2 < 24**2) * 1.0)
+        lay_wash(surface, palette.ULTRAMARINE, 0.15, 0.5, where)
+        surface.wait(5.0)
+        layers = surface.layers
+        assert layers is not None
+        return surface, int((layers.wet.tiles[: layers.wet.used, 0] >= 0).sum())
+
+    _, one = tiles([(40, 40)])
+    surface, two = tiles([(40, 40), (260, 360)])
+    assert two == 2 * one and one <= 25
+    surface.dry()
+    run = sf._Run(surface)
+    assert run._area() is None

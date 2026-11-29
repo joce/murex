@@ -19,8 +19,20 @@ It imports only the shared modules: ``docs/aquarelle/design.md`` says what
 comes next (the wet brush, inks, pens, markers, gouache).
 """
 
-from . import palette
+from . import brushes, palette
+from .brush import Brush, HeldBrush
 from .paint import Watercolour
+from .stroke import paint, touch
 from .wash import lay_wash, matter_of
 
-__all__ = ["Watercolour", "lay_wash", "matter_of", "palette"]
+__all__ = [
+    "Brush",
+    "HeldBrush",
+    "Watercolour",
+    "brushes",
+    "lay_wash",
+    "matter_of",
+    "paint",
+    "palette",
+    "touch",
+]
