@@ -30,12 +30,8 @@ def _pigment(surface: Surface) -> np.ndarray:
     """The pigment on each pixel once dry: in its strata and its stain."""
     layers = surface.layers
     assert layers is not None
-    out = np.zeros((surface.height, surface.width))
-    y0, x0, y1, x1 = layers.box
-    out[y0:y1, x0:x1] = (
-        layers.strata[..., mt.IV].sum(axis=-1) + layers.stain[..., mt.IV]
-    )
-    return out
+    strata, stain = layers.sheet("strata"), layers.sheet("stain")
+    return strata[..., mt.IV].sum(axis=-1) + stain[..., mt.IV]
 
 
 def _dried(paint, paper=papers.COLD_PRESSED, radius=10.0, load=0.5, size=30.0, seed=1):
@@ -173,11 +169,8 @@ def test_in_a_mixture_the_granulating_pigment_parts_from_the_other():
     surface, r = _dried(mixture)
     layers = surface.layers
     assert layers is not None
-    y0, x0, y1, x1 = layers.box
-    K = np.zeros((surface.height, surface.width, sp.N_BANDS))
-    K[y0:y1, x0:x1] = (
-        layers.strata[..., : sp.N_BANDS].sum(axis=2) + layers.stain[..., : sp.N_BANDS]
-    )
+    strata, stain = layers.sheet("strata"), layers.sheet("stain")
+    K = strata[..., : sp.N_BANDS].sum(axis=2) + stain[..., : sp.N_BANDS]
     # how much of each there is: the absorption, as a sum of the two's
     basis = np.stack([palette.ULTRAMARINE.K, palette.QUINACRIDONE.K], axis=1)
     within = r < 8.0

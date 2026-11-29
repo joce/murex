@@ -166,6 +166,14 @@ def heavy_share(speed: float) -> float:
     return math.log(speed / FINE_BELOW) / math.log(HEAVY_ABOVE / FINE_BELOW)
 
 
+def heavy_shares(speeds: np.ndarray) -> np.ndarray:
+    """:func:`heavy_share` of each of ``speeds`` (mm/s), as an array."""
+    speeds = np.asarray(speeds, dtype=np.float64)
+    with np.errstate(divide="ignore"):
+        ramp = np.log(np.maximum(speeds, 1e-300) / FINE_BELOW)
+    return np.clip(ramp / math.log(HEAVY_ABOVE / FINE_BELOW), 0.0, 1.0)
+
+
 def passes(diameter: float) -> float:
     """The share of particles ``diameter`` um across that go into a paper's
     fibres with the water: :data:`PASS_MOST` of those below a tenth of its

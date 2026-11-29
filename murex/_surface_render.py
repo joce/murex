@@ -37,67 +37,102 @@ if TYPE_CHECKING:  # pragma: no cover
 N = sp.N_BANDS
 
 
+#: Tiles rendered at a time (bounds the memory a render takes).
+BATCH = 256
+
+
 def reflectance(s: Surface) -> np.ndarray:
     """See :meth:`murex.Surface.reflectance`."""
-    from .surface import FILL_DEPTH, STRATA
+    from .surface import gather, scatter
 
     out = np.empty((s.height, s.width, N), np.float32)
     out[...] = s.maps.reflectance
     layers = s.layers
     if layers is None:
         return out
-    y0, x0, y1, x1 = layers.box
-    box = (slice(y0, y1), slice(x0, x1))
-    R = s.maps.reflectance[box].astype(np.float64)
+    held = layers.held
+    places = np.flatnonzero(held.tiles[: held.used, 0] >= 0)
+    if places.size == 0:
+        return out
+    shape = s._standing.shape
+    padded = np.zeros((*shape, N), np.float32)
+    padded[: s.height, : s.width] = out
+    cap = np.ones(shape, np.float64)
+    cap[: s.height, : s.width] = s.maps.capacity
+    for first in range(0, places.size, BATCH):
+        batch = places[first : first + BATCH]
+        tiles = held.tiles[batch]
+        R = gather(padded, tiles).astype(np.float64)
+        _batch(s, layers, batch, tiles, R, gather(cap, tiles))
+        scatter(padded, tiles, R.astype(np.float32))
+    return padded[: s.height, : s.width].copy()
+
+
+def _batch(s: Surface, layers, batch, tiles, R, cap) -> None:
+    """Lay what is held over the tiles ``tiles`` (places ``batch`` of the
+    strata's pool) on their reflectance ``R``, in place."""
+    from .surface import FILL_DEPTH, STRATA, gather
+
+    wet_places = layers.wet.slot[tiles[:, 0], tiles[:, 1]]
+    has_wet = wet_places >= 0
+    shape = R.shape[:3]
+
+    def wet_part(a):
+        """The wet layer's array ``a`` over the tiles (zeros where none)."""
+        out = np.zeros((*shape, a.shape[-1]))
+        out[has_wet] = a[wet_places[has_wet]]
+        return out
+
+    wet_w = gather(s._wet, tiles)
+    h = gather(s._standing, tiles)
     # the stain, in the fibres: wet as far as they are full
-    stain = layers.stain[..., : mt.SHARED_PACK].astype(np.float64)
+    stain = layers.stain[batch][..., : mt.SHARED_PACK].astype(np.float64)
     if layers.soaked is not None:
-        stain = stain + layers.soaked[..., : mt.SHARED_PACK]
-    full = np.clip(s.wet[box] / s.maps.capacity[box], 0.0, 1.0)
-    scatter = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
-    _lay(R, stain, stain[..., mt.IV] > 0.0, scatter)
+        stain = stain + wet_part(layers.soaked)[..., : mt.SHARED_PACK]
+    full = np.clip(wet_w / cap, 0.0, 1.0)
+    sigma = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
+    _lay(R, stain, stain[..., mt.IV] > 0.0, sigma)
     # what is buried
     if layers.buried is not None:
-        B = layers.buried.astype(np.float64)
-        up, down, through = B[:, :, 0], B[:, :, 1], B[:, :, 2]
-        R = up + through * through * R / (1.0 - down * R)
+        B = layers.buried[batch].astype(np.float64)
+        up, down, through = B[..., 0, :], B[..., 1, :], B[..., 2, :]
+        R[...] = up + through * through * R / (1.0 - down * R)
     # the strata
+    count = layers.count[batch]
+    strata = layers.strata[batch]
     for k in range(STRATA):
-        on = layers.count > k
+        on = count > k
         if on.any():
-            stratum = layers.strata[:, :, k].astype(np.float64)
+            stratum = strata[..., k, :].astype(np.float64)
             _lay(R, stratum, on, stratum[..., mt.IS])
     # the wet layer
-    h = s.standing[box]
-    full = np.clip(h / FILL_DEPTH + s.wet[box] / s.maps.capacity[box], 0.0, 1.0)
+    full = np.clip(h / FILL_DEPTH + wet_w / cap, 0.0, 1.0)
     # (what lies on top and meets the air: the top stratum, or the pigment
     # settled and still wet where there is any, as far as no water fills it)
-    top = np.zeros((*layers.shape, mt.SHARED_PACK))
-    counted = layers.count > 0
+    top = np.zeros((*shape, mt.SHARED_PACK))
+    counted = count > 0
     if counted.any():
-        last = np.maximum(layers.count.astype(np.intp) - 1, 0)[..., None, None]
-        top = np.take_along_axis(layers.strata, last, axis=2)[:, :, 0, : mt.SHARED_PACK]
+        last = np.maximum(count.astype(np.intp) - 1, 0)[..., None, None]
+        top = np.take_along_axis(strata, last, axis=3)[..., 0, : mt.SHARED_PACK]
         top = top.astype(np.float64)
     bare = 1.0 - np.clip(h / FILL_DEPTH, 0.0, 1.0)
     classes = layers.wet_classes()
-    if classes:
-        wet = np.zeros((*layers.shape, mt.WET_PACK))
-        scatter = np.zeros(layers.shape)
-        settled_all = np.zeros((*layers.shape, mt.SHARED_PACK))
+    if classes and has_wet.any():
+        wet = np.zeros((*shape, mt.WET_PACK))
+        sigma = np.zeros(shape)
+        settled_all = np.zeros((*shape, mt.SHARED_PACK))
         for c in classes:
-            suspended, settled = layers.suspended[c], layers.settled[c]
-            assert suspended is not None and settled is not None
+            suspended = wet_part(layers.suspended[c])
+            settled = wet_part(layers.settled[c])
             wet += suspended + settled
             settled_all += settled[..., : mt.SHARED_PACK]
-            scatter += suspended[..., mt.ISW]
-            scatter += full * settled[..., mt.ISW] + (1.0 - full) * settled[..., mt.IS]
-        _lay(R, wet, wet[..., mt.IV] > 0.0, scatter)
+            sigma += suspended[..., mt.ISW]
+            sigma += full * settled[..., mt.ISW] + (1.0 - full) * settled[..., mt.IS]
+        _lay(R, wet, wet[..., mt.IV] > 0.0, sigma)
         lying = settled_all[..., mt.IV] > 0.0
         top[lying] = settled_all[lying]
         bare = np.where(lying, 1.0 - full, bare)
     _surface(R, top, bare)
-    out[box] = R
-    return out
 
 
 def _surface(R: np.ndarray, top: np.ndarray, bare: np.ndarray) -> None:

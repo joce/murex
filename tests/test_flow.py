@@ -48,18 +48,12 @@ def _matter(load: float = 1.0) -> np.ndarray:
 
 def _state(surface: Surface) -> list[np.ndarray]:
     """Everything a surface holds that the flow changes, over the whole
-    sheet (the layers are held over a box of it)."""
+    sheet (the layers are held over tiles of it)."""
     layers = surface.layers
     assert layers is not None
-    y0, x0, y1, x1 = layers.box
-    held = [layers.strata, layers.stain]
-    held += [a for a in layers.suspended + layers.settled if a is not None]
-    placed = []
-    for a in held:
-        whole = np.zeros((surface.height, surface.width, *a.shape[2:]), a.dtype)
-        whole[y0:y1, x0:x1] = a
-        placed.append(whole)
-    return [surface.standing, surface.wet, *placed]
+    names = ["strata", "stain"]
+    names += [f"{what}{c}" for what in ("suspended", "settled") for c in layers.wet_classes()]
+    return [surface.standing, surface.wet, *(layers.sheet(name) for name in names)]
 
 
 def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
@@ -71,9 +65,12 @@ def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
 
 def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
     assert _flow.N == sp.N_BANDS == _flow.compiled_bands()
-    assert mt.WET_PACK == sp.N_BANDS + 7 and mt.STRATUM_PACK == sp.N_BANDS + 8
-    # (a stratum takes the first parts of the wet layer's pack as they are)
-    assert mt.SHARED_PACK == mt.IMIR + 1 <= mt.ISET
+    assert mt.WET_PACK == sp.N_BANDS + 7 and mt.STRATUM_PACK == sp.N_BANDS + 10
+    # (a stratum takes the whole of the wet layer's pack as it is, so that
+    # water taking it up again finds its particles as they were)
+    assert mt.SHARED_PACK == mt.WET_PACK == mt.IPASS + 1 == mt.IALC
+    # (the tile the kernels were compiled with is the surface's)
+    assert _flow.compiled_tile() == sf.TILE and sf.TILE % _flow.CHUNK == 0
 
 
 def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch):
@@ -169,12 +166,13 @@ def test_a_fourth_stratum_buries_the_first_and_is_seen_as_it_was():
     seen = surface.reflectance()
     layers = surface.layers
     assert layers is not None and layers.buried is None
-    assert (layers.count == 3).all()
+    assert (layers.sheet("count") == 3).all()
     # the bottom stratum baked, by hand, where the fourth would go: the same
     every = (np.arange(30)[:, None], np.arange(40)[None, :])
     where = tuple(np.broadcast_arrays(*every))
-    sf._bake(layers, (where[0].ravel(), where[1].ravel()))
-    layers.count[...] = 2
+    at = layers.held.at(where[0].ravel(), where[1].ravel())
+    sf._bake(layers, at)
+    layers.count[at] = 2
     np.testing.assert_allclose(surface.reflectance(), seen, atol=2e-6)
 
 
@@ -387,14 +385,13 @@ def test_the_wet_edge_dries_faster_than_the_middle():
     surface.lay_water(0.1, _disc(surface, 7.0))
     surface.wait(1.0)
     run = sf._Run(surface)
-    box = run._box()
-    assert box is not None
-    work = sf._Work(run, box)
-    counts, boost = np.empty(work.h.shape), np.empty(work.h.shape)
-    _flow.vapour_rows(work.h, work.w, sf.DRY, run.reach, counts)
-    _flow.vapour_columns(counts, run.reach, sf.EDGE_GAIN, boost)
-    middle = boost[box[0].stop // 2 - box[0].start, box[1].stop // 2 - box[1].start]
-    assert middle == 1.0
+    area = run._area()
+    assert area is not None
+    counts, boost = np.zeros(surface._standing.shape), np.zeros(surface._standing.shape)
+    h, w = surface._standing, surface._wet
+    _flow.vapour_rows(h, w, sf.DRY, run.reach, area.lines, counts)
+    _flow.vapour_columns(counts, run.reach, sf.EDGE_GAIN, 80, False, area.chunks, boost)
+    assert boost[40, 40] == 1.0
     assert boost.max() > 1.5
     # a sheet wet all over dries evenly, at the air's rate
     whole = Surface(20, 20, papers.HOT_PRESSED, seed=1, air=ROOM)
