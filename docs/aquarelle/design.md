@@ -468,8 +468,13 @@ Where the model above left a choice, round 1 made it so
   the water's as far as water fills what lies on top, the skin's as far as
   it meets the air: ramps. A paint's colour is how a unit of it looks dry
   (deborah2022's are dried paint-outs), so its absorption is solved for
-  that colour seen under its skin. Read wet after 45 s with water still
-  standing, as handprint read its swatches "still glistening", the palette
+  that colour seen under its skin (the smoothest body that shows it, by
+  Burns' method, as `murex.spectral` reconstructs a spectrum from a
+  colour). So solved, a paint dried thinner or thicker comes within 5.0
+  a*b* units on average of deborah2022's four bands at the same L*, where
+  it came within 12.6 with the white added over the colour. Read wet after
+  45 s with water still standing, as handprint read its swatches "still
+  glistening", the palette
   shifts by +5.5 to +6.3 L* and -9.9 to -10.8 C* on average on hot-pressed,
   cold-pressed and rough paper (handprint's rows for these paints: +3.5 and
   -11.5; its 75 paints: +2.3 and -10.7), 3.8 to 4.1 CIELAB units from

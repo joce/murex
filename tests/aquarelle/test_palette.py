@@ -2,7 +2,7 @@
 make the paints settle, stain and change on drying in the order the
 references give."""
 
-# cspell:ignore bohren hostaperm lekner openstax dryingshift twomey
+# cspell:ignore bohren hostaperm IMIR lekner openstax dryingshift twomey
 
 import csv
 from pathlib import Path
