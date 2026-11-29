@@ -3,6 +3,7 @@ paper soaks into its fibres and evaporates as the clock runs, until it is
 dry; it is conserved, and it measures the same in millimetres and seconds
 at every scale and however a wait is cut."""
 
+import itertools
 import math
 
 import numpy as np
@@ -173,7 +174,9 @@ def _soaked(sizing: float, seconds: float, **changes) -> float:
 
 def test_sizing_slows_soaking_in():
     shares = [_soaked(sizing, 5.0) for sizing in (0.0, 0.25, 0.5, 0.75, 0.9, 1.0)]
-    assert shares == sorted(shares, reverse=True)
+    # (each no more than the one before, to rounding: the least sized two
+    # take it all in, and stand level as it goes)
+    assert all(b <= a + 1e-12 for a, b in itertools.pairwise(shares))
     # (all of it, but what 5 s evaporated from the fibres)
     all_in = (0.3 - 5.0 * ROOM.rate) / papers.COLD_PRESSED.capacity
     assert shares[0] == pytest.approx(all_in, rel=1e-5)

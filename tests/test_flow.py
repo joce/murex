@@ -47,12 +47,19 @@ def _matter(load: float = 1.0) -> np.ndarray:
 
 
 def _state(surface: Surface) -> list[np.ndarray]:
-    """Everything a surface holds that the flow changes."""
+    """Everything a surface holds that the flow changes, over the whole
+    sheet (the layers are held over a box of it)."""
     layers = surface.layers
     assert layers is not None
-    held = [surface.standing, surface.wet, layers.strata, layers.stain]
+    y0, x0, y1, x1 = layers.box
+    held = [layers.strata, layers.stain]
     held += [a for a in layers.suspended + layers.settled if a is not None]
-    return held
+    placed = []
+    for a in held:
+        whole = np.zeros((surface.height, surface.width, *a.shape[2:]), a.dtype)
+        whole[y0:y1, x0:x1] = a
+        placed.append(whole)
+    return [surface.standing, surface.wet, *placed]
 
 
 def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
@@ -108,8 +115,7 @@ def test_a_wash_moved_by_whole_pixels_is_the_same_to_the_bit():
         _wash(surface, 0.2, 3.5, centre)
         surface.wait(12.0)
     for a, b in zip(_state(small), _state(large), strict=True):
-        if a.shape[:2] == small.standing.shape:
-            np.testing.assert_array_equal(a, b[9:, 23:])
+        np.testing.assert_array_equal(a, b[9:, 23:])
     small.dry()
     large.dry()
     np.testing.assert_array_equal(small.reflectance(), large.reflectance()[9:, 23:])
@@ -249,9 +255,11 @@ def test_a_bead_at_the_foot_of_a_tilted_wash_breaks_through_and_runs_off():
 
 def test_a_tilted_wash_measures_the_same_at_every_scale():
     # (the bounds: how the bead's first water breaks through, and so how
-    # much runs off, is the least alike: 59, 80 and 55 uL at 2, 4 and 8
-    # px/mm, of 152 laid, and so the water still standing a minute on, 65,
-    # 46 and 68 uL; how a wait is cut moves them as much)
+    # much runs off, is the least alike: 65, 73 and 58 uL at 2, 4 and 8
+    # px/mm, of 160 laid, and so the water still standing a minute on, 60,
+    # 53 and 67 uL: -21% and +27% at most. A drip's front goes on a pixel a
+    # sweep of the water at most, and finer pixels hold it back more. How
+    # a wait is cut moves them less: see below.)
     found = []
     for px in (2.0, 4.0, 8.0):
         surface = _graded(px)
@@ -260,8 +268,8 @@ def test_a_tilted_wash_measures_the_same_at_every_scale():
         )
     deepest, run_off, standing = np.array(found).T
     assert deepest == pytest.approx(deepest[1], rel=0.05)
-    assert run_off == pytest.approx(run_off[1], rel=0.4)
-    assert standing == pytest.approx(standing[1], rel=0.5)
+    assert run_off == pytest.approx(run_off[1], rel=0.3)
+    assert standing == pytest.approx(standing[1], rel=0.4)
 
 
 def test_an_unsized_paper_drinks_at_once_and_a_sized_one_lets_it_stand():
@@ -305,10 +313,13 @@ def test_the_front_from_a_full_edge_goes_at_lucas_washburn_s_coefficient(
     px, monkeypatch
 ):
     # (das2019's 3.8 mm/s**0.5, walji2016's square root of the time: the
-    # fibres at the edge kept full, through Surface.wait itself. Within
-    # 10%: the model's is 3.52 at 4 px/mm and 3.63 at 8, a step at its
-    # longest moving the front a pixel's 0.15 at most, WICK_COURANT; at a
-    # tenth of that it is 3.66 and 3.71, the pixels' own error.)
+    # fibres at the edge kept full, through Surface.wait itself, the front
+    # measured when it is 13 and 22 mm out, 50 to 180 pixels. The model's
+    # coefficient at 36 s: 3.60 at 4 px/mm (-5.4%) and 3.67 at 8 (-3.4%),
+    # a step at its longest moving the front a quarter of a pixel,
+    # WICK_COURANT; at a fifth of that it is 3.68 and 3.72, the pixels' own
+    # error. Its ratio from 9 to 36 s: 2.07 and 2.04, the front still
+    # finding its shape.)
     paper = Paper(sizing=0.0, thickness=1.0, porosity=0.6, fibre_ratio=1.0)
     surface = Surface(int(40 * px), 5, paper, px_per_mm=px, air=DAMP, seed=1)
     cap = surface.maps.capacity[0, 0]
@@ -321,15 +332,13 @@ def test_the_front_from_a_full_edge_goes_at_lucas_washburn_s_coefficient(
     monkeypatch.setattr(sf._Work, "step", kept_full)
     surface.wet[:, :2] = cap
     fronts = []
-    for seconds in (1.0, 4.0):
+    for seconds in (9.0, 36.0):
         surface.wait(seconds - surface.time)
         s = surface.wet[2] / cap
         i = int(np.argmax(s < 0.5))
         fronts.append((i - 1 + (s[i - 1] - 0.5) / (s[i - 1] - s[i])) / px - 2 / px)
-    assert fronts[1] / math.sqrt(4.0) == pytest.approx(sf.WICKING, rel=0.1)
-    # (the square root of the time: 2.14 between 1 and 4 s, the front
-    # still finding its shape at 1 s)
-    assert fronts[1] / fronts[0] == pytest.approx(2.0, rel=0.1)
+    assert fronts[1] / math.sqrt(36.0) == pytest.approx(sf.WICKING, rel=0.1)
+    assert fronts[1] / fronts[0] == pytest.approx(2.0, rel=0.07)
 
 
 def test_water_wicks_further_along_the_fibres():
@@ -373,6 +382,58 @@ def test_the_wet_edge_dries_faster_than_the_middle():
 
 
 # -- time ----------------------------------------------------------------------
+
+
+def _cut(paper, tilt: float, waits: int, seed: int = 1):
+    """A wash of a fine and a heavy pigment 5.5 mm across, 0.2 mm deep,
+    left 60 s in ``waits`` waits, then dried: the surface, the pigment on
+    each pixel, and the water standing at 60 s."""
+    surface = Surface(64, 64, paper, seed=seed, air=ROOM, tilt=tilt)
+    _wash(surface, 0.2, 5.5, load=0.6)
+    for _ in range(waits):
+        surface.wait(60.0 / waits)
+    standing = surface.water_standing
+    surface.dry()
+    held = _state(surface)
+    pigment = held[2][..., mt.IV].sum(axis=-1) + held[3][..., mt.IV]
+    return surface, pigment, standing
+
+
+@pytest.mark.parametrize(
+    ("paper", "tilt", "most", "mean"),
+    [(papers.COLD_PRESSED, 0.0, 0.02, 0.005), (papers.COLD_PRESSED, 15.0, 0.06, 0.03)],
+    ids=["flat", "tilted"],
+)
+def test_how_a_wait_is_cut_shows_little_in_a_dried_wash(paper, tilt, most, mean):
+    # (One wait of 60 s against 10 and 100: each step as long as a wait at
+    # most: a cut changes the steps, and what a step changes hangs a little
+    # on its length. The bounds: the largest difference at a pixel against
+    # the deepest pigment, and the mean against the mean, about three times
+    # the model's at 100 waits: flat, 0.0071 and 0.0015; on a board at 15
+    # degrees, 0.017 and 0.009. On rough paper 0.009 and 0.0025; on xuan
+    # 0.11 and 0.003, at the front of the water in its fibres.)
+    _, whole, _ = _cut(paper, tilt, 1)
+    for waits in (10, 100):
+        _, cut, _ = _cut(paper, tilt, waits)
+        differs = np.abs(cut - whole)
+        assert differs.max() < most * whole.max()
+        assert differs.sum() < mean * whole.sum()
+
+
+def test_how_a_wait_is_cut_shows_little_in_what_runs_off():
+    # A wash on a board at 30 degrees, whose bead breaks through and runs off
+    # the sheet: where its drips run hangs on the last bits of everything
+    # before (a nudge of an ulp changes them), but how much runs off only
+    # as much as another seed's tooth changes it. (The model's: 8.9 uL of
+    # water at 1 wait, 8.8 at 10, 8.1 at 100, -9%; 9.7 on another seed,
+    # +8%. The pigment run off and the water left standing at 60 s, alike.)
+    whole, _, standing = _cut(papers.HOT_PRESSED, 30.0, 1)
+    assert whole.water_run_off > 0.0
+    for waits in (10, 100):
+        cut, _, left = _cut(papers.HOT_PRESSED, 30.0, waits)
+        assert cut.water_run_off == pytest.approx(whole.water_run_off, rel=0.25)
+        assert cut.pigment_run_off == pytest.approx(whole.pigment_run_off, rel=0.25)
+        assert left == pytest.approx(standing, rel=0.25)
 
 
 def test_how_many_steps_a_wait_takes_does_not_hang_on_its_last_bit():

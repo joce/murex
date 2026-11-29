@@ -395,7 +395,11 @@ def _water_line(
     board's tilt and the cube of the depth there (the water levelling), and
     the slope of what it lies on (the paper's relief ``b``, and the board,
     which falls by ``drop`` from each pixel to the next), times ``k`` and
-    the square of the depth, taken upwind (the water running downhill).
+    the square of the depth and the depth at the face, as the levelling
+    has it, so that water whose surface is level does not move; where the
+    slope is too steep for the depth for that to keep the matrix an
+    M-matrix, the depth upwind takes its place, smoothly (the water running
+    downhill).
     Both are open as :func:`_face_open` says. Water deeper than ``pin[2]``
     mm moves as water that deep does: past it the film's flow would be fast
     enough for its inertia, not the paper's drag, to hold it back, and the
@@ -430,8 +434,19 @@ def _water_line(
         m = min(hf, pin[2])  # (the depth the water moves as: see below)
         a[j] = k * cos_tilt * o * hf * m * m
         c = -k * o * m * m * rise
-        cp[j] = max(c, 0.0)
-        cm[j] = max(-c, 0.0)
+        # (the slope's flux, on the depth at the face where that keeps the
+        # matrix an M-matrix, so that water whose surface is level does not
+        # move; where the slope is too steep for the depth, as far upwind as
+        # it must be: a share of it, ``centred``, that goes smoothly to 0)
+        centred = 0.0
+        if inside and c != 0.0:
+            centred = min(2.0 * a[j] / abs(c), 1.0)
+        if c >= 0.0:
+            cp[j] = c * (1.0 - 0.5 * centred)
+            cm[j] = -0.5 * centred * c
+        else:
+            cp[j] = 0.5 * centred * c
+            cm[j] = -c * (1.0 - 0.5 * centred)
     # (solved for the change, so that water with nowhere to go stays to the
     # bit as it is: what the fluxes of the depths at the start take from
     # each pixel)
@@ -685,8 +700,8 @@ def _wick_line(w, ws, cap, diff, power, faces, lower, diag, upper, change):
     conductance ``diff`` there (``dt D / dx2``, D the fibres' diffusivity
     when full, for the face's direction) and how full the fibres are there,
     to ``power`` (the wetter fibres carry water far more readily: the front
-    is sharp), as ``ws`` has them (the water at the start of the step, or a
-    guess at it midway: see ``murex.surface``). Solved for the change, as
+    is sharp), as ``ws`` has them (the water at the start of the step: ``w``
+    itself will do, read before it is written). Solved for the change, as
     the water is: fibres as full as their neighbours stay to the bit as they
     are. Returns whether anything moved."""
     n = w.shape[0]
