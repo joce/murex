@@ -45,8 +45,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   no more than 5% of its soluble part between two times it dries
   (`RUN_LIFTS`): a glaze leaves the layer under it. A deposit drying on
   the strata lies on the top one and joins them as far as its colour and
-  its grains are theirs, each stratum taking back its own part (`JOINS`,
-  `GRAINS`; non-negative least squares): pigment the water lifted from a
+  its grains are theirs, each stratum taking back its own part and its
+  share of what the deposit holds besides (`JOINS`, `GRAINS`;
+  non-negative least squares): pigment the water lifted from a
   wash goes back to it, and a dried clear glaze does not shield the wash
   under it. It reaches a stratum under the top one only through a veil
   (`VEIL`), never through a stratum of another paint; what is left lies

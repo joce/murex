@@ -2459,8 +2459,9 @@ def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:
     """Lay ``new`` (n, CLASSES, SHARED_PACK), what dried of each class, on the
     strata at the places ``held`` of the strata's pool. As far as it is made
     of what the strata there are made of (pigment water lifted from them,
-    laid again: :func:`_joins`), each stratum takes back its own part, as
-    far as the water reaches it; as far as what is left is a negligible
+    laid again: :func:`_joined_parts`), each stratum takes back its own
+    part and its share of what it holds besides, as far as the water
+    reaches it; as far as what is left is a negligible
     trace against the top one (:data:`TRACE`), it joins that one; the rest
     is a stratum of its own on top. Ramps all: a wash's own pigment does not
     lie over it as a stratum to shield it, a glaze of another paint lies as
@@ -2621,11 +2622,12 @@ def _joins(new: np.ndarray, stack: np.ndarray, count: np.ndarray) -> np.ndarray:
     the strata ``stack`` (n, STRATA, STRATUM_PACK), ``count`` of them, from
     the bottom: (n, STRATA), shares of its volume, summing to 1 at most
     (:func:`_joining`)."""
-    volume = new[:, mt.IV]
-    _, joined = _joining(new, stack, count)
+    fit, joined = _joining(new, stack, count)
+    # (each takes its part of the deposit's volume: :func:`_joined_parts`)
+    total = fit.sum(axis=1)
     return np.where(
-        volume[:, None] > 0.0,
-        joined / np.where(volume > 0.0, volume, 1.0)[:, None],
+        total[:, None] > 0.0,
+        joined / np.where(total > 0.0, total, 1.0)[:, None],
         0.0,
     )
 

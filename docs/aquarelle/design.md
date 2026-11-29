@@ -560,7 +560,10 @@ Where the design above left a choice, round 2 made it so
   smoothly as the deposit does); as far as that explains it (a ramp over
   what is left unexplained, from 5% to 25% of it) and its grains are as
   large as theirs (within a factor of 2, none past 4), each stratum takes
-  back its own part, of its own colour. It reaches a stratum under the
+  back its own part, of its own colour, and its share (as large as that
+  part) of what the deposit holds besides, so that a deposit wholly
+  joined gives the stratum all it holds, as it is: a mixture glazed over
+  itself lifts as it does kept apart, within 0.1%. It reaches a stratum under the
   top one only through a veil, strata over it holding 2% of its volume
   (wholly) to 10% (not at all), never through a stratum of another
   paint: ultramarine, burnt sienna and ultramarine again are three

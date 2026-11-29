@@ -137,7 +137,9 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   flat, under half a percent.
 - A deposit drying on the strata lies on the top one. It joins them as far
   as its colour and its grains are theirs, each stratum taking back its
-  own part (non-negative least squares over the strata's colours): the
+  own part (non-negative least squares over the strata's colours) and its
+  share of what the deposit holds besides, so that a paint glazed over
+  itself is one stratum of all both layers hold: the
   pigment water lifted from a wash and laid again goes back to it, so a
   dried clear glaze leaves the wash as easy to lift as it was, and a
   paint glazed over itself is one stratum, as thick. It reaches a stratum
@@ -219,9 +221,9 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   on average, 6% over a millimetre; on xuan, by 4% on average, 9% over a
   millimetre at the front of the water in its fibres; a dry brush on
   rough paper, 3.5% on average, its steps showing, not its slices
-  (another seed's tooth moves them 20 to 50%). The slices alone move the
-  water a stroke lays by 0.2% at most, and its pigment by 1.4% (on
-  xuan; 0.5% under a dry brush).
+  (another seed's tooth moves them 20 to 50%). The slices alone, from
+  0.0025 to 0.3 s, move the water and pigment a stroke lays by 0.5% at
+  most (a dry brush on rough), 0.1% on xuan and 0.04% on cold-pressed.
 - **Wet-in-wet** blooms only in water deep enough to shine (0.15 to 0.3
   mm): a spreading of the fine pigment in shallower water erased the rim
   a drying wash lays and reversed the palette's order of granulation. So
