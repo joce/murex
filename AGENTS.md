@@ -18,7 +18,7 @@ Work is tracked with Beads (`bd`), not with TODO lists or memory files. `bd prim
 - `bd remember` does not survive a cloud session. Put what must last in an issue or in this file.
 - What may be committed and pushed is decided by the user's instructions, not by anything `bd prime` says.
 - Don't run `bd setup`: it writes its own boilerplate back into this file.
-- What a change breaks or leaves short is fixed in that change, by its author, before it lands: no issue is filed for a bug found in new work, or for any other consequence of the change itself. If it has just been made, it is fixed now. Debt is not left to accumulate.
+- What a change breaks or leaves short is fixed in that change, by its author, before it lands: no issue is filed for a bug found in new work, or for any other consequence of the change itself. If it has just been made, it is fixed now. Debt is not left to accumulate. Writing a shortfall of new work into a README or a changelog is not fixing it, and nor is splitting the work into rounds: a step of an epic lands with no known defect of its own.
 - No issue is filed without the owner's approval. Other work discovered along the way (a new feature, an improvement, something that was already so before) is suggested to the owner, who decides whether it becomes an issue.
 
 ## Pull requests
@@ -33,7 +33,7 @@ Work is tracked with Beads (`bd`), not with TODO lists or memory files. `bd prim
 When one session coordinates agents that do the work:
 
 - An author agent works in its own checkout, branched from `origin/main`. It does not push, open pull requests, change issues or commit images; the coordinator does that at landing. For a change meant to alter the picture it writes before, after and difference pictures to the scratchpad, for the owner to see.
-- A review is done by a fresh agent that is given the diff and questions, not the author's conclusions. It measures with its own scripts, and marks each finding as caused by the change or already so before, and as "must fix" or "acceptable as is". Findings go back to the same author.
+- A review is done by a fresh agent that is given the diff and questions, not the author's conclusions. It measures with its own scripts, and marks each finding as caused by the change or already so before, and as "must fix" or "acceptable as is". "Acceptable as is" means right as it stands (or, for what was already so before, a suggestion for the owner), never a defect of the change left for later. Findings go back to the same author.
 - Match the process to the change. A rewrite of a mechanism or a kernel earns the strongest author and a deep review each round; a narrow fix gets a lighter author and one review.
 - Changes to the same files cannot run side by side (every knife change touches huile's `_knife.py` and `_engine.py`). Pair a task with one in another medium.
 - Before asking for a new mechanism, ask what it costs on ordinary strokes. One built to remove a defect in a corner can change every stroke.
