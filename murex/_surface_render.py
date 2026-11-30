@@ -9,10 +9,13 @@ from the paper up (``docs/aquarelle/design.md``, "Rendering").
 - each stratum, from the bottom up, by Kubelka-Munk;
 - the wet layer: the pigment settled and suspended in the water, whose
   scattering is lowered where water fills the gaps between its grains (its
-  ``S_WET``, from refractive indices: :func:`murex.matter.wet_scattering`);
-- on top, where pigment meets the air (not under water), the white light its
-  grains' surfaces send back (their Fresnel reflectance:
-  :func:`murex.matter.mirrors`), the Saunderson correction;
+  ``S_WET``, from refractive indices and sizes:
+  :func:`murex.matter.wet_scattering`);
+- on top, where pigment covers the paper, the surface it is seen through
+  (the Saunderson correction, :func:`murex.matter.seen`): the water's where
+  water fills it, which mirrors the lamp away and holds light in; the
+  matte skin of gum it dries to where it meets the air, which holds more in
+  and sends some white light back;
 - under a lamp, the paper's relief shaded as fusain shades it, and water
   standing on the paper mirroring the lamp as water does (its index gives
   the share).
@@ -37,84 +40,191 @@ if TYPE_CHECKING:  # pragma: no cover
 N = sp.N_BANDS
 
 
+#: Tiles rendered at a time (bounds the memory a render takes).
+BATCH = 256
+
+
 def reflectance(s: Surface) -> np.ndarray:
     """See :meth:`murex.Surface.reflectance`."""
-    from .surface import FILL_DEPTH, STRATA
+    from .surface import gather, scatter
 
     out = np.empty((s.height, s.width, N), np.float32)
     out[...] = s.maps.reflectance
     layers = s.layers
     if layers is None:
         return out
-    y0, x0, y1, x1 = layers.box
-    box = (slice(y0, y1), slice(x0, x1))
-    R = s.maps.reflectance[box].astype(np.float64)
+    # (the tiles where anything is held: strata, or the wet layer)
+    tiles = [
+        pool.tiles[: pool.used][pool.tiles[: pool.used, 0] >= 0]
+        for pool in (layers.held, layers.wet)
+    ]
+    tiles = np.unique(np.concatenate(tiles), axis=0)
+    if tiles.size == 0:
+        return out
+    shape = s._standing.shape
+    padded = np.zeros((*shape, N), np.float32)
+    padded[: s.height, : s.width] = out
+    cap = np.ones(shape, np.float64)
+    cap[: s.height, : s.width] = s.maps.capacity
+    for first in range(0, len(tiles), BATCH):
+        batch = tiles[first : first + BATCH]
+        R = gather(padded, batch).astype(np.float64)
+        _batch(s, layers, batch, R, gather(cap, batch))
+        scatter(padded, batch, R.astype(np.float32))
+    return padded[: s.height, : s.width].copy()
+
+
+def _batch(s: Surface, layers, tiles, R, cap) -> None:
+    """Lay what is held over the tiles ``tiles`` on their reflectance ``R``,
+    in place."""
+    from .surface import FILL_DEPTH, STRATA, gather
+
+    shape = R.shape[:3]
+
+    def part(pool, a):
+        """The pool's array ``a`` over the tiles (zeros where none)."""
+        places = pool.slot[tiles[:, 0], tiles[:, 1]]
+        out = np.zeros((*shape, *a.shape[3:]), a.dtype)
+        out[places >= 0] = a[places[places >= 0]]
+        return out
+
+    def wet_part(a):
+        return part(layers.wet, a).astype(np.float64)
+
+    has_wet = layers.wet.slot[tiles[:, 0], tiles[:, 1]] >= 0
+
+    wet_w = gather(s._wet, tiles)
+    h = gather(s._standing, tiles)
     # the stain, in the fibres: wet as far as they are full
-    stain = layers.stain[..., : mt.SHARED_PACK].astype(np.float64)
+    stain = part(layers.held, layers.stain)[..., : mt.SHARED_PACK].astype(np.float64)
     if layers.soaked is not None:
-        stain = stain + layers.soaked[..., : mt.SHARED_PACK]
-    full = np.clip(s.wet[box] / s.maps.capacity[box], 0.0, 1.0)
-    scatter = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
-    _lay(R, stain, stain[..., mt.IV] > 0.0, scatter)
+        stain = stain + wet_part(layers.soaked)[..., : mt.SHARED_PACK]
+    full = np.clip(wet_w / cap, 0.0, 1.0)
+    sigma = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
+    _lay(R, stain, stain[..., mt.IV] > 0.0, sigma)
     # what is buried
     if layers.buried is not None:
-        B = layers.buried.astype(np.float64)
-        up, down, through = B[:, :, 0], B[:, :, 1], B[:, :, 2]
-        R = up + through * through * R / (1.0 - down * R)
+        # (none where nothing is held: a film that lets all through)
+        B = part(layers.held, layers.buried).astype(np.float64)
+        B[..., 2, :] += (
+            layers.held.slot[tiles[:, 0], tiles[:, 1]][:, None, None, None] < 0
+        )
+        up, down, through = B[..., 0, :], B[..., 1, :], B[..., 2, :]
+        R[...] = up + through * through * R / (1.0 - down * R)
     # the strata
+    count = part(layers.held, layers.count)
+    strata = layers.strata.tiles(layers.held.slot[tiles[:, 0], tiles[:, 1]])
     for k in range(STRATA):
-        on = layers.count > k
+        on = count > k
         if on.any():
-            stratum = layers.strata[:, :, k].astype(np.float64)
+            stratum = strata[..., k, :].astype(np.float64)
             _lay(R, stratum, on, stratum[..., mt.IS])
     # the wet layer
-    h = s.standing[box]
-    full = np.clip(h / FILL_DEPTH + s.wet[box] / s.maps.capacity[box], 0.0, 1.0)
-    # (what lies on top and meets the air: the top stratum, or the pigment
-    # settled and still wet where there is any, as far as no water fills it)
-    top = np.zeros((*layers.shape, mt.SHARED_PACK))
-    counted = layers.count > 0
-    if counted.any():
-        last = np.maximum(layers.count.astype(np.intp) - 1, 0)[..., None, None]
-        top = np.take_along_axis(layers.strata, last, axis=2)[:, :, 0, : mt.SHARED_PACK]
-        top = top.astype(np.float64)
+    full = np.clip(h / FILL_DEPTH + wet_w / cap, 0.0, 1.0)
+    # (what lies on top: the pigment settled and still wet where there is
+    # any, dry as far as no water fills it, then the strata from the top
+    # down, dry as far as no water stands over them; and how much pigment
+    # covers the paper in all, wet or dry)
     bare = 1.0 - np.clip(h / FILL_DEPTH, 0.0, 1.0)
+    over: list[np.ndarray] = []
+    volume = np.zeros(shape)
     classes = layers.wet_classes()
-    if classes:
-        wet = np.zeros((*layers.shape, mt.WET_PACK))
-        scatter = np.zeros(layers.shape)
-        settled_all = np.zeros((*layers.shape, mt.SHARED_PACK))
+    if classes and has_wet.any():
+        wet = np.zeros((*shape, mt.WET_PACK))
+        sigma = np.zeros(shape)
+        settled_all = np.zeros((*shape, mt.SHARED_PACK))
         for c in classes:
-            suspended, settled = layers.suspended[c], layers.settled[c]
-            assert suspended is not None and settled is not None
+            suspended = wet_part(layers.suspended[c])
+            settled = wet_part(layers.settled[c])
             wet += suspended + settled
             settled_all += settled[..., : mt.SHARED_PACK]
-            scatter += suspended[..., mt.ISW]
-            scatter += full * settled[..., mt.ISW] + (1.0 - full) * settled[..., mt.IS]
-        _lay(R, wet, wet[..., mt.IV] > 0.0, scatter)
+            sigma += suspended[..., mt.ISW]
+            sigma += full * settled[..., mt.ISW] + (1.0 - full) * settled[..., mt.IS]
+        _lay(R, wet, wet[..., mt.IV] > 0.0, sigma)
+        volume += wet[..., mt.IV]
         lying = settled_all[..., mt.IV] > 0.0
-        top[lying] = settled_all[lying]
+        over.append(np.where(lying[..., None], settled_all, 0.0))
         bare = np.where(lying, 1.0 - full, bare)
-    _surface(R, top, bare)
-    out[box] = R
-    return out
+    for k in range(STRATA - 1, -1, -1):
+        on = count > k
+        if on.any():
+            stratum = strata[..., k, : mt.SHARED_PACK].astype(np.float64)
+            over.append(np.where(on[..., None], stratum, 0.0))
+            volume += np.where(on, stratum[..., mt.IV], 0.0)
+    kept = layers.buried_skin
+    if kept is None:
+        _surface(R, over, volume, bare)
+        return
+    skin = part(layers.held, kept).astype(np.float64)
+    _surface(R, over, volume, bare, (skin[..., 0], skin[..., 1], 1.0 - skin[..., 2]))
 
 
-def _surface(R: np.ndarray, top: np.ndarray, bare: np.ndarray) -> None:
-    """Where pigment lies on top and meets the air (``top``, its pack, as
-    far as ``bare``), its grains' surfaces send back white light: over what
-    is seen through them, a layer reflecting that much both ways (the
-    Saunderson correction, :func:`murex.matter.mirrors`). In place."""
+def _skins(
+    packs: list[np.ndarray], skin: np.ndarray, index: np.ndarray, open_: np.ndarray
+) -> np.ndarray:
+    """Add to ``skin`` (the share of the surface under a skin) and ``index``
+    (that share times the skin's index) what each of ``packs`` brings, from
+    the top down, as far as it covers what those over it leave ``open_``
+    (1 - exp(-V / COVER) of it, :data:`murex.matter.COVER`), in place; return
+    what they leave open. A chain worked out apart (a stratum baked into
+    what is buried, say: its ``skin``, ``index`` and ``open_`` from zeros
+    and ones) is seen under the rest as ``skin += open_rest * skin_apart``,
+    ``index += open_rest * index_apart``, ``open_rest * open_apart``."""
     from .matter import COVER
 
-    vol = top[..., mt.IV]
-    on = (vol > 0.0) & (bare > 0.0)
+    for pack in packs:
+        vol = pack[..., mt.IV]
+        has = vol > 0.0
+        if not has.any():
+            continue
+        covered = np.where(has, -np.expm1(-vol / COVER), 0.0)
+        n = np.where(has, pack[..., mt.IMIR] / np.where(has, vol, 1.0), 0.0)
+        share = open_ * covered * (n > 0.0)
+        skin += share
+        index += share * n
+        open_ = open_ * (1.0 - covered)
+    return open_
+
+
+def _surface(
+    R: np.ndarray,
+    over: list[np.ndarray],
+    volume: np.ndarray,
+    bare: np.ndarray,
+    buried: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+) -> None:
+    """Where pigment covers the paper (``volume`` of it, wet or dry, and
+    what is ``buried``: its ``skin``, ``index`` and ``open_`` as
+    :func:`_skins` gives them), it is seen through its own surface (the
+    Saunderson correction, :func:`murex.matter.seen`): the water's as far as
+    water fills what lies on top (``over``, its packs from the top down),
+    the skin of gum it dries to as far as it is ``bare`` to the air, each
+    layer as far as it covers the pixel and those over it leave it bare (a
+    ramp with its volume: a thin glaze leaves the surface of what is under
+    it). Water's surface holds light in and mirrors the lamp away; a dried
+    paint's holds a third more in and sends some of the lamp to the eye. In
+    place."""
+    from .matter import COVER
+
+    skin = np.zeros(bare.shape)
+    index = np.zeros(bare.shape)
+    open_ = _skins(over, skin, index, np.ones(bare.shape))
+    covered = -np.expm1(-volume / COVER)
+    if buried is not None:
+        skin += open_ * buried[0]
+        index += open_ * buried[1]
+        covered = covered + (1.0 - covered) * (1.0 - buried[2])
+    on = covered > 0.0
     if not on.any():
         return
-    covered = 1.0 - np.exp(-vol[on] / COVER)
-    rho = (bare[on] * covered * top[on][:, mt.IMIR] / vol[on])[:, None]
-    seen = R[on]
-    R[on] = rho + (1.0 - rho) ** 2 * seen / (1.0 - rho * seen)
+    covered = covered[on]
+    filled = 1.0 - bare[on]
+    dry = bare[on] * np.minimum(skin[on] / np.maximum(covered, 1e-300), 1.0)
+    n = np.where(skin[on] > 0.0, index[on] / np.maximum(skin[on], 1e-300), 1.0)
+    k1 = covered * (filled * mt.WET_K1 + dry * mt.turned_away(n))
+    k2 = covered * (filled * mt.WET_K2 + dry * mt.held_in(n))
+    white = covered * (filled * mt.WET_WHITE + dry * mt.DRY_WHITE)
+    R[on] = mt.seen(R[on], k1[:, None], k2[:, None], white[:, None])
 
 
 def _lay(R: np.ndarray, layer: np.ndarray, where: np.ndarray, scatter: np.ndarray):

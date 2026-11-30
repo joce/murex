@@ -2,8 +2,10 @@
 
 Watercolour first (``murex-cjx.3``): paints that know their particles
 (:class:`Watercolour`), a palette of core pigments each number of which is
-sourced (:mod:`murex.aquarelle.palette`), and a wash laid under a mask
-(:func:`lay_wash`), the stand-in for a wet brush until it comes. The water
+sourced (:mod:`murex.aquarelle.palette`), the wet brush (:class:`Brush`,
+:class:`HeldBrush`, :mod:`murex.aquarelle.brushes`) with which strokes are
+laid in time (:func:`paint`, :func:`touch`), and a wash laid under a mask
+(:func:`lay_wash`). The water
 flows, settles, granulates, stains and dries on the surface itself
 (:meth:`murex.Surface.wait`), as every wet medium's will::
 
@@ -19,8 +21,21 @@ It imports only the shared modules: ``docs/aquarelle/design.md`` says what
 comes next (the wet brush, inks, pens, markers, gouache).
 """
 
-from . import palette
-from .paint import Watercolour
+from . import brushes, palette
+from .brush import Brush, HeldBrush
+from .paint import ColourBeyondReach, Watercolour
+from .stroke import paint, touch
 from .wash import lay_wash, matter_of
 
-__all__ = ["Watercolour", "lay_wash", "matter_of", "palette"]
+__all__ = [
+    "Brush",
+    "ColourBeyondReach",
+    "HeldBrush",
+    "Watercolour",
+    "brushes",
+    "lay_wash",
+    "matter_of",
+    "paint",
+    "palette",
+    "touch",
+]
