@@ -8,6 +8,97 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The wet brush (murex-cjx.3, round 2): `murex.aquarelle.Brush` (a
+  pointed round, a flat, a mop or a rigger, in sable or synthetic hair,
+  which hold water as eclecticlight2015 weighed it), `HeldBrush` (the water
+  and pigment in its belly, kept from one stroke to the next, dipped,
+  rinsed and blotted) and `brushes`; `paint` lays a stroke in slices of
+  its time with the flow running between them, `touch` holds the brush
+  still. It gives water where it is wetter than the paper and takes it
+  back where it is thirstier, mixes its water with what stands, loosens
+  what lies settled or softened (lifting), and near the end of its charge
+  touches only the peaks of the tooth along the lanes of its hair (dry
+  brush; the lanes drawn afresh for each stroke from the brush's own
+  generator). Wet-in-wet, backruns, lifting, glazing and dry brush are
+  measured in `tests/aquarelle/test_brush.py`;
+  `examples/aquarelle/brushwork.py` paints them.
+- `murex.footprint` and `murex.hair`: the shape of a tool where it touches
+  and the hair field of a brush, shared by huile's brushes and aquarelle's
+  (they were huile's `_geometry.py` and `_hair.py`; huile's pictures are
+  unchanged, its bench identical on every scene).
+- `Surface.water_taken` and `pigment_taken`: what tools took back, in the
+  books, counted at each pixel all told over a stroke (what a brush
+  takes, what its water and the paper's change places, what it gives),
+  so that what a stroke laid is what it left, however it is cut: a dry
+  brush takes back none. The paper a stroke meets has soaked, and its
+  pigment settled, up to the time the brush reaches it within the slice
+  (`Surface._soak_to`; what is left standing no deeper than `DRY` goes
+  into the fibres with the rest; the strata under it soften up to then).
+  A step of the brush lasts its time, and what it does comes over it at
+  even rates (`Surface._touch_over`): the water it gives comes in 16
+  parts (`_flow.FED_STEPS`), each soaking in by the flow's own soak as it
+  comes, and what its water and the paper's carry passes into the
+  fibres, settles and changes places part by part, its water mixing with
+  no thinner a film than a micrometre (`_flow.FILM`). So how a stroke is
+  cut shows little: from steps of 2 px down to an eighth of a pixel, over
+  three seeds on rough and cold-pressed, a dry brush's pigment moves by
+  0.23% at most, a wet stroke's by 0.05%, a scrub's lift by 0.26%, less
+  at each halving; slices from 0.0025 to 0.3 s move a dry brush's by
+  0.21%, a wet stroke's on xuan by 0.08% and on cold-pressed by 0.03%, a
+  scrub's lift by 0.44%. Where what a step gave stood as a film until the
+  next, and the brush's water mixed with it as it soaked away, a dry brush
+  lost 0.9, 1.6, 2.1 and 2.5% of what it left at steps of 1, 0.5, 0.25
+  and 0.125 px and 2.1% at slices of 0.0025 s, and a scrub lifted 1.8 to
+  3.5% less. **A dry brush now leaves 1.6 to 1.9% less pigment than it
+  did at the default steps** (its stroke 1 to 4% paler in its middle, a
+  Delta E of 0.2 on average where it painted and 1.7 at most; its white
+  specks, which the Sargent reference settles, as they were, to 0.003 of
+  the stroke), a wet stroke 0.05% more, a scrub lifts 0.04% more; a glaze
+  is as it was but for the rounding below. A stroke takes more processor
+  time, the parts of its touches: a wet stroke 1.3 times what it did, a
+  dry brush 1.8 times, a scrub 2 times (on a sheet 100 by 75 mm, 3.0,
+  1.35 and 5.9 s); a wash, as it did. A stratum under standing
+  water softens as far as it is soluble (`SOFTEN_TIME`); what is lifted of
+  it comes from its soluble part, so no more is lifted than was soluble,
+  and goes back into the water as the class it was laid in (each stratum
+  keeps its dissolved and its heavy part). Water works a dried wash to a
+  depth of its grains (`SHIELD`, `SHIELD_GRAIN`, the pack's new `GRAIN`):
+  the coarse paints lift the more readily, and a stratum gives up as much
+  as the same pigment in strata apart. The water running over pigment
+  settled and still wet lifts it (`LIFT_RUN`), and over a dried stratum
+  no more than 5% of its soluble part between two times it dries
+  (`RUN_LIFTS`): a glaze leaves the layer under it. A deposit drying on
+  the strata lies on the top one and joins them as far as its colour and
+  its grains are theirs, each stratum taking back its own part and its
+  share of what the deposit holds besides (`JOINS`, `GRAINS`;
+  non-negative least squares): pigment the water lifted from a
+  wash goes back to it, and a dried clear glaze does not shield the wash
+  under it. It reaches a stratum under the top one only through a veil
+  (`VEIL`), never through a stratum of another paint; what is left lies
+  as a stratum of its own, joining the top one only as rounding
+  (`TRACE`), or, where a pixel is full, as a trace (`TRACE_FULL`) or as
+  far as it and the top one are a veil on the stratum under them
+  (`VEIL_FULL`: so the veils a scrub leaves round after round do not
+  fill a pixel and bake the washes under them out of the water's reach);
+  a fourth stratum bakes the bottom one into what it is seen over and
+  into the skin it dries to, which changes nothing seen (a Delta E of
+  1e-5 at most). A glaze of another paint, however pale, dries as a stratum of its own,
+  and so does a paint alike in colour but not in grain. The skin of a dry
+  surface comes from each stratum as far as those over it leave it open,
+  and from those baked into what is buried after them: a thin glaze no
+  longer takes away the skin of the wash under it. In
+  water deep enough to shine, the fine pigment spreads (`DISPERSE`).
+  `Watercolour`'s `soluble` defaults to an estimate from its particles'
+  sizes (`matter.redissolves`): the paints that stain are the less soluble
+  once dry.
+- Memory: the strata are held only where matter has dried, a level at a
+  time, the wet layer's pool is made smaller as its tiles dry, and what
+  the flow reads of the paper is worked out a tile at a time where water
+  or a brush comes: a flat wash over a quarter sheet peaks at 1.8 GB
+  (round 1, 2.0), a stroke on a sheet of 4800 by 3200 px holds 0.47 GB.
+- `tools/aquarelle/benchmark.py` times two drops at opposite corners and a
+  brush stroke across a quarter sheet, and with `--memory` the peak.
+
 - `murex.aquarelle`, the wet media (murex-cjx.3, round 1): watercolour.
   `Watercolour` is a `murex.Pigment` that knows its particles (their sizes,
   density and refractive index, and how soluble the paint is once dry); a
@@ -82,6 +173,55 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A wash changes on drying as the paints of handprint's measured drying
+  shifts do (murex-cjx.3, round 2): laid at one unit, which stands for
+  handprint's swatches by their chroma, within 3.5 to 3.7 CIELAB units of
+  its rows on average over the palette's seven paints that have one, on
+  hot-pressed, cold-pressed and rough paper, and 5.5 to 5.8 over three
+  paints held out (cobalt blue, ivory black, cadmium red); 7.2 to 7.5 and
+  8.3 to 8.8 before. At three units the palette is 10.2 to 11.1 (12.6 to
+  13.7 before), the held-out paints 4.0 to 4.2; ivory black, 10.5 to 11.0
+  at one unit, is 5.2 to 5.4 at three. Cadmium yellow now darkens, and the palette loses 10
+  to 11 C* on average where it lost 7 (handprint's rows: 11.5). A wash is
+  seen through its surface (the Saunderson correction, `matter.seen`): wet,
+  the water's, which holds 0.475 of the light under it in and mirrors the
+  lamp away; dry, the matte skin of gum it dries to, which sends back 3.6%
+  of the light (deborah2022's darkest paint-outs) and holds more in the
+  higher its pigment's index (`matter.skin_index`, `SKIN_PIGMENT`), so
+  that the light, opaque, high-index paints darken. The ramp between the
+  two is the one the wet scattering already had. How much a grain scatters
+  wet, dry in gum and dry in air is Mie's, Q (1 - g), over a spread of
+  sizes and the bands (`matter.scattering`; the references are in
+  `docs/aquarelle/references.md`), in place of van de Hulst's limits; a
+  `Watercolour`'s absorption is solved so that a unit of
+  it, dry under its skin, has its colour (deborah2022's are dried
+  paint-outs), and its `reflectance`, `appearance` and `masstone` are the
+  dried paint's; a colour no unit can show so (about one random colour in
+  ten: some with a primary below about 0.02 in linear sRGB, a grey darker
+  than L* 21 or a pure primary; and pale colours with a channel near 1,
+  more of them the higher the pigment's index) is made as near as it comes, with a `ColourBeyondReach`
+  warning that says what it is seen as.
+  The skin turns light away and holds it in by its mean index
+  (`matter.turned_away`, `held_in`). `matter.mirrors` and
+  `matter.dry_index` are gone; `pack`'s
+  `mirror` is `skin`, the index of the skin (the pack's `MIRROR` part holds
+  it). Shared colour code (`murex.spectral`, `murex.pigment`) is unchanged.
+- The flow works on tiles of 16 px within reach of water, and holds the
+  wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops
+  at opposite corners of a quarter sheet dry in 0.9 s, twice one, where
+  they took 15 s, 32 times one, and hold a fifth of the memory. A wash
+  over the whole sheet costs about a twentieth more than it did (what the
+  running water now lifts and spreads). `Surface.layers`
+  holds pools of tiles; `layers.sheet(name)` gives an array over the whole
+  sheet. A pack of matter gains the size of its grains (`matter.IGRAIN`,
+  times the volume; `matter.pack(..., grain=)`; `WET_PACK` is
+  `N_BANDS + 8`), and a stratum keeps the whole of it
+  (`matter.STRATUM_PACK` is `WET_PACK + 3`). The wicking chooses its
+  scheme for each run of wet pixels along a line, not for the whole line.
+  A wash laid with `lay_wash` dries a little differently where its water
+  runs (the fine pigment it runs over is lifted): round 1's measured
+  behaviours hold, the rim and the granulation as they were within their
+  tests' bounds.
 - **The water on a `Surface` behaves differently (not fusain's pictures, nor
   huile's).** It flows, wicks and evaporates faster at a wet edge, so how
   long a sheet takes to dry hangs a little on how its water spreads, and a
@@ -137,6 +277,27 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   flatter strokes, pinker; the mist with no top edge; the leaves brighter
   and greener over a dark green ground instead of black, the red bush a
   dull rust; the path a band of grey stones skimmed with the knife.
+
+### Fixed
+
+- Matter below nothing in the wet media, from rounding (murex-cjx.3).
+  Where all the water standing at a pixel soaked into the fibres, what
+  they gained, as stored, could round above what stood, and the share
+  that went in came to above one: it took more of the pigment than the
+  water held, and what was left, and settled, came to below nothing
+  (-6e-18 under a wet stroke on xuan, -2e-21 on cold-pressed); with every
+  step limit halved, a brush scrubbing on xuan took it back and
+  `Surface._touch` refused it. The share is one where all of it went in
+  (`_flow._soak_at`). And where a stratum and its dissolved and heavy
+  parts, each stored as float32, round apart, a lift could seem to take
+  more of the parts than left the stratum and give back the fine below
+  nothing: there the parts give the whole between them, in proportion,
+  and the fine nothing. A glaze over a dried wash dries to strata within a
+  relative 3e-6 of what it did (a Delta E below 1e-4). A wash on bare
+  paper dries to the same bits as before; while it is wet, what it carries
+  differs in its last bits where all the water standing at a pixel soaked
+  in, the share that went in being one there (on xuan, what has settled
+  differs on 9382 px, by a relative 8.6e-16 at most).
 
 ## [0.3.0] - 2026-11-26
 

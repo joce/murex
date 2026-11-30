@@ -4,8 +4,9 @@ Lucas-Washburn says, and evaporates, the edge of the wet area faster; what it
 carries is conserved. It repeats to the bit on any number of threads, moved
 by whole pixels, and measures the same in millimetres at every scale."""
 
-# cspell:ignore IMIR ISET dryingshift
+# cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift
 
+import itertools
 import math
 
 import numba
@@ -37,10 +38,12 @@ def _disc(surface: Surface, radius_mm: float, centre=None) -> np.ndarray:
     return inside.reshape(surface.height, 4, surface.width, 4).mean(axis=(1, 3))
 
 
-def _matter(load: float = 1.0) -> np.ndarray:
-    """A fine and a heavy pigment, half and half, per unit of volume."""
+def _matter(load: float = 1.0, kind: int = 0) -> np.ndarray:
+    """A fine and a heavy pigment, half and half, per unit of volume; of
+    another colour for another ``kind`` (a deposit of the same matter as the
+    stratum it dries on joins it)."""
     out = np.zeros((3, mt.WET_PACK))
-    K = np.linspace(0.5, 2.0, sp.N_BANDS)
+    K = np.roll(np.linspace(0.5, 2.0, sp.N_BANDS), 5 * kind)
     out[mt.FINE] = mt.pack(K, 0.5, 0.5 * load, wet=0.1, settles=1e-6, passes=0.8)
     out[mt.HEAVY] = mt.pack(K[::-1], 1.0, 0.5 * load, wet=0.3, settles=1e-2)
     return out
@@ -48,22 +51,18 @@ def _matter(load: float = 1.0) -> np.ndarray:
 
 def _state(surface: Surface) -> list[np.ndarray]:
     """Everything a surface holds that the flow changes, over the whole
-    sheet (the layers are held over a box of it)."""
+    sheet (the layers are held over tiles of it)."""
     layers = surface.layers
     assert layers is not None
-    y0, x0, y1, x1 = layers.box
-    held = [layers.strata, layers.stain]
-    held += [a for a in layers.suspended + layers.settled if a is not None]
-    placed = []
-    for a in held:
-        whole = np.zeros((surface.height, surface.width, *a.shape[2:]), a.dtype)
-        whole[y0:y1, x0:x1] = a
-        placed.append(whole)
-    return [surface.standing, surface.wet, *placed]
+    names = ["strata", "stain"]
+    names += [
+        f"{what}{c}" for what in ("suspended", "settled") for c in layers.wet_classes()
+    ]
+    return [surface.standing, surface.wet, *(layers.sheet(name) for name in names)]
 
 
-def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
-    surface.lay(depth, _disc(surface, radius, centre), _matter(load) / depth)
+def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5, kind=0):
+    surface.lay(depth, _disc(surface, radius, centre), _matter(load, kind) / depth)
 
 
 # -- the kernels -------------------------------------------------------------
@@ -71,9 +70,12 @@ def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5):
 
 def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
     assert _flow.N == sp.N_BANDS == _flow.compiled_bands()
-    assert mt.WET_PACK == sp.N_BANDS + 7 and mt.STRATUM_PACK == sp.N_BANDS + 8
-    # (a stratum takes the first parts of the wet layer's pack as they are)
-    assert mt.SHARED_PACK == mt.IMIR + 1 <= mt.ISET
+    assert mt.WET_PACK == sp.N_BANDS + 8 and mt.STRATUM_PACK == sp.N_BANDS + 11
+    # (a stratum takes the whole of the wet layer's pack as it is, so that
+    # water taking it up again finds its particles as they were)
+    assert mt.SHARED_PACK == mt.WET_PACK == mt.IGRAIN + 1 == mt.IALC
+    # (the tile the kernels were compiled with is the surface's)
+    assert _flow.compiled_tile() == sf.TILE and sf.TILE % _flow.CHUNK == 0
 
 
 def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch):
@@ -153,7 +155,7 @@ def test_water_and_pigment_are_conserved_through_every_operation(paper):
     assert max(_books(surface)) < 1e-6  # (float32 strata)
     # glazes over it: the fourth buries the first, which is baked
     for k in range(3):
-        _wash(surface, 0.12, 4.0 + k, load=0.3)
+        _wash(surface, 0.12, 4.0 + k, load=0.3, kind=k + 1)
         surface.dry()
         assert max(_books(surface)) < 1e-6
     layers = surface.layers
@@ -164,17 +166,18 @@ def test_water_and_pigment_are_conserved_through_every_operation(paper):
 def test_a_fourth_stratum_buries_the_first_and_is_seen_as_it_was():
     surface = Surface(40, 30, papers.HOT_PRESSED, seed=2, air=ROOM)
     for k in range(3):
-        surface.lay(0.1, None, _matter(0.3 + 0.1 * k) / 0.1)
+        surface.lay(0.1, None, _matter(0.3 + 0.1 * k, k) / 0.1)
         surface.dry()
     seen = surface.reflectance()
     layers = surface.layers
     assert layers is not None and layers.buried is None
-    assert (layers.count == 3).all()
+    assert (layers.sheet("count") == 3).all()
     # the bottom stratum baked, by hand, where the fourth would go: the same
     every = (np.arange(30)[:, None], np.arange(40)[None, :])
     where = tuple(np.broadcast_arrays(*every))
-    sf._bake(layers, (where[0].ravel(), where[1].ravel()))
-    layers.count[...] = 2
+    at = layers.held.at(where[0].ravel(), where[1].ravel())
+    sf._bake(layers, at)
+    layers.count[at] = 2
     np.testing.assert_allclose(surface.reflectance(), seen, atol=2e-6)
 
 
@@ -186,7 +189,7 @@ def test_what_is_buried_lets_all_through_where_the_layers_grow_to():
     left = np.zeros((30, 120))
     left[:, :10] = 1.0
     for k in range(4):
-        surface.lay(0.1, left, _matter(0.3 + 0.1 * k) / 0.1)
+        surface.lay(0.1, left, _matter(0.3 + 0.1 * k, k) / 0.1)
         surface.dry()
     layers = surface.layers
     assert layers is not None and layers.buried is not None
@@ -387,14 +390,13 @@ def test_the_wet_edge_dries_faster_than_the_middle():
     surface.lay_water(0.1, _disc(surface, 7.0))
     surface.wait(1.0)
     run = sf._Run(surface)
-    box = run._box()
-    assert box is not None
-    work = sf._Work(run, box)
-    counts, boost = np.empty(work.h.shape), np.empty(work.h.shape)
-    _flow.vapour_rows(work.h, work.w, sf.DRY, run.reach, counts)
-    _flow.vapour_columns(counts, run.reach, sf.EDGE_GAIN, boost)
-    middle = boost[box[0].stop // 2 - box[0].start, box[1].stop // 2 - box[1].start]
-    assert middle == 1.0
+    area = run._area()
+    assert area is not None
+    counts, boost = np.zeros(surface._standing.shape), np.zeros(surface._standing.shape)
+    h, w = surface._standing, surface._wet
+    _flow.vapour_rows(h, w, sf.DRY, run.reach, area.lines, counts)
+    _flow.vapour_columns(counts, run.reach, sf.EDGE_GAIN, 80, False, area.chunks, boost)
+    assert boost[40, 40] == 1.0
     assert boost.max() > 1.5
     # a sheet wet all over dries evenly, at the air's rate
     whole = Surface(20, 20, papers.HOT_PRESSED, seed=1, air=ROOM)
@@ -440,6 +442,50 @@ def test_how_a_wait_is_cut_shows_little_in_a_dried_wash(paper, tilt, most, mean)
         differs = np.abs(cut - whole)
         assert differs.max() < most * whole.max()
         assert differs.sum() < mean * whole.sum()
+
+
+def _fronts(pigment: np.ndarray, sectors: int = 16) -> np.ndarray:
+    """How far out, px, a wash's pigment (64 px square, centred) falls to
+    half its rim's peak, in each of ``sectors`` sectors about its middle:
+    its ring-averaged profile in half pixels, the crossing interpolated."""
+    y, x = np.mgrid[0:64, 0:64]
+    r = np.hypot(y + 0.5 - 32, x + 0.5 - 32)
+    angle = np.arctan2(y + 0.5 - 32, x + 0.5 - 32)
+    edges = np.arange(0.0, 32.5, 0.5)
+    out = []
+    for a in np.linspace(-np.pi, np.pi, sectors + 1)[:-1]:
+        inside = (angle >= a) & (angle < a + 2 * np.pi / sectors)
+        mids, profile = [], []
+        for lo, hi in itertools.pairwise(edges):
+            ring = inside & (r >= lo) & (r < hi)
+            if ring.any():
+                mids.append(0.5 * (lo + hi))
+                profile.append(pigment[ring].mean())
+        k = int(np.argmax(profile))
+        half, found = 0.5 * profile[k], np.nan
+        for i in range(k, len(profile) - 1):
+            if profile[i] >= half > profile[i + 1]:
+                share = (profile[i] - half) / (profile[i] - profile[i + 1])
+                found = mids[i] + share * (mids[i + 1] - mids[i])
+                break
+        out.append(found)
+    return np.array(out)
+
+
+@pytest.mark.parametrize(
+    "paper", [papers.XUAN, papers.COLD_PRESSED], ids=["xuan", "cold"]
+)
+def test_how_a_wait_is_cut_hardly_moves_the_front_a_wash_dries_to(paper):
+    # (where the dried pigment falls to half its rim's peak, in 16 sectors
+    # about the wash's middle: a minute in 100 waits against one moves it by
+    # 0.014 px at most on xuan, where the water's front in the fibres sets
+    # it, and 0.0024 px on cold-pressed; by 0.0002 and 0.001 px on average.
+    # A pixel of the rim on xuan moves by 4.4% of the deepest pigment.)
+    _, whole, _ = _cut(paper, 0.0, 1)
+    _, cut, _ = _cut(paper, 0.0, 100)
+    moved = np.abs(_fronts(cut) - _fronts(whole))
+    assert np.isfinite(moved).all()
+    assert moved.max() < 0.05
 
 
 def test_how_a_wait_is_cut_shows_little_in_what_runs_off():
