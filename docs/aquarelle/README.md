@@ -173,9 +173,10 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   fibres + evaporated + run off + taken back by tools; laid = suspended +
   settled + stain + strata + run off + taken back. A brush's own books
   balance too: what it held = what it holds + what it laid - what it
-  took back. A touch is counted at each pixel all told: where a brush's
-  water and the paper's mix, what it leaves there less what it takes
-  away, so that pigment that changes places is not counted twice. Colour
+  took back. A stroke is counted at each pixel all told: what a brush
+  takes, what its water and the paper's change places, what it gives,
+  so that pigment that changes places is not counted twice and what a
+  stroke laid is what it left, however it is cut. Colour
   touched into a wet wash for half a second in slices of 0.25 and 0.01 s
   counts 30.97 and 31.10 laid and none taken back (where each part of the
   mixing was counted, 36.71 and 41.45 laid, 5.74 and 10.36 taken).
@@ -221,8 +222,12 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   millimetre at the front of the water in its fibres; a dry brush on
   rough paper, 3.5% on average, its steps showing, not its slices
   (another seed's tooth moves them 20 to 50%). The slices alone, from
-  0.0025 to 0.3 s, move the water and pigment a stroke lays by 0.5% at
-  most (a dry brush on rough), 0.1% on xuan and 0.04% on cold-pressed.
+  0.0025 to 0.3 s, move the pigment a stroke leaves by 0.1% on xuan and
+  0.04% on cold-pressed, and the water by as little; a dry brush's by
+  2.1 to 2.5% (pixel by pixel, 2.2 to 2.7%) at 0.0025 s, a slice as short
+  as a step of half a pixel, its water 0.5%: its steps show, the water
+  it lays soaking in between them and each step taking back more of
+  what is left standing (with steps of 1 and 0.5 px, 0.9 and 1.6%).
 - **Wet-in-wet** blooms only in water deep enough to shine (0.15 to 0.3
   mm): a spreading of the fine pigment in shallower water erased the rim
   a drying wash lays and reversed the palette's order of granulation. So

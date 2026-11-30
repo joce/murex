@@ -32,7 +32,8 @@ each named by its key; the rest are estimates, and say so.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -558,6 +559,8 @@ class Surface:
         # (the time, s, of the wait to come that each pixel has soaked
         # already, or None: _soak_to)
         self._ahead: np.ndarray | None = None
+        # (a stroke's books, per pixel, while it is laid: _book)
+        self._ledger: _Pool | None = None
 
     @property
     def air(self) -> Air:
@@ -887,12 +890,17 @@ class Surface:
         if scrub is not None and layers is not None:
             self._loosen(layers, rows, cols, scrub)
         water, taken = 0.0, np.zeros((len(mt.CLASSES), mt.WET_PACK))
+        # (what it does at each pixel, water and pigment, all told: what it
+        # takes, what its water and the paper's change places, what it
+        # gives, netted together and booked once: _book)
+        books = np.zeros((2, rows.size))
         if take is not None:
-            water, taken = self._take_back(layers, rows, cols, take)
+            water, taken = self._take_back(layers, rows, cols, take, books)
         if swap is not None and swap.any():
-            taken += self._swap(layers, rows, cols, swap, carried)
+            taken += self._swap(layers, rows, cols, swap, carried, books)
         if give is not None and give.any():
-            self._give(layers, rows, cols, give, carried, wets)
+            self._give(layers, rows, cols, give, carried, wets, books)
+        self._book(rows, cols, books[0], books[1])
         self._flowed = None
         return water / self.px_per_mm**2, taken / self.px_per_mm**2
 
@@ -923,10 +931,11 @@ class Surface:
             M[at] += moved
         _lift_strata(self, layers, rows, cols, loosen)
 
-    def _take_back(self, layers: _Layers | None, rows, cols, take):
+    def _take_back(self, layers: _Layers | None, rows, cols, take, books):
         """Take ``take`` mm of the water standing at the pixels (no more than
         stands), and as large a share of what is suspended in it: the water,
-        summed (mm over a pixel), and the matter, (3, WET_PACK)."""
+        summed (mm over a pixel), and the matter, (3, WET_PACK). What it
+        changes at each pixel goes into ``books`` (water, pigment)."""
         h = self._standing[rows, cols]
         took = np.minimum(np.maximum(take, 0.0), h)
         share = np.where(h > 0.0, took / np.where(h > 0.0, h, 1.0), 0.0)
@@ -947,14 +956,15 @@ class Surface:
                 M[at] = after
                 taken[c] = np.sum(before - after, axis=0)
                 pigment -= before[:, mt.IV] - after[:, mt.IV]
-        self._book(left - h, pigment)
+        books[0] += left - h
+        books[1] += pigment
         return water, taken
 
-    def _swap(self, layers: _Layers | None, rows, cols, swap, carried):
+    def _swap(self, layers: _Layers | None, rows, cols, swap, carried, books):
         """A tool's water takes the place of the share ``swap`` of the water
         standing at the pixels: it takes what that carried, and leaves
         ``carried`` a mm in the same depth. Returns what it took,
-        (3, WET_PACK)."""
+        (3, WET_PACK); what it changes at each pixel goes into ``books``."""
         taken = np.zeros((len(mt.CLASSES), mt.WET_PACK))
         if layers is None:
             return taken
@@ -975,12 +985,15 @@ class Surface:
             pigment -= gone[:, mt.IV]
             if carried is not None and carried[c].any():
                 pigment += share * h * carried[c, mt.IV]
-        self._book(np.zeros(rows.size), pigment)
+        books[1] += pigment
         return taken
 
-    def _give(self, layers: _Layers | None, rows, cols, give, carried, wets) -> None:
+    def _give(
+        self, layers: _Layers | None, rows, cols, give, carried, wets, books
+    ) -> None:
         """Lay ``give`` mm of water at the pixels, carrying ``carried`` a mm
-        (or nothing), opening them as far as ``wets``."""
+        (or nothing), opening them as far as ``wets``; what it changes at
+        each pixel goes into ``books``."""
         h = self._standing[rows, cols]
         new = h + give
         self._standing[rows, cols] = new
@@ -998,7 +1011,8 @@ class Surface:
                 after = before + give[:, None] * carried[c]
                 M[at] = after
                 pigment += after[:, mt.IV] - before[:, mt.IV]
-        self._book(new - h, pigment)
+        books[0] += new - h
+        books[1] += pigment
 
     def _soak_to(self, rows: np.ndarray, cols: np.ndarray, t: float) -> None:
         """While a tool lays a stroke in slices (a wait after each), bring
@@ -1071,17 +1085,41 @@ class Surface:
                 EMPTY,
             )
 
-    def _book(self, water, pigment) -> None:
-        """Count what a tool laid (above 0) and took back (below 0) at each
-        pixel it touched, water (mm) and pigment: what it did there all
-        told in the touch (where its water and the paper's mix, what it
-        leaves less what it takes away), so that the books do not count
-        twice what changes places and comes back, however finely the
-        stroke is cut."""
+    def _book(self, rows, cols, water, pigment) -> None:
+        """Count what a tool laid (above 0) and took back (below 0) at the
+        pixels, water (mm) and pigment, what it did at each all told: in a
+        touch, or, while a stroke is laid (:meth:`_stroke`), in the whole
+        stroke. So that the books do not count again what changes places
+        and comes back, however finely the stroke is cut: a dry brush that
+        takes back, as its water and the paper's mix, some of what it laid
+        a step before, and lays it again further on."""
+        ledger = self._ledger
+        if ledger is None:
+            self._settle(water, pigment)
+            return
+        ledger.place(tiles_of(rows, cols))
+        net = ledger.array("net", (2,), np.float64)
+        net[ledger.at(rows, cols)] += np.stack([water, pigment], axis=1)
+
+    def _settle(self, water, pigment) -> None:
         self._laid += float(np.sum(np.maximum(water, 0.0)))
         self._taken += float(np.sum(np.maximum(-water, 0.0)))
         self._pigment_laid += float(np.sum(np.maximum(pigment, 0.0)))
         self._pigment_taken += float(np.sum(np.maximum(-pigment, 0.0)))
+
+    @contextmanager
+    def _stroke(self) -> Generator[None, None, None]:
+        """While a tool lays a stroke: its books are kept per pixel, and
+        counted once it is laid (:meth:`_book`)."""
+        rows, cols = _whole(self.height) // TILE, _whole(self.width) // TILE
+        self._ledger = _Pool(rows, cols, reuse=False)
+        try:
+            yield
+        finally:
+            ledger, self._ledger = self._ledger, None
+            if "net" in ledger.arrays:
+                net = ledger.arrays["net"][: ledger.used]
+                self._settle(net[..., 0], net[..., 1])
 
     def _statics(self) -> _Statics:
         """What the flow reads of the paper, worked out once."""
@@ -2402,42 +2440,15 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share) -> None:
     held = tuple(a[on] for a in held)
     count = count[on]
     moved = np.zeros((rows.size, len(mt.CLASSES), mt.WET_PACK))
-    # (every stratum of the pixels at once, and every part of each)
-    stack = layers.strata[held]
-    parts = np.stack([part[held] for part in layers.parts], axis=2)
-    stored_stack = stack.copy()
-    stored_parts_all = parts.copy()
-    # (from the top down: each stratum as far as the water reaches into it)
-    above = np.zeros(rows.size)
-    pixel = np.arange(rows.size)
-    for level in range(1, STRATA + 1):
-        at = count >= level
-        if not at.any():
-            break
-        k = count[at] - level
-        old = stack[pixel[at], k].astype(np.float64)
-        old_parts = parts[pixel[at], k].astype(np.float64)
-        vol, soluble = old[:, mt.IV], old[:, mt.ISOL]
-        reach, above[at] = _reaches(old, above[at])
-        lifted = np.minimum(share[at] * soft[at] * reach * soluble, soluble)
-        f = np.where(vol > 0.0, lifted / np.where(vol > 0.0, vol, 1.0), 0.0)
-        new = old * (1.0 - f)[:, None]
-        # (what is lifted was all soluble)
-        new[:, mt.ISOL] = np.maximum(soluble - lifted, 0.0)
-        stored = new.astype(np.float32)
-        stored_parts = (old_parts * (1.0 - f)[:, None, None]).astype(np.float32)
-        whole = old[:, : mt.WET_PACK] - stored[:, : mt.WET_PACK].astype(np.float64)
-        gone = old_parts - stored_parts.astype(np.float64)
-        # (each class as it was; the fine what is left of the whole, so that
-        # the classes sum to what left the stratum)
-        moved[at, mt.DISSOLVED] += gone[:, 0]
-        moved[at, mt.HEAVY] += gone[:, 1]
-        moved[at, mt.FINE] += whole - gone[:, 0] - gone[:, 1]
-        stored_stack[pixel[at], k] = stored
-        stored_parts_all[pixel[at], k] = stored_parts
-    layers.strata[held] = stored_stack
-    for i, part in enumerate(layers.parts):
-        part[held] = stored_parts_all[:, :, i]
+    # (the pixels by how many strata they hold, so that each level is read
+    # and written only where it lies; each pixel's from the top down, each
+    # stratum as far as the water reaches into it)
+    for n in range(1, STRATA + 1):
+        group = np.flatnonzero(count == n)
+        if group.size:
+            moved[group] = _lift_levels(
+                layers, tuple(a[group] for a in held), n, share[group] * soft[group]
+            )
     # (what is soft of the soluble part left)
     s._soft[rows, cols] = np.where(
         share * soft < 1.0,
@@ -2456,6 +2467,50 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share) -> None:
         assert M is not None
         at = layers.wet.at(rows, cols)
         M[at] += moved[:, c]
+
+
+def _lift_levels(layers: _Layers, held, n: int, soft: np.ndarray) -> np.ndarray:
+    """Lift ``soft`` of the soluble part of the ``n`` strata at each of the
+    places ``held``, from the top down, each as far as the water reaches
+    into it (:func:`_reaches`): stores what is left, and returns what left
+    them, (pixels, CLASSES, WET_PACK)."""
+    moved = np.zeros((soft.size, len(mt.CLASSES), mt.WET_PACK))
+    above = np.zeros(soft.size)
+    p, r, c = held
+    for k in range(n - 1, -1, -1):
+        level = layers.strata.level(k)
+        assert level is not None
+        old = level[p, r, c].astype(np.float64)
+        own = [part.level(k) for part in layers.parts]
+        old_parts = np.stack(
+            [
+                a[p, r, c] if a is not None else np.zeros((soft.size, mt.WET_PACK))
+                for a in own
+            ],
+            axis=1,
+        ).astype(np.float64)
+        vol, soluble = old[:, mt.IV], old[:, mt.ISOL]
+        reach, above = _reaches(old, above)
+        lifted = np.minimum(soft * reach * soluble, soluble)
+        f = np.where(vol > 0.0, lifted / np.where(vol > 0.0, vol, 1.0), 0.0)
+        new = old * (1.0 - f)[:, None]
+        # (what is lifted was all soluble)
+        new[:, mt.ISOL] = np.maximum(soluble - lifted, 0.0)
+        stored = new.astype(np.float32)
+        stored_parts = (old_parts * (1.0 - f)[:, None, None]).astype(np.float32)
+        whole = old[:, : mt.WET_PACK] - stored[:, : mt.WET_PACK].astype(np.float64)
+        gone = old_parts - stored_parts.astype(np.float64)
+        # (each class as it was; the fine what is left of the whole, so that
+        # the classes sum to what left the stratum)
+        moved[:, mt.DISSOLVED] += gone[:, 0]
+        moved[:, mt.HEAVY] += gone[:, 1]
+        moved[:, mt.FINE] += whole - gone[:, 0] - gone[:, 1]
+        level[p, r, c] = stored
+        for i, part in enumerate(layers.parts):
+            a = part.level(k, make=bool(stored_parts[:, i].any()))
+            if a is not None:
+                a[p, r, c] = stored_parts[:, i]
+    return moved
 
 
 def _add_strata(layers: _Layers, held, new: np.ndarray) -> None:

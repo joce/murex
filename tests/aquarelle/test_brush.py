@@ -1406,32 +1406,86 @@ def test_the_books_of_a_touch_show_little_how_it_is_cut():
     assert taken_coarse < 1e-3 * laid_coarse and taken_fine < 1e-3 * laid_fine
 
 
+def _deposit(surface: Surface) -> np.ndarray:
+    """The pigment on each pixel, wet or dry: in its strata and its stain,
+    suspended, settled and in the fibres with the water."""
+    layers = surface.layers
+    assert layers is not None
+    out = _pigment(surface)
+    for c in layers.wet_classes():
+        for what in ("suspended", "settled"):
+            out = out + layers.sheet(f"{what}{c}")[..., mt.IV]
+    if layers.soaked is not None:
+        out = out + layers.sheet("soaked")[..., mt.IV]
+    return out.astype(np.float64)
+
+
+def _sliced(paper, wetness: float, every: float):
+    """A stroke of burnt sienna across a dry sheet, laid in slices of
+    ``every`` s: the sheet."""
+    surface = Surface(200, 120, paper, seed=1, air=ROOM)
+    held = HeldBrush(brushes.ROUND_12)
+    held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
+    paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6, every=every, seed=1)
+    return surface
+
+
 @pytest.mark.parametrize(
-    "paper, wetness", [(papers.ROUGH, 0.08), (papers.XUAN, 1.0), (papers.XUAN, 0.3)]
+    "paper", [papers.ROUGH, papers.COLD_PRESSED], ids=["rough", "cold-pressed"]
 )
-def test_the_slices_of_a_stroke_show_little_in_the_water_and_pigment_it_lays(
-    paper, wetness
-):
+def test_the_books_of_a_dry_brush_count_what_it_leaves_however_it_is_sliced(paper):
+    # (review 8, F5: a dry brush's water and the paper's mix as it passes,
+    # and it takes back some of what it laid a step before, to lay it again
+    # further on: the books count each pixel all told over the stroke, so
+    # that what it laid is what it leaves, at any slices. Counted at each
+    # touch instead, it took back 18% of what it laid at slices of 0.1 s,
+    # and 10 to 14% more at 0.0025 s.)
+    for every in (0.1, 0.0025):
+        surface = _sliced(paper, 0.08, every)
+        assert surface.pigment_taken < 1e-9 * surface.pigment_laid
+        assert surface.pigment_laid == pytest.approx(surface.pigment_on_sheet, rel=1e-9)
+        water = surface.water_on_sheet + surface.water_evaporated
+        assert surface.water_laid == pytest.approx(water, rel=1e-12)
+
+
+#: How far the pigment a stroke leaves, all told and pixel by pixel (the L1
+#: against the whole), and the water it lays less what it takes back, may
+#: move with slices of 0.0025 to 0.3 s against 0.1. The model's, over three
+#: seeds: a dry brush, 2.1 to 2.5% of the pigment (L1 0.022 to 0.027) and
+#: 0.5% of the water, at slices of 0.0025 s, a slice then as short as a
+#: step of half a pixel: the water it lays soaks in between its steps,
+#: what it carries stays in what is left standing, and each step, its water
+#: and the paper's mixing, takes back more of that (with steps of 1 and 0.5
+#: px at slices of 0.1 s, -0.9 and -1.6%). On xuan, wet and damp, 0.1% and
+#: 0.04% (L1 0.003 and 0.0006); a wet brush on cold-pressed, 0.04% (L1
+#: 0.017, of the pigment still in the water).
+SLICED = {
+    "dry brush on rough": (papers.ROUGH, 0.08, 0.03, 0.03, 0.006),
+    "dry brush on cold-pressed": (papers.COLD_PRESSED, 0.08, 0.03, 0.03, 0.006),
+    "wet on xuan": (papers.XUAN, 1.0, 0.002, 0.005, 0.002),
+    "damp on xuan": (papers.XUAN, 0.3, 0.001, 0.002, 0.001),
+    "wet on cold-pressed": (papers.COLD_PRESSED, 1.0, 0.001, 0.025, 0.001),
+}
+
+
+@pytest.mark.parametrize("case", list(SLICED))
+def test_the_slices_of_a_stroke_show_little_in_what_it_leaves(case):
     # (the paper a stroke meets has soaked up to the time the brush reaches
     # it: Surface._soak_to, which leaves no film of next to nothing standing
-    # to hold pigment. The model's, over slices of 0.0025 to 0.3 s against
-    # 0.1, three seeds: a dry brush on rough, water and pigment laid within
-    # 0.5%; on xuan, wet and damp, within 0.1%. Where the paper soaked only
-    # between slices, the dry brush's pigment moved from -7% to +7%, and on
-    # xuan the water laid fell by 9% and 20% at slices of 0.05 and 0.025 s;
-    # where a film of 1e-19 mm was left standing, the brush took back what
-    # had settled under it, and on xuan pigment grew by 6% at 0.01 s.)
-    def laid(every):
-        surface = Surface(200, 120, paper, seed=1, air=ROOM)
-        held = HeldBrush(brushes.ROUND_12)
-        held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
-        path = [(5.0, 15.0), (45.0, 15.0)]
-        paint(surface, held, path, pressure=0.6, every=every, seed=1)
-        return np.array([surface.water_laid, surface.pigment_laid])
-
-    whole = laid(0.1)
+    # to hold pigment. Where the paper soaked only between slices, the dry
+    # brush's pigment moved from -7% to +7%, and on xuan the water laid fell
+    # by 9% and 20% at slices of 0.05 and 0.025 s; where a film of 1e-19 mm
+    # was left standing, the brush took back what had settled under it, and
+    # on xuan pigment grew by 6% at 0.01 s.)
+    paper, wetness, most, l1, water = SLICED[case]
+    whole = _sliced(paper, wetness, 0.1)
+    left, given = _deposit(whole), whole.water_laid - whole.water_taken
     for every in (0.0025, 0.01, 0.025, 0.3):
-        np.testing.assert_allclose(laid(every), whole, rtol=0.006)
+        cut = _sliced(paper, wetness, every)
+        there = _deposit(cut)
+        assert there.sum() == pytest.approx(left.sum(), rel=most), every
+        assert np.abs(there - left).sum() < l1 * left.sum(), every
+        assert cut.water_laid - cut.water_taken == pytest.approx(given, rel=water)
 
 
 def test_a_stroke_on_xuan_shows_little_how_the_flow_s_steps_are_limited(

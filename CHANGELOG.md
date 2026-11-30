@@ -27,13 +27,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   (they were huile's `_geometry.py` and `_hair.py`; huile's pictures are
   unchanged, its bench identical on every scene).
 - `Surface.water_taken` and `pigment_taken`: what tools took back, in the
-  books, counted at each pixel all told in a touch (where the brush's
-  water and the paper's mix, what it leaves less what it takes away), so
-  that they show little how a stroke is cut. The paper a stroke meets has
-  soaked, and its pigment settled, up to the time the brush reaches it
-  within the slice (`Surface._soak_to`; what is left standing no deeper
-  than `DRY` goes into the fibres with the rest): a dry brush and a
-  stroke on xuan show their slices, from 0.0025 to 0.3 s, by under 0.5%. A stratum under standing
+  books, counted at each pixel all told over a stroke (what a brush
+  takes, what its water and the paper's change places, what it gives),
+  so that what a stroke laid is what it left, however it is cut: a dry
+  brush takes back none. The paper a stroke meets has soaked, and its
+  pigment settled, up to the time the brush reaches it within the slice
+  (`Surface._soak_to`; what is left standing no deeper than `DRY` goes
+  into the fibres with the rest). Slices from 0.0025 to 0.3 s move the
+  pigment a stroke leaves on xuan by 0.1% and on cold-pressed by 0.04%,
+  and a dry brush's by 2.5% at most, at 0.0025 s, where a slice is as
+  short as a step of half a pixel: the water it lays soaks in between its
+  steps and each step takes back more of what is left standing (with
+  steps of 1 and 0.5 px, 0.9 and 1.6%). A stratum under standing
   water softens as far as it is soluble (`SOFTEN_TIME`); what is lifted of
   it comes from its soluble part, so no more is lifted than was soluble,
   and goes back into the water as the class it was laid in (each stratum
