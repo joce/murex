@@ -5,6 +5,7 @@ smooth paper and on rough."""
 
 # cspell:ignore eclecticlight
 
+import itertools
 import math
 
 import numpy as np
@@ -1579,6 +1580,81 @@ def test_what_soaks_in_under_a_stroke_is_counted(paper, wetness):
     # (all of what evaporated, where none stands: a dry brush on xuan)
     gone = surface.water_soaked - surface.water_held
     assert gone <= surface.water_evaporated * (1.0 + 1e-9)
+
+
+def _turned(path, step: float, wetness: float = 1.0, px_per_mm: float = 4.0):
+    """What a stroke of burnt sienna along ``path`` (mm) leaves on a sheet 60
+    by 45 mm, in steps of ``step`` px."""
+    size = round(15 * px_per_mm)
+    surface = Surface(
+        4 * size, 3 * size, papers.COLD_PRESSED, seed=1, air=ROOM, px_per_mm=px_per_mm
+    )
+    held = HeldBrush(brushes.ROUND_8, seed=1)
+    held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
+    paint(surface, held, path, pressure=0.6, step=step, seed=1)
+    if surface.layers is None:
+        return np.zeros(surface.standing.shape)
+    return _deposit(surface)
+
+
+@pytest.mark.parametrize("px_per_mm", [2.0, 4.0, 8.0])
+def test_a_stroke_that_turns_back_within_a_step_lays_its_paint(px_per_mm):
+    # (a step that held a point of the path was swept from its one end to
+    # its other the way of the leg its middle lay on: a stroke 0.25 mm out
+    # and back, one step at 2 and 4 px/mm, laid nothing. Each piece of a
+    # step between the points of the path is swept along its own leg:
+    # within 0.7% of what steps of 1 and 0.25 px lay)
+    path = [(10.0, 10.0), (10.25, 10.0), (10.0, 10.0)]
+    left = [_turned(path, step, px_per_mm=px_per_mm).sum() for step in (2.0, 1.0)]
+    finer = _turned(path, 0.25, px_per_mm=px_per_mm).sum()
+    assert left[0] > 0.0
+    assert left[0] == pytest.approx(finer, rel=0.02)
+    assert left[1] == pytest.approx(finer, rel=0.02)
+
+
+@pytest.mark.parametrize("turn", [90, 170])
+@pytest.mark.parametrize("wetness", [1.0, 0.08], ids=["wet", "dry brush"])
+def test_how_finely_a_stroke_that_turns_is_stepped_shows_little(turn, wetness):
+    # (a corner between two steps' ends: where the steps were swept across
+    # it the way of one leg, what a stroke left jumped by 0.4 to 1.3% from
+    # steps of half a pixel to a quarter, the L1 0.008 to 0.014 against
+    # 0.002 to 0.006 at the halving before. Each piece swept along its own
+    # leg, the model's: within 0.2%, the L1 0.0017 to 0.0033 from 2 px to
+    # 1, less at each halving)
+    r = np.radians(180 - turn)
+    corner = (8.1, 6.0)
+    end = (corner[0] - 3.0 * np.cos(r), corner[1] + 3.0 * np.sin(r))
+    path = [(5.0, 6.0), corner, end]
+    left = [_turned(path, step, wetness) for step in (2.0, 1.0, 0.5, 0.25)]
+    for there in left[1:]:
+        assert there.sum() == pytest.approx(left[0].sum(), rel=0.005)
+    l1 = [np.abs(b - a).sum() for a, b in itertools.pairwise(left)]
+    assert l1[2] < l1[1] < l1[0] < 0.01 * left[0].sum()
+
+
+@pytest.mark.parametrize("off", [-1e-12, 1e-12])
+def test_a_sliver_of_a_step_past_a_point_of_the_path_sweeps_next_to_nothing(off):
+    # (a step cut at a point of the path within it: the piece beyond the
+    # point, however short, is swept for its length, a ramp, not a switch.
+    # Two steps ending a sliver short of the corner and a sliver past it
+    # leave what two ending on it leave, to rounding)
+    def two_steps(off):
+        surface = Surface(120, 80, papers.COLD_PRESSED, seed=1, air=ROOM)
+        held = HeldBrush(brushes.ROUND_8, seed=1)
+        held.dip(palette.BURNT_SIENNA, load=0.15)
+        points = np.array([[20.0, 20.0], [30.0, 20.0], [30.0, 40.0]])
+        legs = np.diff(points, axis=0)
+        lengths = np.hypot(legs[:, 0], legs[:, 1])
+        along = np.concatenate([[0.0], np.cumsum(lengths)])
+        run = st._Contact(surface, held, float(along[-1]), 1, points)
+        path = st._Path(points, along, legs, lengths, st._pressures(0.6))
+        with surface._stroke():
+            path.step(run, 8.0 + off, 10.0 + off, 0.01, 0.01)
+            path.step(run, 10.0 + off, 12.0 + off, 0.02, 0.01)
+        return _deposit(surface)
+
+    on = two_steps(0.0)
+    assert np.abs(two_steps(off) - on).sum() < 1e-9 * on.sum()
 
 
 WET = ("suspended", "settled")

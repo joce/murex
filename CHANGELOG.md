@@ -34,6 +34,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   pigment settled, up to the time the brush reaches it within the slice
   (`Surface._soak_to`; what is left standing no deeper than `DRY` goes
   into the fibres with the rest; the strata under it soften up to then).
+  A step of the brush is cut at each point of the path within it, each
+  piece swept along its own leg (a stroke 0.25 mm out and back, one step,
+  laid nothing; a corner's deposit jumped by up to 1.3% from steps of
+  half a pixel to a quarter): a polyline of five corners leaves 0.4 to
+  0.5% more than it did, within 0.19% of what steps of a quarter of a
+  pixel leave (0.41% before); a straight stroke is as it was, to the bit.
   A step of the brush lasts its time, and what it does comes over it at
   even rates (`Surface._touch_over`): the water it gives comes in 16
   parts (`_flow.FED_STEPS`), each soaking in by the flow's own soak as it

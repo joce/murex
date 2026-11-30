@@ -7,8 +7,10 @@ in slices of that time, and the water flows between them
 its end is laid, and a stroke that comes back over its start finds it
 wetter. The slices are cut against time (:data:`SLICE` at most each, a
 count from a ratio), and within a slice the brush moves in steps
-(:data:`STEP` px at most), cut at the slices' ends: neither shows much in
-what the stroke leaves (``tests/aquarelle/test_brush.py`` measures it). A
+(:data:`STEP` px at most), cut at the slices' ends, and a step at each
+point of the path within it, each piece swept along its own leg: neither
+shows much in what the stroke leaves (``tests/aquarelle/test_brush.py``
+measures it). A
 pixel's share of a full pass under the brush (its *exposure*) is worked out
 from the footprint swept over each step (the shared chord tables,
 :mod:`murex.footprint`), so that the passes of a straight stroke's steps
@@ -19,6 +21,7 @@ the brush as it is midway through the step.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Sequence
 
@@ -98,25 +101,18 @@ def paint(
     slices = _count("slices", seconds / every, MOST_SLICES)
     steps = _count("steps", length / slices / step, MOST_STEPS // slices)
     run = _Contact(surface, brush, length, seed, points)
+    path_ = _Path(points, along, legs, lengths, pressures)
+    lasts = seconds / slices / steps
     with surface._stroke():
         for k in range(slices):
             s0, s1 = length * k / slices, length * (k + 1) / slices
             for j in range(steps):
                 a = s0 + (s1 - s0) * j / steps
                 b = s0 + (s1 - s0) * (j + 1) / steps
-                mid = 0.5 * (a + b)
-                # (the step goes the way of the leg of the path it is on)
-                leg = int(np.searchsorted(along, mid, side="right")) - 1
-                leg = min(leg, len(legs) - 1)
-                while lengths[leg] <= 0.0:
-                    leg -= 1
-                way = legs[leg] / lengths[leg]
-                p = float(np.interp(mid / length, pressures[0], pressures[1]))
-                a_, b_ = _at(points, along, a), _at(points, along, b)
                 # (the time into the slice of the end of the step, and how
                 # long it lasts: the brush touches the paper over it)
                 t = seconds / slices * (j + 1) / steps
-                run.sweep(a_, b_, way, a, p, None, t, seconds / slices / steps)
+                path_.step(run, a, b, t, lasts)
             surface.wait(seconds / slices)
 
 
@@ -202,6 +198,56 @@ def _span(first: int, size: int, end: int) -> tuple[int, int]:
     it, if it is shorter): never empty."""
     first = min(max(first, 0), max(end - size, 0))
     return first, min(first + size, end)
+
+
+class _Path:
+    """A stroke's path in px (``points``, the distance ``along`` it at each,
+    its ``legs`` and their ``lengths``) and its ``pressures``: how a step
+    of it is swept."""
+
+    def __init__(self, points, along, legs, lengths, pressures) -> None:
+        self.points, self.along, self.legs = points, along, legs
+        self.lengths, self.pressures = lengths, pressures
+        self.length = float(along[-1])
+        # (the points where one leg ends and the next begins)
+        self.inner = along[1:-1]
+
+    def step(self, run: _Contact, a: float, b: float, t: float, lasts: float):
+        """Sweep the step from ``a`` to ``b`` px along the path, which ends
+        ``t`` s into its slice and lasts ``lasts`` s: cut at each point of
+        the path within it, each piece swept along its own leg, at its own
+        pressure, from its own distance along the path, for its share of the
+        step's time by its length. (A piece of next to nothing sweeps next
+        to nothing: the cut is a ramp, not a switch. Legs of no length, a
+        point repeated, have no piece.) A step within one leg is one
+        piece, swept as the whole step."""
+        inner = self.inner
+        cut = inner[
+            np.searchsorted(inner, a, side="right") : np.searchsorted(
+                inner, b, side="left"
+            )
+        ]
+        ends = [a, *cut.tolist(), b]
+        for u0, u1 in itertools.pairwise(ends):
+            if u1 <= u0:
+                continue
+            share = (u1 - u0) / (b - a)
+            when = t - lasts * (b - u1) / (b - a)
+            self._piece(run, u0, u1, when, lasts * share)
+
+    def _piece(self, run: _Contact, a: float, b: float, t: float, lasts: float):
+        along, lengths = self.along, self.lengths
+        mid = 0.5 * (a + b)
+        # (the piece goes the way of the leg of the path it is on)
+        leg = int(np.searchsorted(along, mid, side="right")) - 1
+        leg = min(leg, len(self.legs) - 1)
+        while lengths[leg] <= 0.0:
+            leg -= 1
+        way = self.legs[leg] / lengths[leg]
+        pressures = self.pressures
+        p = float(np.interp(mid / self.length, pressures[0], pressures[1]))
+        a_, b_ = _at(self.points, along, a), _at(self.points, along, b)
+        run.sweep(a_, b_, way, a, p, None, t, lasts)
 
 
 def _at(points: np.ndarray, along: np.ndarray, s: float) -> np.ndarray:

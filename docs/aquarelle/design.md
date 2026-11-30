@@ -647,7 +647,11 @@ Where the design above left a choice, round 2 made it so
 - **Time.** A stroke takes its length over the speed of the hand (50
   mm/s), cut in slices of at most 0.1 s, each in steps of at most 2 px
   (counts from ratios; a stroke that would need more than 100 000 slices
-  or a million steps is refused). A pixel's exposure is its share of a
+  or a million steps is refused). A step is cut at each point of the path
+  within it, each piece swept along its own leg, at its own pressure, for
+  its share of the step's time (a piece of next to nothing sweeps next to
+  nothing): a stroke that turns back within a step lays its paint, and a
+  corner shows how the stroke is cut no more than a straight run does. A pixel's exposure is its share of a
   full pass, from the footprint's chord tables, measured along the way of
   the path, so the passes of a stroke's steps add to one however finely
   it is cut; and what a step gives is the exact solution of the exchange
