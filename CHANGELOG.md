@@ -152,11 +152,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - A wash changes on drying as the paints of handprint's measured drying
-  shifts do (murex-cjx.3, round 2): within 3.8 to 4.1 CIELAB units of its
-  rows on average over the palette's seven paints that have one, on
-  hot-pressed, cold-pressed and rough paper, and 5.7 to 6.0 over three
+  shifts do (murex-cjx.3, round 2): laid at one unit, which stands for
+  handprint's swatches by their chroma, within 3.5 to 3.7 CIELAB units of
+  its rows on average over the palette's seven paints that have one, on
+  hot-pressed, cold-pressed and rough paper, and 5.5 to 5.8 over three
   paints held out (cobalt blue, ivory black, cadmium red); 7.2 to 7.5 and
-  8.3 to 8.8 before. Cadmium yellow now darkens, and the palette loses 10
+  8.3 to 8.8 before. At three units the palette is 10.2 to 11.1 (12.6 to
+  13.7 before), the held-out paints 4.0 to 4.2; ivory black, 10.5 to 11.0
+  at one unit, is 5.2 to 5.4 at three. Cadmium yellow now darkens, and the palette loses 10
   to 11 C* on average where it lost 7 (handprint's rows: 11.5). A wash is
   seen through its surface (the Saunderson correction, `matter.seen`): wet,
   the water's, which holds 0.475 of the light under it in and mirrors the
@@ -170,7 +173,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `docs/aquarelle/references.md`), in place of van de Hulst's limits; a
   `Watercolour`'s absorption is solved so that a unit of
   it, dry under its skin, has its colour (deborah2022's are dried
-  paint-outs). `matter.mirrors` and `matter.dry_index` are gone; `pack`'s
+  paint-outs), and its `reflectance`, `appearance` and `masstone` are the
+  dried paint's; a colour no unit can show so (about one random colour in
+  ten: some with a primary below about 0.02 in linear sRGB, a grey darker
+  than L* 21 or a pure primary; and pale colours with a channel near 1,
+  more of them the higher the pigment's index) is made as near as it comes, with a `ColourBeyondReach`
+  warning that says what it is seen as.
+  The skin turns light away and holds it in by its mean index
+  (`matter.turned_away`, `held_in`). `matter.mirrors` and
+  `matter.dry_index` are gone; `pack`'s
   `mirror` is `skin`, the index of the skin (the pack's `MIRROR` part holds
   it). Shared colour code (`murex.spectral`, `murex.pigment`) is unchanged.
 - The flow works on tiles of 16 px within reach of water, and holds the

@@ -312,12 +312,14 @@ def test_a_wash_shifts_on_drying_as_handprint_s_paints_do(paper):
     # (handprint_dryingshift: chroma -10.7 C* on average over 75 paints,
     # lightness +2.3 L*, either way: the light, opaque, high-index paints
     # darken, cadmium yellow by 4.5; the dark ones lighten.) The model's on
-    # hot-pressed, cold-pressed and rough paper: 4.1, 3.8 and 3.9 CIELAB
+    # hot-pressed, cold-pressed and rough paper: 3.7, 3.5 and 3.6 CIELAB
     # units from handprint's rows on average over the seven paints of the
-    # palette that have one, and 5.7, 5.9 and 6.0 over the three held out
-    # (ivory black 10 of it: deborah2022's sh3 is a grey, L* 31 wet, where
-    # handprint's masstone is a black); 7.5, 7.2 and 7.2, and 8.8, 8.4 and
-    # 8.3, before a wash was seen through its surface, every paint lighter.
+    # palette that have one, and 5.5, 5.7 and 5.8 over the three held out
+    # (ivory black 10.5 to 11 of it: deborah2022's sh3 is a grey, L* 31 wet,
+    # where handprint's masstone is a black); 7.5, 7.2 and 7.2, and 8.8, 8.4
+    # and 8.3, before a wash was seen through its surface, every paint
+    # lighter. At one unit only: at three, 10.2 to 11.1 and 4.0 to 4.2
+    # (docs/aquarelle/design.md, "Wet and dry").
     shifts = _drying_shifts(paper)
     errors = {
         ci: np.hypot(shifts[ci][0] - ref[0], shifts[ci][1] - ref[1])

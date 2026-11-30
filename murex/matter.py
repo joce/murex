@@ -53,6 +53,7 @@ __all__ = [
     "seen",
     "settling_speed",
     "skin_index",
+    "turned_away",
     "wet_scattering",
 ]
 
@@ -321,24 +322,51 @@ def wet_scattering(index: float, diameter: float) -> float:
     return scattering(index, WATER_INDEX, diameter) / dry
 
 
-def _diffuse_fresnel(n: float) -> tuple[float, float, float]:
-    """A flat surface between air and a medium of index ``n``: the share of
-    light falling on it from all around that it reflects (from the air),
-    the share of light inside, going every way, that it reflects back in
-    (Saunderson's k1 and k2, saunderson1942: the second 1 - (1 - k1) / n2,
-    as only light within the critical angle leaves), and its reflectance
-    at normal incidence, ((n - 1) / (n + 1))2."""
-    edges = np.linspace(0.0, 0.5 * math.pi, 2001)
+def _diffuse_fresnel(n):
+    """A flat surface between air and a medium of index ``n`` (a number or
+    an array): the share of light falling on it from all around that it
+    reflects (from the air), the share of light inside, going every way,
+    that it reflects back in (Saunderson's k1 and k2, saunderson1942: the
+    second 1 - (1 - k1) / n2, as only light within the critical angle
+    leaves), and its reflectance at normal incidence, ((n - 1) / (n + 1))2."""
+    edges = np.linspace(0.0, 0.5 * math.pi, 1001)
     theta = 0.5 * (edges[1:] + edges[:-1])
     c = np.cos(theta)
-    s = np.sqrt(np.maximum(1.0 - (1.0 - c * c) / (n * n), 0.0))
-    rs = ((c - n * s) / (c + n * s)) ** 2
-    rp = ((n * c - s) / (n * c + s)) ** 2
+    m = np.asarray(n, dtype=np.float64)[..., None]
+    s = np.sqrt(np.maximum(1.0 - (1.0 - c * c) / (m * m), 0.0))
+    rs = ((c - m * s) / (c + m * s)) ** 2
+    rp = ((m * c - s) / (m * c + s)) ** 2
     # (a diffuse flux falls at cos theta, over sin theta d theta: 2 sin cos)
-    k1 = float(
-        np.sum(0.5 * (rs + rp) * 2.0 * np.sin(theta) * c) * (edges[1] - edges[0])
+    k1 = np.sum(0.5 * (rs + rp) * 2.0 * np.sin(theta) * c, axis=-1) * (
+        edges[1] - edges[0]
     )
-    return k1, 1.0 - (1.0 - k1) / (n * n), ((n - 1.0) / (n + 1.0)) ** 2
+    m = m[..., 0]
+    return k1, 1.0 - (1.0 - k1) / (m * m), ((m - 1.0) / (m + 1.0)) ** 2
+
+
+#: Saunderson's k1 of a surface (:func:`_diffuse_fresnel`), worked out once
+#: at these indices and read between them (:func:`turned_away`): a skin's
+#: index is a mean, a number of its own at each pixel.
+_INDICES = np.linspace(1.0, 3.0, 1001)
+_TURNED = _diffuse_fresnel(_INDICES)[0]
+_INDICES.flags.writeable = False
+_TURNED.flags.writeable = False
+
+
+def turned_away(index):
+    """Saunderson's k1 of a surface of refractive ``index`` (between 1 and
+    3; a number or an array): the share of light falling on it from all
+    around that it reflects."""
+    return np.interp(index, _INDICES, _TURNED)
+
+
+def held_in(index):
+    """The share of the light going every way inside a layer of mean
+    refractive ``index`` that its surface reflects back in, Saunderson's k2:
+    all but what falls within the critical angle and gets through,
+    1 - (1 - k1) / n2 (saunderson1942), k1 that of a surface of that index
+    (:func:`turned_away`)."""
+    return 1.0 - (1.0 - turned_away(index)) / (index * index)
 
 
 #: The surface of a wash, what Saunderson's correction of Kubelka-Munk
@@ -348,13 +376,17 @@ def _diffuse_fresnel(n: float) -> tuple[float, float, float]:
 #: the water's (iapws_water's index): smooth, it sends the lamp's light one
 #: way, as a mirror, seen as its gloss under a lamp (``Surface.render``) and
 #: not at all from straight above (handprint_dryingshift measured at 45
-#: degrees to the lamp). Dry, it is the skin of gum the paint dries to
-#: (GUM_INDEX), matte: it sends the lamp's light every way, its reflectance
-#: at normal incidence, 3.6% (deborah2022: the darkest of its dried
-#: paint-outs send back 3.6 to 4.5% at their darkest band).
-WET_K1, WET_K2, _ = _diffuse_fresnel(WATER_INDEX)
+#: degrees to the lamp). Dry, it is the skin the paint dries to, matte: it
+#: turns away and holds in light by its mean index (:func:`skin_index`), and
+#: sends the lamp's light every way: 3.6% of it, gum arabic's reflectance at
+#: normal incidence, whatever the pigment (deborah2022: the darkest of its
+#: dried paint-outs, of pigments of 1.4 to 2.3, send back 3.6 to 4.5% at
+#: their darkest band, and cadmium yellow's 5.0 to 5.5%; the
+#: reflectance of the skin's mean index would send back 7% over cadmium).
+WET_K1 = float(turned_away(WATER_INDEX))
+WET_K2 = float(held_in(WATER_INDEX))
 WET_WHITE = 0.0
-DRY_K1, _, DRY_WHITE = _diffuse_fresnel(GUM_INDEX)
+DRY_WHITE = ((GUM_INDEX - 1.0) / (GUM_INDEX + 1.0)) ** 2
 #: The share of the skin a wash dries to that is its pigment, by volume,
 #: the rest gum: light scattered in the skin is held in by its mean index,
 #: higher than the gum's alone where the pigment's is (an estimate: about
@@ -368,15 +400,6 @@ def skin_index(index: float) -> float:
     ``index`` dries to: :data:`SKIN_PIGMENT` of it the pigment, the rest
     gum."""
     return SKIN_PIGMENT * index + (1.0 - SKIN_PIGMENT) * GUM_INDEX
-
-
-def held_in(index):
-    """The share of the light going every way inside a layer of mean
-    refractive ``index`` that its surface reflects back in, Saunderson's k2:
-    all but what falls within the critical angle and gets through,
-    1 - (1 - k1) / n2 (saunderson1942; the skin's own surface is gum's, of
-    reflectance DRY_K1)."""
-    return 1.0 - (1.0 - DRY_K1) / (index * index)
 
 
 def seen(R, k1, k2, white):
@@ -401,8 +424,9 @@ def dry_surface(index: float, volume: float = 1.0) -> tuple[float, float, float]
     wash of pigment of refractive ``index`` (as far as it covers the paper:
     :data:`COVER`)."""
     covered = -math.expm1(-volume / COVER)
-    k2 = held_in(skin_index(index))
-    return covered * DRY_K1, covered * k2, covered * DRY_WHITE
+    n = skin_index(index)
+    k1, k2 = float(turned_away(n)), float(held_in(n))
+    return covered * k1, covered * k2, covered * DRY_WHITE
 
 
 def pack(

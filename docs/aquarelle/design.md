@@ -458,12 +458,24 @@ Where the model above left a choice, round 1 made it so
     (lekner1988). Dry, the matte skin of gum the paint dries to: it sends
     back 3.6% of the light, its reflectance at normal incidence (the
     darkest of deborah2022's dried paint-outs send back 3.6 to 4.5%), and
-    holds light in by the skin's mean index, three tenths of it the
-    pigment's (an estimate), as 1 - (1 - k1) / n2: 0.56 for a phthalo, 0.69
+    turns light away and holds it in by the skin's mean index, three
+    tenths of it the pigment's (an estimate), k1 from Fresnel's equations
+    for that index and k2 = 1 - (1 - k1) / n2: 0.56 for a phthalo, 0.70
     for a cadmium. So the skin whitens what is dark and dims what is bright,
     the more the higher the pigment's index: the dark paints lighten, the
     light, opaque, high-index ones darken (cadmium yellow, handprint's
-    chromium oxide and cadmiums), and all lose chroma.
+    chromium oxide and cadmiums), and all lose chroma. Its white stays gum's
+    whatever the pigment: deborah2022's dried cadmium yellow sends back 5.0
+    to 5.5% at its darkest, where the skin's mean index alone would send
+    back 7%.
+  - *A skin over grains bare in air.* The two do not contradict each other:
+    as a wash dries, the gum goes where the water leaves, to the surface
+    (seo2017: a dissolved polymer concentrates some 25-fold where a drop
+    evaporates fastest), so a skin of it lies on top, while under it most
+    grains lie among the fibres with air between them (handprint_attributes:
+    "almost naked"; GUM_FILL, a quarter in gum). The skin is the surface the
+    light crosses; the grains' scattering is that of what surrounds each.
+    Both shares are estimates.
   The surface is the paint's as far as pigment covers the paper (COVER),
   the water's as far as water fills what lies on top, the skin's as far as
   it meets the air: ramps. A paint's colour is how a unit of it looks dry
@@ -474,12 +486,22 @@ Where the model above left a choice, round 1 made it so
   a*b* units on average of deborah2022's four bands at the same L*, where
   it came within 12.6 with the white added over the colour. Read wet after
   45 s with water still standing, as handprint read its swatches "still
-  glistening", the palette
-  shifts by +5.5 to +6.3 L* and -9.9 to -10.8 C* on average on hot-pressed,
-  cold-pressed and rough paper (handprint's rows for these paints: +3.5 and
-  -11.5; its 75 paints: +2.3 and -10.7), 3.8 to 4.1 CIELAB units from
-  handprint per paint, and 5.7 to 6.0 for three paints held out (cobalt
-  blue, ivory black, cadmium red). CIELAB is read from the spectrum, as an
+  glistening", one unit of the palette shifts by +5.2 to +6.0 L* and
+  -10.1 to -11.0 C* on average on hot-pressed, cold-pressed and rough paper
+  (handprint's rows for these paints: +3.5 and -11.5; its 75 paints: +2.3
+  and -10.7), 3.5 to 3.7 CIELAB units from handprint per paint, and 5.5 to
+  5.8 for three paints held out (cobalt blue, ivory black, cadmium red).
+  With no pigment in the skin, 5.0 (hot-pressed). The fit is at one unit,
+  which stands for handprint's swatches by their chroma: dried, a unit of
+  the palette has 0.6 to 1.3 times the chroma handprint's percentages are
+  of (cerulean 32 against 46, ultramarine 48 against 38, on cold-pressed
+  paper), where three units have a sixth to a third of it in the dark
+  paints (phthalo green 6 against 39). At three units the palette is 10.2 to 11.1 from handprint (12.6 to
+  13.7 before), its dark paints lightening too much (phthalo blue +23),
+  and the held-out paints 4.0 to 4.2. Ivory black is 10.5 to 11.0 at one
+  unit, 5.2 to 5.4 at three: its paint-out (deborah2022's sh3) is a grey,
+  handprint's a black; with no pigment in the skin it is 6.8, so about 3.7
+  of it comes from the skin's index, bone black's 2.3. CIELAB is read from the spectrum, as an
   instrument reads it: clipped to sRGB, a wet paint's chroma reads less
   (phthalo green, cadmium yellow), and so does its loss.
 - **Classes**: a pigment's particles are split between the fine and the
