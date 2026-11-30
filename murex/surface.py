@@ -3308,7 +3308,7 @@ def _made_of(
             rows = np.flatnonzero(ok)[better]
             best[rows] = cost[better]
             amounts[rows] = 0.0
-            amounts[np.ix_(rows, idx)] = a[better]
+            amounts[np.ix_(rows, np.asarray(idx))] = a[better]
     return amounts
 
 

@@ -401,7 +401,7 @@ def _bloom(paper, depth: float, wetness: float, delay: float) -> float:
     rings = np.arange(0.0, 15.0, 0.25)
     profile = np.array([blue[(r >= a) & (r < a + 0.25)].mean() for a in rings])
     half = rings[np.flatnonzero(profile > 0.5 * profile[:4].mean()).max()] + 0.125
-    return half - 0.5 * brushes.ROUND_8.mark(0.6)
+    return float(half - 0.5 * brushes.ROUND_8.mark(0.6))
 
 
 @SMOOTH_AND_ROUGH
