@@ -163,7 +163,11 @@ OPEN_FULL = 0.75
 #: Then it gives way, a ramp from half that depth (PIN_FROM) to six tenths
 #: of it (PIN_FULL: narrow, so that how far a bead's first water runs
 #: varies little with the scale), and runs on as a drip; at the sheet's
-#: edge, it runs off the sheet.
+#: edge, it runs off the sheet. The depth that counts is the water's at
+#: the edge: its surface level, as a bead's at rest is, the pixel's depth
+#: less what the paper and the board rise from its middle to the edge
+#: (``murex._flow._at_face``), so that on a slope a bead gives way at the
+#: same depth at its edge whatever the size of its pixels.
 CAPILLARY = math.sqrt(72.74e-3 / (998.2 * 9.80665)) * 1e3
 PIN_FROM = 0.5 * CAPILLARY
 PIN_FULL = 0.6 * CAPILLARY
@@ -188,21 +192,21 @@ INERTIA_DEPTH = 0.25
 #:   taken as FAST_PACE times slower, and no longer than the water of a
 #:   fast region took to reach the edge of the step's reach, which it may
 #:   not cross. The first such step lets the water move COURANT pixels at
-#:   the speed it has. (FAST_PACE is an estimate, of cost: on the test's
-#:   graded wash at 4 px/mm, 1, 2 and 4 cost the same within 1% and move
-#:   what runs off by 1%, less than a seed.)
+#:   the speed it has. (FAST_PACE is an estimate, of cost.)
 #: - The water's part of it is tried first; where the trial takes more
 #:   than MOVED_MOST of any pixel's water, it is cut into as many equal
-#:   sub-steps as would each take MOVED_MOST at the trial's pace, CUTS at
-#:   most (what moves faster than that is a fast region's; an estimate:
-#:   the washes of the tests and the benchmarks that move no faster than
-#:   their steps took no more, and 2 cost the test's graded wash as much).
+#:   sub-steps as would each take MOVED_MOST at the trial's pace.
 #: - The bound. No step of the standing water, and no sub-step, takes more
 #:   than MOVED_BOUND of any pixel's water (of MOVED_DEPTH, if it held
 #:   less), or opens a face onto dry paper by more than OPENING: the rise
-#:   of its give-way (the ramp from PIN_FROM to PIN_FULL), times the share
-#:   of the paper either side that water has not stood on (1 less the
-#:   lesser ``laid`` of its two pixels). Each sub-step is tried: where it
+#:   of its give-way, watched from OPENING_BELOW mm under its foot (a ramp
+#:   from PIN_FROM less that to PIN_FULL, of the depths at the face), times
+#:   the share of the paper either side that water has not stood on (1
+#:   less the lesser ``laid`` of its two pixels). (A bead that comes to
+#:   rest just under the foot must not be carried over it by steps that
+#:   overfill it: watched from the foot alone, the scrub's under-wash on a
+#:   board at 30 degrees ran off at the steps as they are, and nowhere
+#:   with them halved.) Each sub-step is tried: where it
 #:   keeps to the bound, it is taken as it is. Where it does not (an edge
 #:   giving way, a drip running), it stands everywhere but within
 #:   FAST_AROUND px of those pixels (a square), the region grown down the
@@ -215,20 +219,26 @@ INERTIA_DEPTH = 0.25
 #:   goes, and the region takes in the still pixels it runs onto. A
 #:   sub-step a FINEST share of its step long is taken whatever it does:
 #:   none was, in the tests and the benchmarks (``tests/test_flow.py``
-#:   holds every step to the bound). MOVED_BOUND is the aim, MOVED, held;
-#:   OPENING, FAST_AROUND, FINEST and FAST_AIM are estimates (an aim of 1
-#:   tried 12% more sub-steps).
+#:   holds every step to the bound). Where a fast region ran, the tiles
+#:   the next step works on reach twice as far (``_Run._area``); elsewhere
+#:   a fast region does not take in a pixel further from where water stood
+#:   at the step's start than the tiles reach past evaporation's window,
+#:   so that what is read about its water after lies in the tiles however
+#:   they fall. MOVED_BOUND is the aim, MOVED, held; OPENING, OPENING_BELOW,
+#:   FAST_AROUND, FINEST and FAST_AIM are estimates (an aim of 1 tried 12%
+#:   more sub-steps; on the test's graded wash at 4 px/mm, OPENING 0.1,
+#:   0.05, 0.025 and 0.0125, watched from the foot alone, ran off 98, 108,
+#:   109 and 110 uL; watched from 0.27 mm under it, as from 0.1, cost 1.25
+#:   times as much).
 #: - An edge that gives way onto paper water has stood on is not held to
 #:   OPENING, nor an edge at the sheet's: a bead's first break onto dry
 #:   paper, and a drip's front opening each pixel it reaches, decide where
 #:   and when its water runs on, but an edge that opens and shuts again
 #:   over wet paper (a drip pulsing, the last row before the sheet's edge)
-#:   passes on what comes to it however its pulses fall. (Held there too,
-#:   the test's graded wash took 1.8 times the sub-steps, for as much run
-#:   off within 3%, as much as a seed changes it.) How far an edge shuts
-#:   again within a step is not held either: a drip that has broken
-#:   through drains at about 180 mm/s, and following it took over a
-#:   thousand sub-steps a step, for nothing.
+#:   passes on what comes to it however its pulses fall. How far an edge
+#:   shuts again within a step is not held either: what a step shuts it
+#:   late lets through is what it is given (MOVED_BOUND holds how much of
+#:   a pixel's water that is).
 #: - It moves the water in the fibres no more than WICK_COURANT of a pixel
 #:   at the rate it moves at the start. (At 36 s the front in the test's
 #:   paper is 5.4% short of das2019's at 4 px/mm; at a fifth of it, 3.2%,
@@ -244,22 +254,22 @@ INERTIA_DEPTH = 0.25
 #: phthalo's rim on hot-pressed 1.2% darker; a wash left a minute in 100
 #: waits instead of one differs from it by 0.7% of its deepest pigment at
 #: most on cold-pressed (``tests/test_flow.py``). How much of a bead runs
-#: off a tilted board hangs little on the steps, or on the scale: the
-#: test's graded wash (160 uL laid, a minute on a board at 15 degrees)
-#: runs off 113, 111 and 112 uL at 2, 4 and 8 px/mm, three seeds each,
-#: where it ran 71, 71 and 57 while the bound was an aim; for one seed,
-#: 112, 113 and 111 at 2, 4 and 8 px/mm, 115, 113 and 116 with every limit
-#: here halved, 111 and 115 at 2 and 4 px/mm quartered. At 30 degrees,
-#: 120, 122 and 123 uL. Where it runs off, a wash costs about twice what
-#: it did (1.3 to 2.0 times, at 2 to 8 px/mm).
+#: off a tilted board hangs little on the steps: the test's graded wash
+#: (160 uL laid, a minute on a board at 15 degrees) runs off 113, 115 and
+#: 118 uL at 2, 4 and 8 px/mm, three seeds each, where it ran 71, 71 and
+#: 57 while the bound was an aim; with every limit here halved, 117 and
+#: 121 at 2 and 4 px/mm, quartered 118 and 122: the steps as they are leave
+#: it 4 to 6% short. Where it runs off, a wash costs 1.5 to 3.1 times the
+#: processor time it did (the test's graded wash at 4 px/mm the most),
+#: more on several threads, as the fast regions are worked on one.
 STEP = 10.0
 STEP_DAMP = 20.0
 COURANT = 1.0
 MOVED = 0.25
 MOVED_MOST = 0.1
 MOVED_BOUND = 0.25
-CUTS = 4
-OPENING = 0.1
+OPENING = 0.025
+OPENING_BELOW = 0.1
 FAST_AROUND = 2
 FINEST = 2.0**-20
 MOVED_DEPTH = 0.05
@@ -1885,15 +1895,14 @@ def _runs(mask: np.ndarray):
     return zip(starts[0].tolist(), starts[1].tolist(), stops[1].tolist(), strict=True)
 
 
-def _crossed(fy: np.ndarray, row: int, chunks: np.ndarray) -> np.ndarray:
-    """Whether water crosses the faces of row ``row`` of ``fy`` under any
-    column of each of ``chunks``."""
+def _one_by_one(chunks: np.ndarray) -> np.ndarray:
+    """``chunks``, a column each."""
     if chunks.size == 0:
-        return np.zeros(0, bool)
+        return chunks.reshape(0, 4)
+    cols = _columns_of(chunks)
     width = chunks[:, 1] - chunks[:, 0]
-    cols = chunks[:, :1] + np.arange(int(width.max()))
-    inside = np.arange(int(width.max())) < width[:, None]
-    return ((fy[row, np.minimum(cols, fy.shape[1] - 1)] != 0.0) & inside).any(axis=1)
+    rows = np.repeat(chunks[:, 2:], width, axis=0)
+    return np.stack([cols, cols + 1, rows[:, 0], rows[:, 1]], axis=1)
 
 
 def _columns_of(chunks: np.ndarray) -> np.ndarray:
@@ -1919,6 +1928,9 @@ class _Run:
         #: How far, px, the step's work reaches past any water (a square):
         #: no water goes further in a step (:func:`murex._flow.openness`).
         self.margin = max(self.reach, self.near) + 2
+        #: Whether the last step had a fast region: then the tiles worked on
+        #: reach twice as far (:meth:`_area`).
+        self.fast = False
         # (the last step that moved standing water: how long it was, and the
         # largest share of any pixel's water it took; kept by the surface
         # from one wait to the next, so that how a wait is cut shows as
@@ -1946,7 +1958,12 @@ class _Run:
         if not (boxes[:, 0] >= 0).any():
             return None
         active = np.zeros((rows, cols), bool)
-        _flow.mark_reach(boxes, self.margin, rows, cols, s.height, s.width, active)
+        # (where a fast region ran, as far again: its water may run as far
+        # as the step's reach, and what the step reads about it after,
+        # evaporation's window and the wicking, must lie in the tiles
+        # however they fall; elsewhere the water moves a pixel or two)
+        margin = self.margin * (2 if self.fast else 1)
+        _flow.mark_reach(boxes, margin, rows, cols, s.height, s.width, active)
         ty, tx = np.nonzero(active)
         self.active = np.stack([ty, tx], axis=1).astype(np.int64)
         layers = s.layers
@@ -2050,6 +2067,10 @@ class _Work:
         # (how long water of a fast region took to reach the edge of the
         # step's reach, s: none did)
         self.reached = math.inf
+        # (the water at the start of the step's flow, and where a fast region
+        # may not take it: worked out when first needed)
+        self.before: np.ndarray | None = None
+        self.held_back: np.ndarray | None = None
         self.layers = s.layers
         self.classes = [] if self.layers is None else self.layers.wet_classes()
 
@@ -2244,13 +2265,13 @@ class _Work:
         trial's pace (``whole_ceil``). Each is held to the bounds
         (:meth:`_held`)."""
         h = self.h
-        before = self.gather(h)
+        before = self.before = self.gather(h)
         trial = self.room("trial")
         self.scatter(trial, before)
         fx, fy, across = self._water(trial, dt, "")
         tried = self.gather(trial)
         lost = np.maximum(before - tried, 0.0) / np.maximum(before, MOVED_DEPTH)
-        cuts = min(max(whole_ceil(float(lost.max()) / MOVED_MOST), 1), CUTS)
+        cuts = max(whole_ceil(float(lost.max()) / MOVED_MOST), 1)
         if cuts == 1:
             calm = self._held(dt, before, tried, fx, fy, across)
         else:
@@ -2284,7 +2305,8 @@ class _Work:
         # behind it; in a fast region, as if FAST_PACE times slower)
         moved = np.maximum(before - after, 0.0) / np.maximum(before, MOVED_DEPTH)
         share = float(moved.max())
-        if not calm.all():
+        self.run.fast = not calm.all()
+        if self.run.fast:
             share = max(float(moved[calm].max(initial=0.0)), share / FAST_PACE)
         self.run.last = (dt, share, self.reached)
 
@@ -2322,9 +2344,10 @@ class _Work:
         """How far the trial ``trial`` opened each pixel's faces onto dry
         paper (``murex._flow.opening_rows``), over the step's tiles."""
         area, out = self.area, self.room("opened")
-        args = (self.h, trial, self.laid, self.pin)
-        self.k.opening_rows(*args, area.lines, out)
-        self.k.opening_columns(*args, area.chunks, out)
+        h, laid, b = self.h, self.laid, self.b
+        pin = np.array([PIN_FROM - OPENING_BELOW, PIN_FULL])
+        self.k.opening_rows(h, trial, laid, b, pin, area.lines, out)
+        self.k.opening_columns(h, trial, laid, b, self.drop, pin, area.chunks, out)
         return self.gather(out)
 
     def _water(self, h, dt, name: str):
@@ -2381,16 +2404,24 @@ class _Work:
             fy[s.height, area.bottom],
             -fy[0, area.top],
         )
-        s._run_off += sum(float(np.sum(e)) for e in edges)
-        # (the lines and chunks the matter can leave by: those at the sheet's
-        # edges with water crossing them; along the others it is conserved)
+        # (summed exactly, so that the sum does not hang on how the tiles,
+        # and so the lines, fall)
+        s._run_off += math.fsum(np.concatenate(edges))
+        # (the lines and columns the matter can leave by: those at the
+        # sheet's edges with water crossing them; along the others it is
+        # conserved)
         rows_out = L[
             ((L[:, 1] == 0) & (fx[L[:, 0], 0] != 0.0))
             | ((L[:, 2] == s.width) & (fx[L[:, 0], s.width] != 0.0))
         ]
-        top, bottom = C[:, 2] == 0, C[:, 3] == s.height
-        columns_out = C[
-            (top & _crossed(fy, 0, C)) | (bottom & _crossed(fy, s.height, C))
+        # (each column by its own face at the edge: a column whose water
+        # stays carries its matter about with rounding, which would be
+        # counted where it shares a chunk with one that does not)
+        columns = _one_by_one(C)
+        at_top, at_bottom = columns[:, 2] == 0, columns[:, 3] == s.height
+        columns_out = columns[
+            (at_top & (fy[0, columns[:, 0]] != 0.0))
+            | (at_bottom & (fy[s.height, columns[:, 0]] != 0.0))
         ]
         sweeps = (
             (rows_out, _flow.volume_rows, self.k.carry_rows, across, fx, L, 4),
@@ -2400,10 +2431,13 @@ class _Work:
         for out, volume, carry, depth, faces, lines, room in sweeps:
             for c in self.classes:
                 suspended = self._matter(c)[0]
-                held = volume(suspended, slot, out) if out.size else 0.0
+                held, left = np.empty(len(out)), np.empty(len(out))
+                if out.size:
+                    volume(suspended, slot, out, held)
                 carry(suspended, slot, depth, False, faces, lines, room)
                 if out.size:
-                    s._pigment_run_off += held - volume(suspended, slot, out)
+                    volume(suspended, slot, out, left)
+                    s._pigment_run_off += math.fsum(held - left)
 
     def _fast(self, dt, fast, worst, tried, fx, fy, across) -> np.ndarray:
         """The step of the water where it moves fast: the trial (``tried``,
@@ -2428,6 +2462,8 @@ class _Work:
         rows, cols, n = region.rows, region.cols, region.n
         still = self.room("still", dtype=np.uint8)
         self.k.still(fx, fy, tiles, still)
+        if not self.run.fast:
+            self._hold_back(still)
         inside = self.room("inside", dtype=np.int64)
         inside[rows[:n], cols[:n]] = np.arange(1, n + 1)
         start = h[rows[:n], cols[:n]].copy()
@@ -2460,6 +2496,7 @@ class _Work:
                 OPEN_FULL,
                 PIN_FROM,
                 FAST_AIM,
+                OPENING_BELOW,
             ]
         )
         sx, sy = self.room("x sub", cols=1), self.room("y sub", rows=1)
@@ -2525,6 +2562,28 @@ class _Work:
             inside[part_rows, part_cols] = 0
         region.open(fx, fy, edge)
         return calm
+
+    def _hold_back(self, still: np.ndarray) -> None:
+        """Where the step's tiles reach no further than a pixel or two past
+        the water (:meth:`_Run._area`), a fast region may not take in pixels
+        further from where water stood at the step's start than that, so
+        that what is read about its water after lies in the tiles: those
+        are marked 2 in ``still`` (its water meeting them is held, and the
+        next step is the shorter)."""
+        if self.held_back is None:
+            run, area = self.run, self.area
+            assert self.before is not None
+            start = self.room("step start")
+            self.scatter(start, self.before)
+            along = self.room("along", dtype=np.uint8)
+            near = self.room("near", dtype=np.uint8)
+            go = run.margin - max(run.reach, run.near)
+            self.k.reach_rows(start, self.w, area.lines, go, along)
+            self.k.reach_columns(along, area.chunks, go, near)
+            self.held_back = self.gather(near) == 0
+        far = self.held_back & (self.gather(still) == 1)
+        k, y, x = np.nonzero(far)
+        still[self.tiles[k, 0] * TILE + y, self.tiles[k, 1] * TILE + x] = 2
 
     def _disperse(self, dt: float) -> None:
         """What the water carries spreads in it (:data:`DISPERSE`)."""

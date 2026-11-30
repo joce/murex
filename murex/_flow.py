@@ -255,11 +255,13 @@ def openness(w, cap, laid, reach, frm, full, tiles, out):
 
 
 @plain
-def _at_face(near, far):
-    """The depth of water at a face, from the pixel beside it (``near``) and
-    the next one back (``far``): led on to the face, half a pixel, as the
-    two have it (between none and twice the nearer)."""
-    return min(max(near + 0.5 * (near - far), 0.0), 2.0 * near)
+def _at_face(near, rise):
+    """The depth of water at a face, from the pixel beside it (``near``
+    mm deep) and how far what it lies on rises from the pixel's middle to
+    the face (``rise``, mm: half of what it rises from pixel to pixel):
+    the water standing level, as a bead at rest does, it is that much
+    shallower there (between none and twice the pixel's depth)."""
+    return min(max(near - rise, 0.0), 2.0 * near)
 
 
 @plain
@@ -741,18 +743,14 @@ def _water_line(
         hf = 0.5 * (h0 + h1)
         if hf <= 0.0:
             continue
-        # (how deep the water is at the face, each side, as its depths
-        # behind lead there: an edge gives way by the depth at it, not a
-        # pixel's mean depth, which as a bead piles up behind it is the
-        # shallower the larger the pixel)
-        d0 = _at_face(h0, h[j - 2] if j > 1 else h0) if j > 0 else 0.0
-        d1 = _at_face(h1, h[j + 1] if j + 1 < n else h1) if j < n else 0.0
-        if inside:
-            o = _face_open(op[j - 1], op[j], d0, d1, pin)
-            rise = b[j] - b[j - 1] - drop
-        else:  # (the sheet's edge: dry paper beyond, the board going on)
-            o = _gives(d0, d1, pin)
-            rise = -drop
+        # (the sheet's edge: dry paper beyond, the board going on)
+        rise = b[j] - b[j - 1] - drop if inside else -drop
+        # (how deep the water is at the face, each side: an edge gives way
+        # by the depth at it, not a pixel's mean depth, which on a slope is
+        # the shallower the larger the pixel)
+        d0 = _at_face(h0, 0.5 * rise) if j > 0 else 0.0
+        d1 = _at_face(h1, -0.5 * rise) if j < n else 0.0
+        o = _face_open(op[j - 1], op[j], d0, d1, pin) if inside else _gives(d0, d1, pin)
         if o <= 0.0:
             continue
         m = min(hf, pin[2])  # (the depth the water moves as: see below)
@@ -1483,32 +1481,33 @@ def whole_ceil(x):
 
 
 @plain
-def _face_gives(h, j, n, pin):
-    """How far face ``j`` of a line of ``n`` pixels of water ``h`` (0 < j <
-    n) gives way: :func:`_gives` of the depths at it, as
-    :func:`_water_line` has them."""
-    near0, near1 = h[j - 1], h[j]
-    far0 = h[j - 2] if j > 1 else near0
-    far1 = h[j + 1] if j + 1 < n else near1
-    return _gives(_at_face(near0, far0), _at_face(near1, far1), pin)
+def _face_gives(h, j, half, pin):
+    """How far face ``j`` of a line of water ``h`` (0 < j < its length)
+    gives way: :func:`_gives` of the depths at it, as :func:`_water_line`
+    has them (what it lies on rising by ``half`` from pixel ``j - 1``'s
+    middle to the face)."""
+    return _gives(_at_face(h[j - 1], half), _at_face(h[j], -half), pin)
 
 
 @plain
-def _face_rise(h0, h1, laid, j, n, pin):
+def _face_rise(h0, h1, laid, b, drop, j, pin):
     """How much further face ``j`` of a line gives way at the depths ``h1``
-    than at ``h0`` (:func:`_face_gives`), as far as paper water has not
-    stood on lies beside it (1 less the lesser ``laid`` of its two pixels):
-    an edge opening onto dry paper. Nothing if it gives way less."""
-    if 1.5 * max(h1[j - 1], h1[j]) < pin[0]:
+    than at ``h0`` (:func:`_face_gives`; ``b`` what the water lies on along
+    the line, falling by ``drop`` from pixel to pixel besides), as far as
+    paper water has not stood on lies beside it (1 less the lesser
+    ``laid`` of its two pixels): an edge opening onto dry paper. Nothing if
+    it gives way less."""
+    half = 0.5 * (b[j] - b[j - 1] - drop)
+    if max(h1[j - 1], h1[j]) + abs(half) < pin[0]:
         return 0.0  # (no depth at the face reaches the ramp)
-    rise = _face_gives(h1, j, n, pin) - _face_gives(h0, j, n, pin)
+    rise = _face_gives(h1, j, half, pin) - _face_gives(h0, j, half, pin)
     if rise <= 0.0:
         return 0.0
     return rise * (1.0 - min(laid[j - 1], laid[j]))
 
 
 @flow
-def opening_rows(h0, h1, laid, pin, lines, out):
+def opening_rows(h0, h1, laid, b, pin, lines, out):
     """Along each row line, how much further each pixel's faces along the
     row give way onto dry paper at the depths ``h1`` than at ``h0`` (the
     most of :func:`_face_rise` over them, in ``out``)."""
@@ -1517,25 +1516,27 @@ def opening_rows(h0, h1, laid, pin, lines, out):
         n = c1 - c0
         for c in range(c0, c1):
             out[r, c] = 0.0
-        a, z, wet = h0[r, c0:c1], h1[r, c0:c1], laid[r, c0:c1]
+        a, z, wet, under = h0[r, c0:c1], h1[r, c0:c1], laid[r, c0:c1], b[r, c0:c1]
         for j in range(1, n):
-            x = _face_rise(a, z, wet, j, n, pin)
+            x = _face_rise(a, z, wet, under, 0.0, j, pin)
             if x > 0.0:
                 out[r, c0 + j - 1] = max(out[r, c0 + j - 1], x)
                 out[r, c0 + j] = max(out[r, c0 + j], x)
 
 
 @flow
-def opening_columns(h0, h1, laid, pin, chunks, out):
-    """:func:`opening_rows` down each chunk of columns, kept in ``out`` where
-    the faces down the columns open further."""
+def opening_columns(h0, h1, laid, b, drop, pin, chunks, out):
+    """:func:`opening_rows` down each chunk of columns (the board falling by
+    ``drop`` from row to row), kept in ``out`` where the faces down the
+    columns open further."""
     for i in prange(chunks.shape[0]):
         c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
         n = r1 - r0
         for c in range(c0, c1):
             a, z, wet = h0[r0:r1, c], h1[r0:r1, c], laid[r0:r1, c]
+            under = b[r0:r1, c]
             for j in range(1, n):
-                x = _face_rise(a, z, wet, j, n, pin)
+                x = _face_rise(a, z, wet, under, drop, j, pin)
                 if x > 0.0:
                     out[r0 + j - 1, c] = max(out[r0 + j - 1, c], x)
                     out[r0 + j, c] = max(out[r0 + j, c], x)
@@ -1708,12 +1709,14 @@ def _region_water(t, b, op, pin, size, tilt, k, runs, across, sx, sy, work):
 
 
 @plain
-def _region_worst(t0, t, laid, rows, cols, n, runs, pin, floor):
+def _region_worst(t0, t, laid, bed, rows, cols, n, runs, pin, floor):
     """How far a sub-step of a region went: the largest share of any of its
     ``n`` pixels' water it took (of ``floor`` mm, if one held less), and the
     most it opened any face onto dry paper (:func:`_face_rise`), from the
-    depths ``t0`` to ``t``."""
+    depths ``t0`` to ``t`` (``bed``: what the water lies on, and how far
+    the board falls from row to row)."""
     lines, nl, chunks, nc = runs
+    b, drop = bed
     moved = 0.0
     for i in range(n):
         r, c = rows[i], cols[i]
@@ -1723,14 +1726,14 @@ def _region_worst(t0, t, laid, rows, cols, n, runs, pin, floor):
     rise = 0.0
     for li in range(nl):
         r, c0, c1 = lines[li, 0], lines[li, 1], lines[li, 2]
-        a, z, wet = t0[r, c0:c1], t[r, c0:c1], laid[r, c0:c1]
+        a, z, wet, under = t0[r, c0:c1], t[r, c0:c1], laid[r, c0:c1], b[r, c0:c1]
         for j in range(1, c1 - c0):
-            rise = max(rise, _face_rise(a, z, wet, j, c1 - c0, pin))
+            rise = max(rise, _face_rise(a, z, wet, under, 0.0, j, pin))
     for ci in range(nc):
         c, r0, r1 = chunks[ci, 0], chunks[ci, 2], chunks[ci, 3]
-        a, z, wet = t0[r0:r1, c], t[r0:r1, c], laid[r0:r1, c]
+        a, z, wet, under = t0[r0:r1, c], t[r0:r1, c], laid[r0:r1, c], b[r0:r1, c]
         for j in range(1, r1 - r0):
-            rise = max(rise, _face_rise(a, z, wet, j, r1 - r0, pin))
+            rise = max(rise, _face_rise(a, z, wet, under, drop, j, pin))
     return moved, rise
 
 
@@ -1742,24 +1745,25 @@ def _volume_at(M, slot, r, c):
 
 
 @plain
-def volume_rows(M, slot, lines):
-    """The volume of matter of the pool ``M`` along ``lines``."""
-    total = 0.0
+def volume_rows(M, slot, lines, out):
+    """The volume of matter of the pool ``M`` along each of ``lines``
+    (``out``)."""
     for i in range(lines.shape[0]):
+        total = 0.0
         for c in range(lines[i, 1], lines[i, 2]):
             total += _volume_at(M, slot, lines[i, 0], c)
-    return total
+        out[i] = total
 
 
 @plain
-def volume_columns(M, slot, chunks):
-    """The volume of matter of the pool ``M`` over ``chunks``."""
-    total = 0.0
-    for i in range(chunks.shape[0]):
-        for r in range(chunks[i, 2], chunks[i, 3]):
-            for c in range(chunks[i, 0], chunks[i, 1]):
-                total += _volume_at(M, slot, r, c)
-    return total
+def volume_columns(M, slot, columns, out):
+    """The volume of matter of the pool ``M`` down each of ``columns``
+    (chunks of one column each; ``out``)."""
+    for i in range(columns.shape[0]):
+        total = 0.0
+        for r in range(columns[i, 2], columns[i, 3]):
+            total += _volume_at(M, slot, r, columns[i, 0])
+        out[i] = total
 
 
 @plain
@@ -1903,14 +1907,17 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp):
 
 
 @plain
-def _grow(h, op, pin, area, still_, inside, rows, cols, n, size):
+def _grow(h, bed, op, pin, area, still_, inside, rows, cols, n, size):
     """Take into a region the pixels about it that water of it would now
     run onto and that no water crossed into or out of in the step's trial
-    (``still_``, and within the step's ``area`` of tiles): what the trial
-    left of them is as they were. Returns the region's new count, and
+    (``still_`` 1, and within the step's ``area`` of tiles): what the trial
+    left of them is as they were. One it may not take (``still_`` 2) holds
+    its water back. Returns the region's new count, and
     whether water would run onto a pixel out of the step's reach (or past
-    the room ``rows`` has)."""
+    the room ``rows`` has). ``bed``: what the water lies on, and how far
+    the board falls from row to row."""
     width, height = size
+    b, drop = bed
     m = n
     blocked = False
     for i in range(n):
@@ -1926,12 +1933,8 @@ def _grow(h, op, pin, area, still_, inside, rows, cols, n, size):
                 continue
             if inside[qr, qc] > 0:
                 continue
-            br, bc = r - dr, c - dc
-            back = h[br, bc] if 0 <= br < height and 0 <= bc < width else here
-            fr, fc = qr + dr, qc + dc
-            there = h[qr, qc]
-            far = h[fr, fc] if 0 <= fr < height and 0 <= fc < width else there
-            d0, d1 = _at_face(here, back), _at_face(there, far)
+            half = 0.5 * (b[qr, qc] - b[r, c] - drop * dr)
+            d0, d1 = _at_face(here, half), _at_face(h[qr, qc], -half)
             if not area[qr // TILE, qc // TILE] or op[qr, qc] < 0.0:
                 if _gives(d0, d1, pin) > 0.0:
                     blocked = True
@@ -1939,8 +1942,8 @@ def _grow(h, op, pin, area, still_, inside, rows, cols, n, size):
             if still_[qr, qc] == 0:
                 continue
             if _face_open(op[r, c], op[qr, qc], d0, d1, pin) > 0.0:
-                if m == rows.shape[0]:  # (no room left: as if out of reach)
-                    blocked = True
+                if still_[qr, qc] == 2 or m == rows.shape[0]:
+                    blocked = True  # (held back, or no room left)
                     continue
                 inside[qr, qc] = m + 1
                 rows[m], cols[m] = qr, qc
@@ -2020,6 +2023,8 @@ def fast_water(
     k, dt, cos_tilt, drop = params[0], params[1], params[2], params[3]
     most, opening, floor, finest = params[4], params[5], params[6], params[7]
     width, height = size
+    # (the ramp an edge's giving way is watched over: from below its foot)
+    watch = np.array([pin[0] - params[12], pin[1]])
     room = rows.shape[0]
     lines = np.empty((room, 3), np.int64)
     chunks = np.empty((room, 4), np.int64)
@@ -2044,7 +2049,9 @@ def fast_water(
         runs = (lines, nl, chunks, nc)
         k_piece, tilt = k * share, (cos_tilt, drop)
         _region_water(t, b, op, pin, size, tilt, k_piece, runs, across, sx, sy, work)
-        moved, opened = _region_worst(t0, t, laid, rows, cols, n, runs, pin, floor)
+        moved, opened = _region_worst(
+            t0, t, laid, (b, drop), rows, cols, n, runs, watch, floor
+        )
         worst = max(moved / most, opened / opening)
         if worst > 1.0 and piece > dt * finest:
             pieces = max(pieces, 1) * max(whole_ceil(worst), 2)
@@ -2063,7 +2070,9 @@ def fast_water(
         run_water += _region_edges(runs, size, sx, sy)
         _add_faces(fx, fy, sx, sy, runs)
         _lay_open(h, op, laid, paper, rows, cols, n, params[8:11])
-        grown, blocked = _grow(h, op, pin, area, still_, inside, rows, cols, n, size)
+        grown, blocked = _grow(
+            h, (b, drop), op, pin, area, still_, inside, rows, cols, n, size
+        )
         if blocked and met >= 1.0:
             met = (dt - left + piece) / dt
         if grown > n:

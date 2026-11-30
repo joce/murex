@@ -90,23 +90,31 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   water behind it is about as deep as water's capillary length; then it
   breaks through and runs on as a drip, and off the sheet's edge, counted
   as run off (`water_run_off`, `pigment_run_off`). An edge gives way by
-  the depth at it, led on from the two pixels behind.
+  the depth at it: the water standing level over the half pixel to it,
+  as a bead's at rest does, the pixel's depth less what the paper and the
+  board rise to the edge, so that on a slope a bead rests at the same
+  depth at its edge whatever the size of its pixels.
 - No step of the water takes more than a quarter of any pixel's water, or
-  opens an edge onto dry paper by more than a tenth of its give-way (the
-  comment above `surface.STEP`): each is tried, and where it would go
-  past, it is taken again in sub-steps there alone, about the pixels that
-  move fast (a bead breaking through, a drip running), as finely as they
-  need, the rest of the sheet in its own steps. So when a bead breaks
-  through no longer hangs on how long the steps are, nor how much runs
-  off on the scale: the graded wash of `tests/test_flow.py` (160 uL laid
-  on cold-pressed paper) runs off 113, 111 and 112 uL in a minute on a
-  board at 15 degrees at 2, 4 and 8 px/mm, over three seeds (it ran 71,
-  71 and 57), within 5% of that with every step limit halved or
-  quartered, and 120, 122 and 123 uL at 30 degrees. A wash 11 mm across
-  on hot-pressed paper at 30 degrees runs off 15.4 and 15.9 uL of its 19
-  at 4 and 8 px/mm (9.2 and 11.0 before), and 11.5 at 2 px/mm (6.1),
-  where the bead it leaves at the sheet's edge, 2 mm tall, is four pixels.
-  Washes that move no faster than their steps are stepped as they were.
+  opens an edge onto dry paper by more than a fortieth of its give-way,
+  watched from 0.1 mm under its foot (the comment above `surface.STEP`):
+  each is tried, and where it would go past, it is taken again in
+  sub-steps there alone, about the pixels that move fast (a bead
+  breaking through, a drip running), as finely as they need, the rest of
+  the sheet in its own steps. So when a bead breaks through hangs little
+  on how long the steps are: the graded wash of `tests/test_flow.py` (160
+  uL laid on cold-pressed paper, a minute on a board at 15 degrees) runs
+  off 113, 115 and 118 uL at 2, 4 and 8 px/mm, over three seeds (it ran
+  71, 71 and 57), 117 and 121 at 2 and 4 px/mm with every step limit
+  halved and 118 and 122 quartered: the steps as they are leave it 4 to
+  6% short. At 30 degrees it runs off 118, 122 and 127 uL. What is left
+  of its beads rests at the depth its edge gives way at, at every scale.
+  What runs off still grows a little with the scale, as a drip is a
+  pixel or two wide, so wider in millimetres the coarser the pixels: a
+  wash 11 mm across on hot-pressed paper at 30 degrees runs off 14.7 and
+  15.8 uL of its 19 at 4 and 8 px/mm (9.2 and 11.0 before), and at 2
+  px/mm, where it is 22 pixels across, 10.5 to 14.4 as the seed goes (6.1
+  before). Washes that move no faster than their steps are stepped as
+  they were, to the bit.
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
   along them from pixel to pixel (faster along the grain; the front within
   6% of das2019's coefficient at 4 px/mm, 4% at 8, once it is many

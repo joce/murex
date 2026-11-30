@@ -504,12 +504,14 @@ Where the design above left a choice, round 2 made it so
   step opened it late: how much of a bead ran off a tilted board hung on
   the steps and the scale. Now the aim is a bound, held by every step: no
   step, and no sub-step, takes more than a quarter of a pixel's water, or
-  opens an edge onto paper water has not stood on by more than a tenth of
-  its give-way. A step of the water is tried; where it keeps to the bound
-  it stands (cut, as before, into equal sub-steps where it moves more
-  than a tenth, four at most, each tried in turn). Where it does not, it
-  stands everywhere but about the pixels that went past (2 px every way,
-  grown down the water's way until nothing outside was given more than it
+  opens an edge onto paper water has not stood on by more than a fortieth
+  of its give-way, the give-way watched from 0.1 mm under its foot (a
+  bead that comes to rest just under it must not be carried over by steps
+  that overfill it). A step of the water is tried; where it keeps to the
+  bound it stands (cut, as before, into equal sub-steps where it moves
+  more than a tenth, each tried in turn). Where it does not, it stands
+  everywhere but about the pixels that went past (2 px every way, grown
+  down the water's way until nothing outside was given more than it
   holds), and there it is taken again from its start in sub-steps, each
   tried and cut finer as the bound needs, in one compiled kernel
   (`murex._flow.fast_water`), each part of the region that touches no
@@ -517,17 +519,22 @@ Where the design above left a choice, round 2 made it so
   in or leaves a share at each sub-step, with the matter of the pixel it
   comes from; within, the water wets the paper as it goes, so a drip's
   trail opens behind its front, and the region takes in the still pixels
-  its water runs onto. The region is set by the pixels, never by the
-  tiles, so the same wash moved by whole pixels is the same to the bit;
-  it is worked on one core, so the bits do not hang on the threads. What
-  only shuts again (a drip draining once it has broken through, a pulse
-  at the sheet's edge) is not resolved: it passes on what comes to it.
-  The washes that move no faster than their steps are stepped as before,
-  to the bit. The test's graded wash runs off 113, 111 and 112 uL at 2, 4
-  and 8 px/mm over three seeds (71, 71 and 57 before), within 5% of that
-  with every step limit halved or quartered, at 1.3 to 2.0 times the cost
-  where a wash runs off (the test's graded wash, and a wash on a board at
-  30 degrees, at 2 to 8 px/mm).
+  its water runs onto. Where a region ran, the next step's tiles reach
+  twice as far, so that what is read about its water after (evaporation's
+  window, the wicking) lies in them; elsewhere a region may not carry
+  water further than the tiles allow. The region is set by the pixels,
+  never by the tiles, so the same wash moved by whole pixels is the same
+  to the bit; it is worked on one core, so the bits do not hang on the
+  threads. What only shuts again (a drip draining once it has broken
+  through, a pulse at the sheet's edge) is not resolved: it passes on what
+  comes to it. An edge gives way by the depth at it, the water standing
+  level over the half pixel to it: a bead rests at the same depth at its
+  edge at every scale. The washes that move no faster than their steps
+  are stepped as before, to the bit. The test's graded wash runs off 113,
+  115 and 118 uL at 2, 4 and 8 px/mm over three seeds (71, 71 and 57
+  before), 4 to 6% short of what it runs off with every step limit
+  quartered, at 1.5 to 3.1 times the processor time where a wash runs
+  off (the fast regions are worked on one core).
 - **The brush's water.** A brush holds what eclecticlight2015 weighed of a
   size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
   its belly. Its wetness is what it holds over that; the paper's, at a

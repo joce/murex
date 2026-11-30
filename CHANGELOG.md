@@ -146,18 +146,21 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   as they were, to the bit).** A step of the water no longer only aims at
   a quarter of a pixel's water: no step, and no sub-step, takes more
   (`surface.MOVED_BOUND`), or opens an edge onto dry paper by more than a
-  tenth of its give-way (`OPENING`). Where a step would, it is taken
-  again in sub-steps about the pixels that move fast (a bead breaking
-  through, a drip running: `FAST_AROUND`), in one compiled kernel
+  fortieth of its give-way, watched from 0.1 mm under its foot
+  (`OPENING`, `OPENING_BELOW`). Where a step would, it is taken again in
+  sub-steps about the pixels that move fast (a bead breaking through, a
+  drip running: `FAST_AROUND`), in one compiled kernel
   (`murex._flow.fast_water`), the rest of the sheet in its own steps; the
-  water wets the paper as it goes there, and an edge gives way by the
-  depth at it, led on from the pixels behind (`murex._flow._at_face`). So
-  how much of a bead runs off no longer hangs on the steps or the scale:
-  the test's graded wash runs off 113, 111 and 112 uL of its 160 at 2, 4
-  and 8 px/mm (was 71, 71 and 57), within 5% of that with every step
-  limit halved or quartered, at 1.3 to 2.0 times the cost where a wash
-  runs off. `Surface` keeps how far its steps kept to the bound
-  (`_bound`), which `tests/test_flow.py` checks.
+  water wets the paper as it goes there. An edge gives way by the depth
+  at it, the water standing level over the half pixel to it
+  (`murex._flow._at_face`). So how much of a bead runs off hangs little
+  on the steps or the scale: the test's graded wash runs off 113, 115 and
+  118 uL of its 160 at 2, 4 and 8 px/mm (was 71, 71 and 57), 4 to 6%
+  short of what it runs off with every step limit quartered, at 1.5 to
+  3.1 times the processor time where a wash runs off. What runs off is
+  summed exactly (`math.fsum`), so that it does not hang on how the tiles
+  fall. `Surface` keeps how far its steps kept to the bound (`_bound`),
+  which `tests/test_flow.py` checks.
 - The flow works on tiles of 16 px within reach of water, and holds the
   wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops
   at opposite corners of a quarter sheet dry in 0.9 s, twice one, where
