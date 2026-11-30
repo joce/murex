@@ -154,12 +154,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   water wets the paper as it goes there. An edge gives way by the depth
   at it, the water standing level over the half pixel to it
   (`murex._flow._at_face`). So how much of a bead runs off hangs little
-  on the steps or the scale: the test's graded wash runs off 117, 119 and
-  113 uL of its 160 at 2, 4 and 8 px/mm (was 71, 71 and 57), 1 to 6%
-  short of what it runs off with every step limit quartered, at 1.3 to
-  3.5 times the processor time where a wash runs off. After a step with a
-  fast region the steps are shorter (`FAST_MOVED`) and not cut. What runs off is
-  summed exactly (`math.fsum`), so that it does not hang on how the tiles
+  on the steps or the scale: the test's graded wash runs off 116, 121 and
+  121 uL of its 160 at 2, 4 and 8 px/mm (was 71, 71 and 57), about 1%
+  short of what it runs off with every step limit quartered, at 2.4 times
+  the processor time at 4 px/mm (1.8 on a board at 30 degrees) and 3.6 at
+  8 px/mm. After a step with a fast region the water may go twice as far
+  in a step, and the tiles worked on reach three times as far. What runs
+  off is summed exactly (`math.fsum`), so that it does not hang on how the tiles
   fall. `Surface` keeps how far its steps kept to the bound (`_bound`),
   which `tests/test_flow.py` checks.
 - The flow works on tiles of 16 px within reach of water, and holds the

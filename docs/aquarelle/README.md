@@ -103,19 +103,25 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   the sheet in its own steps. So when a bead breaks through hangs little
   on how long the steps are: the graded wash of `tests/test_flow.py` (160
   uL laid on cold-pressed paper, a minute on a board at 15 degrees) runs
-  off 117, 119 and 113 uL at 2, 4 and 8 px/mm, over three seeds (it ran
-  71, 71 and 57), 118 and 123 at 2 and 4 px/mm with every step limit
-  halved and 118 and 122 quartered: the steps as they are leave it 1 to 6%
-  short. At 30 degrees it runs off 119, 126 and 128 uL. What is left
+  off 116, 121 and 121 uL at 2, 4 and 8 px/mm, over three seeds (it ran
+  71, 71 and 57), 117 and 122 at 2 and 4 px/mm with every step limit
+  halved and 118 and 122 quartered: the steps as they are leave it about
+  1% short. At 30 degrees it runs off 119, 125 and 127 uL. What is left
   of its beads rests at the depth its edge gives way at, at every scale.
-  What runs off still grows a little with the scale, as a drip is a
-  pixel or two wide, so wider in millimetres the coarser the pixels: a
-  wash 11 mm across on hot-pressed paper at 30 degrees runs off 14.9 and
-  16.0 uL of its 19 at 4 and 8 px/mm (9.2 and 11.0 before), and 10.6 at 2
-  px/mm, where it is 22 pixels across (6.1 before; 12.5 and 12.9 with the
-  step limits halved and quartered: the steps hang on it most there, at
-  2 px/mm). Washes that move no faster than their steps are stepped as
-  they were, to the bit.
+  After a step where a drip ran, the water may go twice as far in a step:
+  held where a step's reach ended, a drip stood there until the step was
+  over, and ran off late. What runs off still grows a little with the
+  scale, as a drip is a pixel or two wide, so wider in millimetres the
+  coarser the pixels: a wash 11 mm across on hot-pressed paper at 30
+  degrees runs off 14.7 and 15.8 uL of its 19 at 4 and 8 px/mm (9.2 and
+  11.0 before), and 11.9 at 2 px/mm, where it is 22 pixels across (6.1
+  before; 12.5 and 13.0 with the step limits halved and quartered: the
+  steps hang on it most there, at 2 px/mm). Washes that move no faster
+  than their steps are stepped as they were, to the bit. Where a wash
+  runs off, it takes more processor time: the graded wash 2.4 times as
+  much at 4 px/mm, 1.8 at 30 degrees, and 3.6 at 8 px/mm; the wash 11 mm
+  across 1.9 and 2.6 times at 4 and 8 px/mm (the regions are worked on
+  one core).
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
   along them from pixel to pixel (faster along the grain; the front within
   6% of das2019's coefficient at 4 px/mm, 4% at 8, once it is many

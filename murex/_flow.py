@@ -1911,8 +1911,7 @@ def _grow(h, bed, op, pin, area, still_, inside, rows, cols, n, size):
     """Take into a region the pixels about it that water of it would now
     run onto and that no water crossed into or out of in the step's trial
     (``still_`` 1, and within the step's ``area`` of tiles): what the trial
-    left of them is as they were. One it may not take (``still_`` 2) holds
-    its water back. Returns the region's new count, and
+    left of them is as they were. Returns the region's new count, and
     whether water would run onto a pixel out of the step's reach (or past
     the room ``rows`` has). ``bed``: what the water lies on, and how far
     the board falls from row to row."""
@@ -1942,8 +1941,8 @@ def _grow(h, bed, op, pin, area, still_, inside, rows, cols, n, size):
             if still_[qr, qc] == 0:
                 continue
             if _face_open(op[r, c], op[qr, qc], d0, d1, pin) > 0.0:
-                if still_[qr, qc] == 2 or m == rows.shape[0]:
-                    blocked = True  # (held back, or no room left)
+                if m == rows.shape[0]:
+                    blocked = True  # (no room left)
                     continue
                 inside[qr, qc] = m + 1
                 rows[m], cols[m] = qr, qc

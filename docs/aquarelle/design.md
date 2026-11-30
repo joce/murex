@@ -519,10 +519,16 @@ Where the design above left a choice, round 2 made it so
   in or leaves a share at each sub-step, with the matter of the pixel it
   comes from; within, the water wets the paper as it goes, so a drip's
   trail opens behind its front, and the region takes in the still pixels
-  its water runs onto. Where a region ran, the next step's tiles reach
-  twice as far, so that what is read about its water after (evaporation's
-  window, the wicking) lies in them; elsewhere a region may not carry
-  water further than the tiles allow. The region is set by the pixels,
+  its water runs onto. After a step where a region ran, the water may go
+  twice as far in a step (two margins of the step's reach about any
+  water, not one) and the tiles reach three times as far, so that its
+  water and what is read about it after (evaporation's window, the
+  wicking) lie in them: a drip runs further in a step than a wash levels,
+  and held where the step's reach ended it stood there until the step was
+  over (the scrub's under-wash in `tools/aquarelle/invariants.py`, on a
+  board at 30 degrees, ran off 41 to 47 uL in its first 40 s with the
+  reach of one margin, against 57.4 to 59.0 with every step limit
+  quartered; with two, 58.8 to 60.2). The region is set by the pixels,
   never by the tiles, so the same wash moved by whole pixels is the same
   to the bit; it is worked on one core, so the bits do not hang on the
   threads. What only shuts again (a drip draining once it has broken
@@ -530,18 +536,11 @@ Where the design above left a choice, round 2 made it so
   comes to it. An edge gives way by the depth at it, the water standing
   level over the half pixel to it: a bead rests at the same depth at its
   edge at every scale. The washes that move no faster than their steps
-  are stepped as before, to the bit. After a step with a fast region the
-  steps are shorter (they take an eighth of a pixel's water and not a
-  quarter, `surface.FAST_MOVED`) and not cut: the water about a region
-  crosses its edge at the pace the step's trial set, and a long step
-  starved the drips of what the bead behind would have sent (the
-  scrub's under-wash in `tools/aquarelle/invariants.py`, on a board at 30
-  degrees, ran off 41.8 uL at the steps as they were against 57.8 with
-  them an eighth as long; now 57.3 against 58.7). The test's graded wash
-  runs off 117, 119 and 113 uL at 2, 4 and 8 px/mm over three seeds (71,
-  71 and 57 before), 1 to 6% short of what it runs off with every step
-  limit quartered, at 1.3 to 3.5 times the processor time where a wash
-  runs off (the fast regions are worked on one core).
+  are stepped as before, to the bit. The test's graded wash runs off 116,
+  121 and 121 uL at 2, 4 and 8 px/mm over three seeds (71, 71 and 57
+  before), about 1% short of what it runs off with every step limit
+  quartered, at 2.4 times the processor time at 4 px/mm (1.8 at 30
+  degrees) and 3.6 at 8 px/mm (the fast regions are worked on one core).
 - **The brush's water.** A brush holds what eclecticlight2015 weighed of a
   size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
   its belly. Its wetness is what it holds over that; the paper's, at a
