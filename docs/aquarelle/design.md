@@ -530,11 +530,18 @@ Where the design above left a choice, round 2 made it so
   comes to it. An edge gives way by the depth at it, the water standing
   level over the half pixel to it: a bead rests at the same depth at its
   edge at every scale. The washes that move no faster than their steps
-  are stepped as before, to the bit. The test's graded wash runs off 113,
-  115 and 118 uL at 2, 4 and 8 px/mm over three seeds (71, 71 and 57
-  before), 4 to 6% short of what it runs off with every step limit
-  quartered, at 1.5 to 3.1 times the processor time where a wash runs
-  off (the fast regions are worked on one core).
+  are stepped as before, to the bit. After a step with a fast region the
+  steps are shorter (they take an eighth of a pixel's water and not a
+  quarter, `surface.FAST_MOVED`) and not cut: the water about a region
+  crosses its edge at the pace the step's trial set, and a long step
+  starved the drips of what the bead behind would have sent (the
+  scrub's under-wash in `tools/aquarelle/invariants.py`, on a board at 30
+  degrees, ran off 41.8 uL at the steps as they were against 57.8 with
+  them an eighth as long; now 57.3 against 58.7). The test's graded wash
+  runs off 117, 119 and 113 uL at 2, 4 and 8 px/mm over three seeds (71,
+  71 and 57 before), 1 to 6% short of what it runs off with every step
+  limit quartered, at 1.3 to 3.5 times the processor time where a wash
+  runs off (the fast regions are worked on one core).
 - **The brush's water.** A brush holds what eclecticlight2015 weighed of a
   size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
   its belly. Its wetness is what it holds over that; the paper's, at a

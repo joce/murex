@@ -192,10 +192,20 @@ INERTIA_DEPTH = 0.25
 #:   taken as FAST_PACE times slower, and no longer than the water of a
 #:   fast region took to reach the edge of the step's reach, which it may
 #:   not cross. The first such step lets the water move COURANT pixels at
-#:   the speed it has. (FAST_PACE is an estimate, of cost.)
+#:   the speed it has. After a step with a fast region, it is as long as
+#:   would have taken FAST_MOVED, not MOVED: the water about the region
+#:   moves across its edge at the pace a step's trial set it, and a long
+#:   one starves or floods it. (FAST_PACE is an estimate, of cost. With
+#:   steps of MOVED there, cut as below, the under-wash of
+#:   ``tools/aquarelle/invariants.py``'s scrub on a board at 30 degrees, 36
+#:   by 26 mm, ran off 41 uL in its first 40 s, against 57 to 59 with every
+#:   step limit quartered, over three seeds; with steps of FAST_MOVED, uncut,
+#:   58 to 60, at 0.9 of the cost on the test's graded wash at 4 px/mm.)
 #: - The water's part of it is tried first; where the trial takes more
 #:   than MOVED_MOST of any pixel's water, it is cut into as many equal
-#:   sub-steps as would each take MOVED_MOST at the trial's pace.
+#:   sub-steps as would each take MOVED_MOST at the trial's pace (none
+#:   after a step with a fast region: what goes past the bound then is a
+#:   fast region's).
 #: - The bound. No step of the standing water, and no sub-step, takes more
 #:   than MOVED_BOUND of any pixel's water (of MOVED_DEPTH, if it held
 #:   less), or opens a face onto dry paper by more than OPENING: the rise
@@ -255,19 +265,21 @@ INERTIA_DEPTH = 0.25
 #: waits instead of one differs from it by 0.7% of its deepest pigment at
 #: most on cold-pressed (``tests/test_flow.py``). How much of a bead runs
 #: off a tilted board hangs little on the steps: the test's graded wash
-#: (160 uL laid, a minute on a board at 15 degrees) runs off 113, 115 and
-#: 118 uL at 2, 4 and 8 px/mm, three seeds each, where it ran 71, 71 and
-#: 57 while the bound was an aim; with every limit here halved, 117 and
-#: 121 at 2 and 4 px/mm, quartered 118 and 122: the steps as they are leave
-#: it 4 to 6% short. Where it runs off, a wash costs 1.5 to 3.1 times the
-#: processor time it did (the test's graded wash at 4 px/mm the most),
-#: more on several threads, as the fast regions are worked on one.
+#: (160 uL laid, a minute on a board at 15 degrees) runs off 117, 119 and
+#: 113 uL at 2, 4 and 8 px/mm, three seeds each, where it ran 71, 71 and
+#: 57 while the bound was an aim; with every limit here halved, 118, 123
+#: and 124 (one seed at 8 px/mm), quartered 118 and 122 at 2 and 4 px/mm:
+#: the steps as they are leave it 1 to 6% short. Where it runs off, a wash
+#: costs 1.3 to 3.5 times the processor time it did (the test's graded
+#: wash at 4 px/mm 3.1, at 30 degrees 3.5), more on several threads, as
+#: the fast regions are worked on one.
 STEP = 10.0
 STEP_DAMP = 20.0
 COURANT = 1.0
 MOVED = 0.25
 MOVED_MOST = 0.1
 MOVED_BOUND = 0.25
+FAST_MOVED = 0.18
 OPENING = 0.025
 OPENING_BELOW = 0.1
 FAST_AROUND = 2
@@ -568,7 +580,7 @@ class Surface:
         # much it changed any pixel's water, for the next wait to go on
         # from: forgotten when water is laid, or the air or the board's
         # tilt is changed, which it was sized under)
-        self._flowed: tuple[float, float, float] | None = None
+        self._flowed: tuple[float, float, float, bool] | None = None
         # (how far the steps have kept to their bounds: the most any took of
         # a pixel's water, and opened a face onto dry paper; how many went
         # past a bound at the shortest sub-step; how many sub-steps of the
@@ -1928,14 +1940,16 @@ class _Run:
         #: How far, px, the step's work reaches past any water (a square):
         #: no water goes further in a step (:func:`murex._flow.openness`).
         self.margin = max(self.reach, self.near) + 2
+        # (the last step that moved standing water: how long it was, the
+        # largest share of any pixel's water it took, how long water of a
+        # fast region took to reach the edge of its reach and whether it had
+        # one; kept by the surface from one wait to the next, so that how a
+        # wait is cut shows as little as it can)
+        self.last: tuple[float, float, float, bool] | None = surface._flowed
         #: Whether the last step had a fast region: then the tiles worked on
-        #: reach twice as far (:meth:`_area`).
-        self.fast = False
-        # (the last step that moved standing water: how long it was, and the
-        # largest share of any pixel's water it took; kept by the surface
-        # from one wait to the next, so that how a wait is cut shows as
-        # little as it can)
-        self.last: tuple[float, float, float] | None = surface._flowed
+        #: reach twice as far (:meth:`_area`), and the next step is sized to
+        #: take FAST_MOVED, not MOVED (:meth:`_Work.longest`).
+        self.fast = self.last is not None and self.last[3]
         # (the tiles the last step worked on: water does not leave them)
         self.active: np.ndarray | None = None
 
@@ -2130,10 +2144,10 @@ class _Work:
             else:
                 # (after: as far as the last step moved it, at most twice as
                 # long as that one)
-                dt, share, reached = last
+                dt, share, reached, fast = last
                 grown = 2.0 * dt
                 if share > 0.0:
-                    grown = min(grown, dt * MOVED / share)
+                    grown = min(grown, dt * (FAST_MOVED if fast else MOVED) / share)
                 # (and no longer than water of a fast region took to reach
                 # the edge of the step's reach, which it may not cross)
                 longest = min(longest, grown, reached)
@@ -2168,6 +2182,7 @@ class _Work:
             self._disperse(dt)
         else:
             self.run.last = None
+            self.run.fast = False
         if self.layers is not None and self.standing:
             self._soften(dt)
         if (self.gather(w) > 0.0).any():
@@ -2272,6 +2287,11 @@ class _Work:
         tried = self.gather(trial)
         lost = np.maximum(before - tried, 0.0) / np.maximum(before, MOVED_DEPTH)
         cuts = max(whole_ceil(float(lost.max()) / MOVED_MOST), 1)
+        if self.run.fast:
+            # (after a step with a fast region, the steps are the shorter
+            # (FAST_MOVED) and not cut: what moves faster than the bound is a
+            # fast region's)
+            cuts = 1
         if cuts == 1:
             calm = self._held(dt, before, tried, fx, fy, across)
         else:
@@ -2308,7 +2328,7 @@ class _Work:
         self.run.fast = not calm.all()
         if self.run.fast:
             share = max(float(moved[calm].max(initial=0.0)), share / FAST_PACE)
-        self.run.last = (dt, share, self.reached)
+        self.run.last = (dt, share, self.reached, self.run.fast)
 
     def _held(self, dt, start, tried, fx, fy, across) -> np.ndarray:
         """A step (or sub-step) of the water of ``dt`` s, tried (from the

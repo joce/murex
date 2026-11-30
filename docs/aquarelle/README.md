@@ -103,17 +103,18 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   the sheet in its own steps. So when a bead breaks through hangs little
   on how long the steps are: the graded wash of `tests/test_flow.py` (160
   uL laid on cold-pressed paper, a minute on a board at 15 degrees) runs
-  off 113, 115 and 118 uL at 2, 4 and 8 px/mm, over three seeds (it ran
-  71, 71 and 57), 117 and 121 at 2 and 4 px/mm with every step limit
-  halved and 118 and 122 quartered: the steps as they are leave it 4 to
-  6% short. At 30 degrees it runs off 118, 122 and 127 uL. What is left
+  off 117, 119 and 113 uL at 2, 4 and 8 px/mm, over three seeds (it ran
+  71, 71 and 57), 118 and 123 at 2 and 4 px/mm with every step limit
+  halved and 118 and 122 quartered: the steps as they are leave it 1 to 6%
+  short. At 30 degrees it runs off 119, 126 and 128 uL. What is left
   of its beads rests at the depth its edge gives way at, at every scale.
   What runs off still grows a little with the scale, as a drip is a
   pixel or two wide, so wider in millimetres the coarser the pixels: a
-  wash 11 mm across on hot-pressed paper at 30 degrees runs off 14.7 and
-  15.8 uL of its 19 at 4 and 8 px/mm (9.2 and 11.0 before), and at 2
-  px/mm, where it is 22 pixels across, 10.5 to 14.4 as the seed goes (6.1
-  before). Washes that move no faster than their steps are stepped as
+  wash 11 mm across on hot-pressed paper at 30 degrees runs off 14.9 and
+  16.0 uL of its 19 at 4 and 8 px/mm (9.2 and 11.0 before), and 10.6 at 2
+  px/mm, where it is 22 pixels across (6.1 before; 12.5 and 12.9 with the
+  step limits halved and quartered: the steps hang on it most there, at
+  2 px/mm). Washes that move no faster than their steps are stepped as
   they were, to the bit.
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
   along them from pixel to pixel (faster along the grain; the front within

@@ -332,14 +332,17 @@ def test_a_bead_at_the_foot_of_a_tilted_wash_breaks_through_and_runs_off():
 
 def test_a_tilted_wash_measures_the_same_at_every_scale():
     # (How much of the bead's water breaks through and runs off, of the 160
-    # uL laid: 112.1, 115.4 and 115.2 uL at 2, 4 and 8 px/mm, 110.1 to
-    # 120.5 over three seeds, 114.5, 119.3 and 119.6 with every step limit
-    # halved: within 4.5% of 4 px/mm's; the water still standing a minute
-    # on, 16.0, 13.0 and 13.4 uL, within 4.6 uL of it over the seeds and
-    # the halved steps. What is left of the beads rests where its edge
-    # gives way, the depth at the edge PIN_FROM: the pixel's depth less
-    # half of what the board falls over a pixel, 1.28 to 1.34 mm, within
-    # 0.021 of it over the seeds and the halved steps.)
+    # uL laid: 116.2, 120.2 and 117.0 uL at 2, 4 and 8 px/mm, 107.0 to
+    # 121.1 over three seeds, 117.8, 122.1 and 123.9 with every step limit
+    # halved: within 3.8% of 4 px/mm's, but for the third seed's 107.0 at 8
+    # px/mm (-12%); the water still standing a minute on, 12.4, 9.0 and
+    # 12.3 uL, within 3.4 uL of it over the halved steps, 13.8 over the
+    # seeds. What is left of the beads rests where its edge gives way, the
+    # depth at the edge PIN_FROM: the pixel's depth less half of what the
+    # paper and the board rise to the edge, 1.28 to 1.39 mm; with the
+    # board's fall alone, within 0.041 of it over the seeds and the halved
+    # steps, the tooth rising by up to 0.1 mm from its hollows to its
+    # peaks.)
     found = []
     for px in (2.0, 4.0, 8.0):
         surface = _graded(px)
@@ -350,7 +353,7 @@ def test_a_tilted_wash_measures_the_same_at_every_scale():
     assert run_off == pytest.approx(run_off[1], rel=0.06)
     assert np.abs(standing - standing[1]).max() < 0.06 * surface.water_laid
     fall = math.sin(math.radians(15.0)) / np.array([2.0, 4.0, 8.0])
-    assert deepest == pytest.approx(sf.PIN_FROM - 0.5 * fall, abs=0.03)
+    assert deepest == pytest.approx(sf.PIN_FROM - 0.5 * fall, abs=0.05)
 
 
 def test_the_steps_of_the_water_keep_to_their_bounds():
@@ -377,7 +380,7 @@ def test_a_nudge_of_an_ulp_moves_what_runs_off_no_more_than_another_seed():
     # trial takes, how far it opens a face. A nudge of an ulp in the depth
     # laid can turn them, and so move where a drip runs (as it moved them
     # before there were sub-steps), but how much runs off hardly. (The
-    # model's: 14.45, 14.46 and 14.51 uL, against 14.5 to 15.0 over three
+    # model's: 15.43, 15.44 and 15.46 uL, against 14.4 to 15.4 over three
     # seeds; the pigment run off alike.)
     found = []
     for depth in (math.nextafter(0.2, 0.0), 0.2, math.nextafter(0.2, 1.0)):
@@ -585,11 +588,11 @@ def test_how_a_wait_is_cut_shows_little_in_what_runs_off():
     # A wash on a board at 30 degrees, whose bead breaks through and runs off
     # the sheet: where its drips run hangs on the last bits of everything
     # before (a nudge of an ulp changes them), but how much runs off about
-    # as much as another seed's tooth changes it. (The model's: 14.5 uL of
-    # the 19 laid at 1 wait, 14.2 at 10, 14.1 at 100, -2%; 14.7, 15.3 and
-    # 14.1, and 15.0, 14.9 and 13.9 (-7%) on two other seeds; the pigment
-    # run off alike. What still stands at 60 s is what is left of it: 2.8,
-    # 3.0 and 3.1 uL, and 2.0 to 3.3 on the other seeds, moved by 1.0 uL
+    # as much as another seed's tooth changes it. (The model's: 15.4 uL of
+    # the 19 laid at 1 wait, 15.4 at 10, 15.0 at 100, -3%; 14.7, 15.1 and
+    # 14.8, and 14.4, 15.1 and 14.3 (+5%) on two other seeds; the pigment
+    # run off alike. What still stands at 60 s is what is left of it: 1.8,
+    # 1.9 and 2.3 uL, and 2.1 to 2.9 on the other seeds, moved by 0.7 uL
     # at most, measured against what was laid.)
     whole, _, standing = _cut(papers.HOT_PRESSED, 30.0, 1)
     assert whole.water_run_off > 0.5 * whole.water_laid
