@@ -311,9 +311,10 @@ def test_a_stroke_moved_by_whole_pixels_is_the_same_to_the_bit():
     np.testing.assert_array_equal(small.standing, large.standing[9:, 23:])
     small.dry()
     large.dry()
+    assert small.layers is not None and large.layers is not None
     for name in ("strata", "stain", "count"):
         np.testing.assert_array_equal(
-            small.layers.sheet(name), large.layers.sheet(name)[9:, 23:]  # type: ignore[union-attr]
+            small.layers.sheet(name), large.layers.sheet(name)[9:, 23:]
         )
     # (seen, to the last bit of a float32 here and there: NumPy's exp takes
     # SIMD paths that round by where an element falls in the array, and the

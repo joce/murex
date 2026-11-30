@@ -2299,9 +2299,8 @@ class _Work:
             # (how far water may go in this step: a square of ``margin``
             # about every wet pixel, the same wherever the tiles fall; twice
             # that after a step with a fast region, whose drips run)
-            along, reach = self.room("along", dtype=np.uint8), self.room(
-                "reach", dtype=np.uint8
-            )
+            along = self.room("along", dtype=np.uint8)
+            reach = self.room("reach", dtype=np.uint8)
             go = self.run.margin * (2 if self.run.fast else 1)
             k.reach_rows(h, w, area.lines, go, along)
             k.reach_columns(along, area.chunks, go, reach)

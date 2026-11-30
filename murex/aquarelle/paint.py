@@ -64,9 +64,8 @@ def _under(target: np.ndarray, k1: float, k2: float, white: float) -> np.ndarray
             # (what is seen, and its first and second derivatives in z)
             seen = white + through * R / q
             d1 = through / (q * q) * 0.5 * sech2
-            d2 = 2.0 * through * k2 / q**3 * (0.5 * sech2) ** 2 - through / (
-                q * q
-            ) * (sech2 * th)
+            d2 = 2.0 * through * k2 / q**3 * (0.5 * sech2) ** 2
+            d2 = d2 - through / (q * q) * (sech2 * th)
             F = np.concatenate([D @ z + d1 * (T.T @ lam), T @ seen - want])
             if not np.isfinite(F).all():
                 break
