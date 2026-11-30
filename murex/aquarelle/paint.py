@@ -98,13 +98,15 @@ class Watercolour(Pigment):
         solved for that (the palette's colours are dried paint-outs,
         deborah2022), and its :meth:`reflectance`, :meth:`appearance` and
         :attr:`masstone` are the dried paint's. Not every colour can be
-        shown so: some with a primary below about 0.02 in linear sRGB (a
-        grey darker than L* 21, a pure primary, a deep saturated colour; 35
-        of 400 random colours, none with every primary above 0.021), and
-        those whiter than the skin lets through (#fafafa) are made as near
-        as they come (up to 36 CIELAB units off), with a
-        :class:`ColourBeyondReach` warning that says what they are seen
-        as.
+        shown so. Two kinds are made as near as they come (up to 36 CIELAB
+        units off), with a :class:`ColourBeyondReach` warning that says
+        what they are seen as: colours with a primary below about 0.02 in
+        linear sRGB (a grey darker than L* 21, a pure primary, a deep
+        saturated colour), and pale colours with a channel near 1 (#fafafa;
+        #ecfdff at an index of 2.7), more of them the higher the pigment's
+        index. About one random colour in ten falls back: of 400 uniform in
+        sRGB, 39 of the first kind and 1 of the second at an index of 1.5,
+        41 and 4 at 2.3, 41 and 7 at 2.7.
     ci:
         Its pigment's Colour Index name, such as ``"PB29"``.
     sizes:

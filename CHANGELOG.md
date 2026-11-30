@@ -164,9 +164,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `Watercolour`'s absorption is solved so that a unit of
   it, dry under its skin, has its colour (deborah2022's are dried
   paint-outs), and its `reflectance`, `appearance` and `masstone` are the
-  dried paint's; a colour no unit can show so (some with a primary below
-  about 0.02 in linear sRGB: a grey darker than L* 21, a pure primary; and
-  the near whites) is made as near as it comes, with a `ColourBeyondReach`
+  dried paint's; a colour no unit can show so (about one random colour in
+  ten: some with a primary below about 0.02 in linear sRGB, a grey darker
+  than L* 21 or a pure primary; and pale colours with a channel near 1,
+  more of them the higher the pigment's index) is made as near as it comes, with a `ColourBeyondReach`
   warning that says what it is seen as.
   The skin turns light away and holds it in by its mean index
   (`matter.turned_away`, `held_in`). `matter.mirrors` and
