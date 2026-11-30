@@ -651,15 +651,14 @@ Where the design above left a choice, round 2 made it so
   within it, each piece swept along its own leg, at its own pressure, for
   its share of the step's time (a piece of next to nothing sweeps next to
   nothing): a stroke that turns back within a step lays its paint, and a
-  corner shows how the stroke is cut no more than a straight run does. A pixel's exposure is its share of a
-  full pass, from the footprint's chord tables, measured along the way of
-  the path, so the passes of a stroke's steps add to one however finely
-  it is cut; and what a step gives is the exact solution of the exchange
-  for the brush as it is midway through the step, and the paper as it
-  will be once the water given over the first half has soaked in. The
-  mark's edge across,
-  a touch's outline, and how far it opens the paper are ramps over a
-  pixel. Its path and its steps lie on a grid of 1/1024 px, its pressure
+  corner shows how the stroke is cut no more than a straight run does. A
+  pixel's exposure is its share of a full pass, from the footprint's chord
+  tables, measured along the way of the path, so the passes of a stroke's
+  steps add to one however finely it is cut; and what a step gives is the
+  exact solution of the exchange for the brush as it is midway through the
+  step, and the paper as it will be once the water given over the first
+  half has soaked in. The mark's edge across, a touch's outline, and how
+  far it opens the paper are ramps over a pixel. Its path and its steps lie on a grid of 1/1024 px, its pressure
   read along the path on that grid: moved by whole pixels, it is the same
   stroke to the bit. A dry brush rests on the highest 2% of the paper
   within 8 mm of each step, whatever its size. The paper it opens to the

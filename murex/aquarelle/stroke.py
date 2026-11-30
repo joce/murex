@@ -10,13 +10,12 @@ count from a ratio), and within a slice the brush moves in steps
 (:data:`STEP` px at most), cut at the slices' ends, and a step at each
 point of the path within it, each piece swept along its own leg: neither
 shows much in what the stroke leaves (``tests/aquarelle/test_brush.py``
-measures it). A
-pixel's share of a full pass under the brush (its *exposure*) is worked out
-from the footprint swept over each step (the shared chord tables,
-:mod:`murex.footprint`), so that the passes of a straight stroke's steps
-add up to one at every pixel it crosses however it is cut; and what the
-brush gives or takes over a step is the exact solution of the exchange for
-the brush as it is midway through the step.
+measures it). A pixel's share of a full pass under the brush (its
+*exposure*) is worked out from the footprint swept over each step (the
+shared chord tables, :mod:`murex.footprint`), so that the passes of a
+straight stroke's steps add up to one at every pixel it crosses however it
+is cut; and what the brush gives or takes over a step is the exact solution
+of the exchange for the brush as it is midway through the step.
 """
 
 from __future__ import annotations
