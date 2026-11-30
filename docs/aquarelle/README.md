@@ -91,7 +91,39 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   paper, the further the damper. On dry paper its edge holds until the
   water behind it is about as deep as water's capillary length; then it
   breaks through and runs on as a drip, and off the sheet's edge, counted
-  as run off (`water_run_off`, `pigment_run_off`).
+  as run off (`water_run_off`, `pigment_run_off`). An edge gives way by
+  the depth at it: the water standing level over the half pixel to it,
+  as a bead's at rest does, the pixel's depth less what the paper and the
+  board rise to the edge, so that on a slope a bead rests at the same
+  depth at its edge whatever the size of its pixels.
+- No step of the water takes more than a quarter of any pixel's water, or
+  opens an edge onto dry paper by more than a fortieth of its give-way,
+  watched from 0.1 mm under its foot (the comment above `surface.STEP`):
+  each is tried, and where it would go past, it is taken again in
+  sub-steps there alone, about the pixels that move fast (a bead
+  breaking through, a drip running), as finely as they need, the rest of
+  the sheet in its own steps. So when a bead breaks through hangs little
+  on how long the steps are: the graded wash of `tests/test_flow.py` (160
+  uL laid on cold-pressed paper, a minute on a board at 15 degrees) runs
+  off 116, 121 and 121 uL at 2, 4 and 8 px/mm, over three seeds (it ran
+  71, 71 and 57), 117 and 122 at 2 and 4 px/mm with every step limit
+  halved and 118 and 122 quartered: the steps as they are leave it about
+  1% short. At 30 degrees it runs off 119, 125 and 127 uL. What is left
+  of its beads rests at the depth its edge gives way at, at every scale.
+  After a step where a drip ran, the water may go twice as far in a step:
+  held where a step's reach ended, a drip stood there until the step was
+  over, and ran off late. What runs off still grows a little with the
+  scale, as a drip is a pixel or two wide, so wider in millimetres the
+  coarser the pixels: a wash 11 mm across on hot-pressed paper at 30
+  degrees runs off 14.7 and 15.8 uL of its 19 at 4 and 8 px/mm (9.2 and
+  11.0 before), and 11.9 at 2 px/mm, where it is 22 pixels across (6.1
+  before; 12.5 and 13.0 with the step limits halved and quartered: the
+  steps hang on it most there, at 2 px/mm). Washes that move no faster
+  than their steps are stepped as they were, to the bit. Where a wash
+  runs off, it takes more processor time: the graded wash 2.4 times as
+  much at 4 px/mm, 1.8 at 30 degrees, and 3.6 at 8 px/mm; the wash 11 mm
+  across 1.9 and 2.6 times at 4 and 8 px/mm (the regions are worked on
+  one core).
 - It soaks into the fibres (Lucas-Washburn, slowed by the sizing), wicks
   along them from pixel to pixel (faster along the grain; the front within
   6% of das2019's coefficient at 4 px/mm, 4% at 8, once it is many
@@ -214,20 +246,6 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   s, against the 2500 s of gonzalez2019's drop, which spreads.
 - **The front in the fibres** is 5% short of das2019's coefficient at 4
   px/mm (3% of it the pixels', 2% the steps').
-- **A tilted board.** How much of a bead's water breaks through and runs
-  off is the least alike across scales, and not yet converged in either
-  the steps or the pixels: a wash 5.5 mm across on a board at 30 degrees
-  runs off 6.1, 9.2 and 11.0 uL in a minute at 2, 4 and 8 px/mm (three
-  seeds each); with every step limit a quarter as long, 8.4, 9.7 and
-  12.4. A bead's edge gives way by the depth of the pixel behind it, and
-  a bead is a few pixels across.
-- **Step control** is an aim (the comment above `surface.STEP`): under a
-  flat's strokes a step took up to 0.24 of a pixel's water on flat
-  cold-pressed paper, 0.32 on rough (8 steps of 61 over the aim of a
-  quarter) and 0.40 on a board at 15 degrees (15 of 247), and once they
-  were laid, 0.58 there as a bead broke through. Holding every sub-step
-  to its bound costs 33 times the sweeps of the water at a drip's front,
-  whose speed sets them.
 - **How a stroke is cut** shows little. Its steps, from 2 px down to an
   eighth of a pixel, over three seeds on rough and cold-pressed paper:
   a dry brush's pigment by 0.23% at most (on xuan 0.014%), pixel by pixel

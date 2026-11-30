@@ -92,7 +92,7 @@ GROUNDS = {
 #: The limits on a step of the flow in ``murex/surface.py`` (its comment
 #: before STEP says what each sizes).
 LIMITS = ("STEP", "STEP_DAMP", "COURANT", "MOVED", "MOVED_MOST", "MOVED_DEPTH")
-LIMITS += ("WICK_COURANT",)
+LIMITS += ("WICK_COURANT", "MOVED_BOUND", "OPENING")
 #: How far a scenario is moved, px (down, across): neither a whole tile.
 SHIFT = (9, 23)
 #: How far from the sheet's edges everything is laid, mm: the paper past an

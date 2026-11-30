@@ -206,6 +206,28 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `matter.dry_index` are gone; `pack`'s
   `mirror` is `skin`, the index of the skin (the pack's `MIRROR` part holds
   it). Shared colour code (`murex.spectral`, `murex.pigment`) is unchanged.
+- **The water on a tilted board runs off differently (not fusain's
+  pictures, nor huile's; washes that move no faster than their steps are
+  as they were, to the bit).** A step of the water no longer only aims at
+  a quarter of a pixel's water: no step, and no sub-step, takes more
+  (`surface.MOVED_BOUND`), or opens an edge onto dry paper by more than a
+  fortieth of its give-way, watched from 0.1 mm under its foot
+  (`OPENING`, `OPENING_BELOW`). Where a step would, it is taken again in
+  sub-steps about the pixels that move fast (a bead breaking through, a
+  drip running: `FAST_AROUND`), in one compiled kernel
+  (`murex._flow.fast_water`), the rest of the sheet in its own steps; the
+  water wets the paper as it goes there. An edge gives way by the depth
+  at it, the water standing level over the half pixel to it
+  (`murex._flow._at_face`). So how much of a bead runs off hangs little
+  on the steps or the scale: the test's graded wash runs off 116, 121 and
+  121 uL of its 160 at 2, 4 and 8 px/mm (was 71, 71 and 57), about 1%
+  short of what it runs off with every step limit quartered, at 2.4 times
+  the processor time at 4 px/mm (1.8 on a board at 30 degrees) and 3.6 at
+  8 px/mm. After a step with a fast region the water may go twice as far
+  in a step, and the tiles worked on reach three times as far. What runs
+  off is summed exactly (`math.fsum`), so that it does not hang on how the tiles
+  fall. `Surface` keeps how far its steps kept to the bound (`_bound`),
+  which `tests/test_flow.py` checks.
 - The flow works on tiles of 16 px within reach of water, and holds the
   wet layer only over them (`murex/_flow.py`, `murex/surface.py`): two drops
   at opposite corners of a quarter sheet dry in 0.9 s, twice one, where

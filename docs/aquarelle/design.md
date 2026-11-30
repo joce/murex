@@ -551,6 +551,50 @@ Where the design above left a choice, round 2 made it so
   step than a fixed reach of every wet pixel. The wet layer stays float64,
   as the rule for what changes at every step has it: carried in float32,
   the small fluxes of a drying wash would stall, as the water did.
+- **How the flow is stepped.** Round 1 sized the steps to take about a
+  quarter of any pixel's water, an aim that a bead breaking through went
+  past (a step took up to 0.84 of a pixel's water at 8 px/mm), and an edge
+  on dry paper gave way by the depths at the start of a step, so a long
+  step opened it late: how much of a bead ran off a tilted board hung on
+  the steps and the scale. Now the aim is a bound, held by every step: no
+  step, and no sub-step, takes more than a quarter of a pixel's water, or
+  opens an edge onto paper water has not stood on by more than a fortieth
+  of its give-way, the give-way watched from 0.1 mm under its foot (a
+  bead that comes to rest just under it must not be carried over by steps
+  that overfill it). A step of the water is tried; where it keeps to the
+  bound it stands (cut, as before, into equal sub-steps where it moves
+  more than a tenth, each tried in turn). Where it does not, it stands
+  everywhere but about the pixels that went past (2 px every way, grown
+  down the water's way until nothing outside was given more than it
+  holds), and there it is taken again from its start in sub-steps, each
+  tried and cut finer as the bound needs, in one compiled kernel
+  (`murex._flow.fast_water`), each part of the region that touches no
+  other on its own. What the trial moved across the region's edge comes
+  in or leaves a share at each sub-step, with the matter of the pixel it
+  comes from; within, the water wets the paper as it goes, so a drip's
+  trail opens behind its front, and the region takes in the still pixels
+  its water runs onto. After a step where a region ran, the water may go
+  twice as far in a step (two margins of the step's reach about any
+  water, not one) and the tiles reach three times as far, so that its
+  water and what is read about it after (evaporation's window, the
+  wicking) lie in them: a drip runs further in a step than a wash levels,
+  and held where the step's reach ended it stood there until the step was
+  over (the scrub's under-wash in `tools/aquarelle/invariants.py`, on a
+  board at 30 degrees, ran off 41 to 47 uL in its first 40 s with the
+  reach of one margin, against 57.4 to 59.0 with every step limit
+  quartered; with two, 58.8 to 60.2). The region is set by the pixels,
+  never by the tiles, so the same wash moved by whole pixels is the same
+  to the bit; it is worked on one core, so the bits do not hang on the
+  threads. What only shuts again (a drip draining once it has broken
+  through, a pulse at the sheet's edge) is not resolved: it passes on what
+  comes to it. An edge gives way by the depth at it, the water standing
+  level over the half pixel to it: a bead rests at the same depth at its
+  edge at every scale. The washes that move no faster than their steps
+  are stepped as before, to the bit. The test's graded wash runs off 116,
+  121 and 121 uL at 2, 4 and 8 px/mm over three seeds (71, 71 and 57
+  before), about 1% short of what it runs off with every step limit
+  quartered, at 2.4 times the processor time at 4 px/mm (1.8 at 30
+  degrees) and 3.6 at 8 px/mm (the fast regions are worked on one core).
 - **The brush's water.** A brush holds what eclecticlight2015 weighed of a
   size 12 round (sable 0.64 g, synthetic 0.21 g), scaled by the volume of
   its belly. Its wetness is what it holds over that; the paper's, at a
