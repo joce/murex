@@ -574,9 +574,27 @@ Where the design above left a choice, round 2 made it so
   part between two times it dries: a glaze is an ordinary stroke and must not
   wash away the layer under it; lifting is a brush's work.
 - **Where a brush's water and the paper's mix** they change places, and
-  only what they carry moves (no water is laid or taken by it); the share
-  of the paper's water replaced is 1 - exp(-0.1 mm e / h), exact over a
-  step, so a touch into a wet wash shows its slices by 1.3% at most.
+  only what they carry moves (no water is laid or taken by it): 0.1 mm of
+  each a pass, as long as water stands under the brush, and never more of
+  the paper's than a film a micrometre thick (`_flow.FILM`, an estimate:
+  the size of a fine pigment's grains), however thin the water left
+  standing as it soaks away.
+- **A step lasts its time.** What the brush does over a step (gives,
+  takes back, mixes, loosens) comes at even rates over the step's time
+  (`Surface._touch_over`), not at once at its start: the time is cut in
+  16 parts (`_flow.FED_STEPS`); in each, the part of the water it gives
+  comes on and the part it takes goes, the water left soaks in by the
+  flow's own soak (`_flow._soak_at`, Lucas-Washburn), and what the waters
+  carry passes into the fibres with the water that goes in, settles at
+  its speed, and changes places with the brush's (`_flow.fed_matter_pixels`).
+  The strata under the water soften as it stands, half before the brush
+  touches and half after. So what one step gave does not stand as a film
+  until the next while the brush's water mixes with it: that made a dry
+  brush lose more of what it laid the more finely the stroke was cut
+  (0.9, 1.6, 2.1 and 2.5% at steps of 1, 0.5, 0.25 and 0.125 px), and a
+  scrub lift less (1.8 to 3.5%). Now the steps, from 2 px down to an
+  eighth of a pixel, move a dry brush by 0.23% at most, a wet one by
+  0.05% (as before) and a scrub's lift by 0.26%, less at each halving.
 - **Dry brush** is not a switch: as the brush's wetness falls from 0.3 to
   0.1 its water stops bridging the tooth's hollows, and it reaches into the
   tooth only 0.05 mm from its peaks at an ordinary pressure (twice at
@@ -589,7 +607,9 @@ Where the design above left a choice, round 2 made it so
   full pass, from the footprint's chord tables, measured along the way of
   the path, so the passes of a stroke's steps add to one however finely
   it is cut; and what a step gives is the exact solution of the exchange
-  for the brush as it is midway through the step. The mark's edge across,
+  for the brush as it is midway through the step, and the paper as it
+  will be once the water given over the first half has soaked in. The
+  mark's edge across,
   a touch's outline, and how far it opens the paper are ramps over a
   pixel. Its path and its steps lie on a grid of 1/1024 px, its pressure
   read along the path on that grid: moved by whole pixels, it is the same
@@ -638,17 +658,18 @@ Where the design above left a choice, round 2 made it so
   phthalo green) does too. The skin of a dry surface comes from each
   stratum as far as those over it leave it open.
 - **The paper a stroke meets.** Within a slice the brush meets the paper
-  as it is when it comes: the water standing where a step falls soaks
-  into the fibres, and what it carries settles, for the time since that
-  pixel was last brought on in the slice (Lucas-Washburn's times add),
-  and the flow after the slice does the rest of the slice's time there.
+  as it is when its step begins: the water standing where a step falls
+  soaks into the fibres, what it carries settles, and the strata under it
+  soften, for the time since that pixel was last brought on in the slice
+  (Lucas-Washburn's times add), and the flow after the slice does the
+  rest of the slice's time there.
   What is left standing no deeper than `DRY` goes in with the rest, so
   that no film of next to nothing holds pigment for the brush to take
   back. So a stroke on xuan, which drinks in a millisecond, shows its
-  slices, from 0.0025 to 0.3 s, by 0.1%, and a dry brush by 2.5% at most,
-  at slices as short as its steps: what it lays soaks in between them,
-  and each step takes back more of what is left standing. A stroke's
-  books count at each pixel what it left less what it took, all told.
+  slices, from 0.0025 to 0.3 s, by 0.08%, a dry brush by 0.21% and a
+  scrub's lift by 0.44% (by 2.5%, a dry brush, where what a step gave
+  stood as a film until the next). A stroke's books count at each pixel
+  what it left less what it took, all told.
 - **The water's own stirring.** Three things a brush needs of the water,
   which every wet medium shares: the water running over pigment settled
   and still wet (the fine) or over a soft stratum lifts it back, as 1 -

@@ -345,6 +345,129 @@ def soak_pixels(h, w, cap, rate, rows, cols, dts, taken, gained):
         taken[i], gained[i] = _soak_at(h, w, cap, rate, rows[i], cols[i], dts[i])
 
 
+#: The parts a touch's time is cut into for :func:`soak_fed_pixels`.
+FED_STEPS = 16
+#: The thinnest the water a tool's water mixes with counts as, mm, for
+#: :func:`fed_matter_pixels`: a film thinner than the grains it carries
+#: lets them down onto the paper, and the tool's water changes places with
+#: no more of it than that (an estimate: a micrometre, the size of a fine
+#: pigment's grains).
+FILM = 1e-3
+
+
+@plain
+def soak_fed_pixels(h, w, cap, rate, rows, cols, dts, fed, taken, path):
+    """:func:`soak` at the pixels ``rows``, ``cols``, each for its time
+    ``dts``, as ``fed`` mm of water comes onto it and ``taken`` mm is taken
+    from it (no more than stands) at even rates over that time (a tool's
+    touch): the time cut in FED_STEPS, in each the water coming and taken,
+    then soaking in as :func:`_soak_at` has it. ``path`` (n, FED_STEPS, 4),
+    per pixel and part: the share of what stood that was taken, the share
+    of what was left that soaked in, the depth left, and what was taken,
+    mm (for :func:`fed_matter_pixels`)."""
+    for i in range(rows.shape[0]):
+        r, c = rows[i], cols[i]
+        t, supply, drawn = dts[i], fed[i], taken[i]
+        part = supply / FED_STEPS
+        draw = drawn / FED_STEPS
+        d = t / FED_STEPS
+        for k in range(FED_STEPS):
+            stand = h[r, c] + part
+            gone = min(draw, stand)
+            left = stand - gone
+            h[r, c] = left
+            share = gone / stand if stand > 0.0 else 0.0
+            soaked = 0.0
+            if left > 0.0 and d > 0.0:
+                soaked, _ = _soak_at(h, w, cap, rate, r, c, d)
+            path[i, k, 0] = share
+            path[i, k, 1] = soaked
+            path[i, k, 2] = h[r, c]
+            path[i, k, 3] = gone
+
+
+@plain
+def fed_matter_pixels(
+    P, settled, into, tool, path, dts, fed, mix, carried, loosened, adsorb, dry_below
+):
+    """What is suspended at pixels (``P``, (n, WET_PACK), one class) over a
+    tool's touch whose water went as ``path`` has it
+    (:func:`soak_fed_pixels`), in place, part by part: what the tool's
+    water brings (``fed`` mm of it, carrying ``carried`` a mm) and
+    what it loosens (``loosened``, (n, WET_PACK) over the touch) comes in;
+    what it takes goes to it, with as large a share of what is suspended;
+    what is small enough goes into the fibres with the water that soaks in,
+    as :func:`exchange` has it; where the water runs dry what is left
+    lands on the paper; what is left settles over the depth; and ``mix``
+    mm of the tool's water (over the touch) change places with as much of
+    the paper's, no thinner than FILM. Adds to ``settled``, ``into`` and
+    ``tool`` (what the tool took less what its water left), (n,
+    WET_PACK)."""
+    for i in range(P.shape[0]):
+        d = dts[i] / FED_STEPS
+        m = mix[i] / FED_STEPS
+        comes = fed[i] / FED_STEPS
+        for k in range(FED_STEPS):
+            _fed_part(
+                P,
+                settled,
+                into,
+                tool,
+                i,
+                path[i, k],
+                d,
+                m,
+                comes,
+                carried,
+                loosened,
+                adsorb,
+                dry_below,
+            )
+
+
+@plain
+def _fed_part(
+    P, settled, into, tool, i, step, d, m, comes, carried, loosened, adsorb, dry_below
+):
+    """One part of :func:`fed_matter_pixels` at the pixel ``i``, its water
+    as ``step`` has it."""
+    parts = P.shape[1]
+    share, soaked, stand = step[0], step[1], step[2]
+    # (what comes with the part's water, and what the tool loosens)
+    for p in range(parts):
+        P[i, p] += carried[p] * comes + loosened[i, p] / FED_STEPS
+        taken = P[i, p] * share
+        P[i, p] -= taken
+        tool[i, p] += taken
+    vol, small = P[i, IV], P[i, IPASS]
+    if soaked > 0.0 and vol > 0.0 and small > 0.0:
+        cut = soaked * min(small / vol, 1.0)
+        for p in range(parts):
+            went = soaked * small if p == IPASS else P[i, p] * cut
+            P[i, p] -= went
+            into[i, p] += went
+    if stand <= dry_below:
+        for p in range(parts):
+            settled[i, p] += P[i, p]
+            P[i, p] = 0.0
+        return
+    vol = P[i, IV]
+    speed = adsorb
+    if vol > 0.0:
+        speed += max(P[i, ISET] / vol, 0.0)
+    falls = 1.0 - np.exp(-speed * d / stand)
+    keep = np.exp(-m / max(stand, FILM))
+    volume = stand * (1.0 - keep)
+    for p in range(parts):
+        down = P[i, p] * falls
+        P[i, p] -= down
+        settled[i, p] += down
+        out = P[i, p] * (1.0 - keep)
+        back = carried[p] * volume
+        P[i, p] += back - out
+        tool[i, p] += out - back
+
+
 @plain
 def _soak_at(h, w, cap, rate, r, c, t):
     """:func:`soak` at the pixel ``(r, c)`` for ``t`` s: the share of its
@@ -359,10 +482,14 @@ def _soak_at(h, w, cap, rate, r, c, t):
     fuller = held + min(max(reach - held, 0.0), stand)
     moved = fuller - held  # (what the fibres gained, as stored)
     left = stand - moved
-    if left < 0.0:
-        left = 0.0
-    h[r, c] = left
     w[r, c] = fuller
+    if left <= 0.0:
+        # (all of it went in: what the fibres gained, as stored, can round
+        # above what stood, and a share above one would take more of the
+        # pigment than the water held)
+        h[r, c] = 0.0
+        return 1.0, moved
+    h[r, c] = left
     return moved / stand, moved
 
 

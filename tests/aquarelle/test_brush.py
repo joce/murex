@@ -1420,13 +1420,14 @@ def _deposit(surface: Surface) -> np.ndarray:
     return out.astype(np.float64)
 
 
-def _sliced(paper, wetness: float, every: float):
+def _sliced(paper, wetness: float, every: float, step: float = st.STEP):
     """A stroke of burnt sienna across a dry sheet, laid in slices of
-    ``every`` s: the sheet."""
+    ``every`` s and steps of ``step`` px: the sheet."""
     surface = Surface(200, 120, paper, seed=1, air=ROOM)
     held = HeldBrush(brushes.ROUND_12)
     held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
-    paint(surface, held, [(5.0, 15.0), (45.0, 15.0)], pressure=0.6, every=every, seed=1)
+    path = [(5.0, 15.0), (45.0, 15.0)]
+    paint(surface, held, path, pressure=0.6, every=every, step=step, seed=1)
     return surface
 
 
@@ -1451,18 +1452,15 @@ def test_the_books_of_a_dry_brush_count_what_it_leaves_however_it_is_sliced(pape
 #: How far the pigment a stroke leaves, all told and pixel by pixel (the L1
 #: against the whole), and the water it lays less what it takes back, may
 #: move with slices of 0.0025 to 0.3 s against 0.1. The model's, over three
-#: seeds: a dry brush, 2.1 to 2.5% of the pigment (L1 0.022 to 0.027) and
-#: 0.5% of the water, at slices of 0.0025 s, a slice then as short as a
-#: step of half a pixel: the water it lays soaks in between its steps,
-#: what it carries stays in what is left standing, and each step, its water
-#: and the paper's mixing, takes back more of that (with steps of 1 and 0.5
-#: px at slices of 0.1 s, -0.9 and -1.6%). On xuan, wet and damp, 0.1% and
-#: 0.04% (L1 0.003 and 0.0006); a wet brush on cold-pressed, 0.04% (L1
-#: 0.017, of the pigment still in the water).
+#: seeds: a dry brush, 0.2% of the pigment (L1 0.0073) and of the water; on
+#: xuan, wet and damp, 0.08% and 0.04% (L1 0.0036 and 0.0006); a wet brush
+#: on cold-pressed, 0.03% (L1 0.016, of the pigment still in the water).
+#: Where what a step gave stood as a film until the next, a dry brush's
+#: moved 2.1 to 2.5% at 0.0025 s (L1 0.027).
 SLICED = {
-    "dry brush on rough": (papers.ROUGH, 0.08, 0.03, 0.03, 0.006),
-    "dry brush on cold-pressed": (papers.COLD_PRESSED, 0.08, 0.03, 0.03, 0.006),
-    "wet on xuan": (papers.XUAN, 1.0, 0.002, 0.005, 0.002),
+    "dry brush on rough": (papers.ROUGH, 0.08, 0.003, 0.01, 0.003),
+    "dry brush on cold-pressed": (papers.COLD_PRESSED, 0.08, 0.003, 0.01, 0.003),
+    "wet on xuan": (papers.XUAN, 1.0, 0.0015, 0.005, 0.0015),
     "damp on xuan": (papers.XUAN, 0.3, 0.001, 0.002, 0.001),
     "wet on cold-pressed": (papers.COLD_PRESSED, 1.0, 0.001, 0.025, 0.001),
 }
@@ -1486,6 +1484,123 @@ def test_the_slices_of_a_stroke_show_little_in_what_it_leaves(case):
         assert there.sum() == pytest.approx(left.sum(), rel=most), every
         assert np.abs(there - left).sum() < l1 * left.sum(), every
         assert cut.water_laid - cut.water_taken == pytest.approx(given, rel=water)
+
+
+#: The strokes stepped more and more finely: (paper, the brush's wetness).
+STEPPED = {
+    "dry brush on rough": (papers.ROUGH, 0.08),
+    "dry brush on cold-pressed": (papers.COLD_PRESSED, 0.08),
+    "wet on cold-pressed": (papers.COLD_PRESSED, 1.0),
+    "wet on xuan": (papers.XUAN, 1.0),
+}
+
+
+@pytest.mark.parametrize("case", list(STEPPED))
+def test_how_finely_a_stroke_is_stepped_shows_little_in_what_it_leaves(case):
+    # (review 8: a step of the brush lasts as long as it takes; what it
+    # gives comes over that time, the water soaking in as it comes, and what
+    # its water and the paper's carry goes each way at once, part by part of
+    # the step (Surface._touch_over), so that the steps shorten towards what
+    # a brush does without them. The model's, over three seeds, from the
+    # default 2 px down to an eighth of a pixel: a dry brush within 0.23%,
+    # the L1 0.002 to 0.004 from 2 px to 1, less at each halving; a wet
+    # one within 0.05%. Where what a step gave stood as a film until the
+    # next, and the brush's water mixed with it as it soaked away, a dry
+    # brush lost 0.9, 1.6 and 2.1% of what it left at 1, 0.5 and 0.25 px.)
+    paper, wetness = STEPPED[case]
+    left = [_deposit(_sliced(paper, wetness, 0.1, step)) for step in (2.0, 1.0, 0.5)]
+    for there in left[1:]:
+        assert there.sum() == pytest.approx(left[0].sum(), rel=0.005)
+    first = np.abs(left[1] - left[0]).sum()
+    assert np.abs(left[2] - left[1]).sum() < first < 0.01 * left[0].sum()
+
+
+def _scrub_cut(step: float = st.STEP, every: float = 0.1) -> np.ndarray:
+    """What a damp brush worked back and forth over a dried wash of
+    ultramarine lifts, pixel by pixel, in steps of ``step`` px and slices of
+    ``every`` s."""
+    surface = Surface(200, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+    lay_wash(surface, palette.ULTRAMARINE, 0.15, 0.5)
+    surface.dry()
+    there = _deposit(surface)
+    held = HeldBrush(brushes.ROUND_12)
+    path = [(5.0, 15.0), (45.0, 15.0)]
+    held.rinse(0.35)
+    paint(surface, held, path, pressure=0.8, every=every, step=step, seed=1)
+    held.rinse(0.05)
+    paint(surface, held, path[::-1], pressure=0.8, every=every, step=step, seed=2)
+    return there - _deposit(surface)
+
+
+def test_how_a_scrub_is_cut_shows_little_in_what_it_lifts():
+    # (review 8: as a stroke's, a scrub's steps last their time and what
+    # the brush does comes over it, its loosening and its taking back too.
+    # The model's, over three seeds on cold-pressed and rough, from steps of
+    # 2 px down to an eighth of a pixel: within 0.26%, the L1 0.0017 to
+    # 0.0038 from 2 px to 1, less at each halving; slices of 0.0025 to 0.3
+    # s, within 0.44%. Where what a step gave stood as a film until the
+    # next, it lifted 1.8, 2.8 and 3.3% less at 1, 0.5 and 0.25 px, and
+    # moved by 2.1% and 3.7% at slices of 0.0025 and 0.3 s.)
+    lifted = [_scrub_cut(step) for step in (2.0, 1.0, 0.5)]
+    for there in lifted[1:]:
+        assert there.sum() == pytest.approx(lifted[0].sum(), rel=0.005)
+    first = np.abs(lifted[1] - lifted[0]).sum()
+    assert np.abs(lifted[2] - lifted[1]).sum() < first < 0.01 * lifted[0].sum()
+    for every in (0.0025, 0.3):
+        assert _scrub_cut(every=every).sum() == pytest.approx(
+            lifted[0].sum(), rel=0.005
+        )
+
+
+WET = ("suspended", "settled")
+
+
+def _lowest(surface) -> float:
+    """The least of what the water carries, what has settled and what the
+    fibres hold, at any pixel and in any part of its pack."""
+    layers = surface.layers
+    sheets = [layers.sheet(f"{w}{c}") for c in layers.wet_classes() for w in WET]
+    if layers.soaked is not None:
+        sheets.append(layers.sheet("soaked"))
+    return min(float(a.min()) for a in sheets)
+
+
+@pytest.mark.parametrize(
+    "paper", [papers.XUAN, papers.COLD_PRESSED], ids=["xuan", "cold-pressed"]
+)
+def test_what_a_stroke_leaves_in_the_water_and_on_the_paper_is_never_below_nothing(
+    paper,
+):
+    # (where all the water standing at a pixel soaked in, what the fibres
+    # gained, as stored, could round above what stood, and the share that
+    # went in above one took more of the pigment than the water held: what
+    # was left, and settled, came to below nothing, -6e-18 on xuan and
+    # -2e-21 on cold-pressed. With every step limit halved, a brush
+    # scrubbing on xuan took it back and Surface._touch refused it.)
+    surface = Surface(120, 80, paper, seed=1, air=ROOM)
+    held = HeldBrush(brushes.ROUND_8, seed=1)
+    held.dip(palette.BURNT_SIENNA, load=0.15)
+    paint(surface, held, [(3.0, 10.0), (27.0, 10.5)], pressure=0.6, seed=1)
+    assert _lowest(surface) >= 0.0
+
+
+def test_a_scrub_finely_stepped_leaves_the_brush_holding_nothing_below_nothing():
+    # (where a stratum and its parts, each stored as float32, round apart, a
+    # lift seemed to give back more of a class than left the stratum, and a
+    # brush finely stepped came to hold pigment below nothing: Surface._touch
+    # refused what it carried)
+    surface = Surface(200, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+    lay_wash(surface, palette.ULTRAMARINE, 0.15, 0.5)
+    surface.dry()
+    held = HeldBrush(brushes.ROUND_12)
+    path = [(5.0, 15.0), (45.0, 15.0)]
+    held.rinse(0.35)
+    paint(surface, held, path, pressure=0.8, step=0.25, seed=1)
+    held.rinse(0.05)
+    paint(surface, held, path[::-1], pressure=0.8, step=0.25, seed=2)
+    assert held.pigment > 0.0
+    assert (held.matter >= 0.0).all()
+    assert _lowest(surface) >= 0.0
 
 
 def test_a_stroke_on_xuan_shows_little_how_the_flow_s_steps_are_limited(

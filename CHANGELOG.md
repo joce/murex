@@ -33,12 +33,31 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   brush takes back none. The paper a stroke meets has soaked, and its
   pigment settled, up to the time the brush reaches it within the slice
   (`Surface._soak_to`; what is left standing no deeper than `DRY` goes
-  into the fibres with the rest). Slices from 0.0025 to 0.3 s move the
-  pigment a stroke leaves on xuan by 0.1% and on cold-pressed by 0.04%,
-  and a dry brush's by 2.5% at most, at 0.0025 s, where a slice is as
-  short as a step of half a pixel: the water it lays soaks in between its
-  steps and each step takes back more of what is left standing (with
-  steps of 1 and 0.5 px, 0.9 and 1.6%). A stratum under standing
+  into the fibres with the rest; the strata under it soften up to then).
+  A step of the brush lasts its time, and what it does comes over it at
+  even rates (`Surface._touch_over`): the water it gives comes in 16
+  parts (`_flow.FED_STEPS`), each soaking in by the flow's own soak as it
+  comes, and what its water and the paper's carry passes into the
+  fibres, settles and changes places part by part, its water mixing with
+  no thinner a film than a micrometre (`_flow.FILM`). So how a stroke is
+  cut shows little: from steps of 2 px down to an eighth of a pixel, over
+  three seeds on rough and cold-pressed, a dry brush's pigment moves by
+  0.23% at most, a wet stroke's by 0.05%, a scrub's lift by 0.26%, less
+  at each halving; slices from 0.0025 to 0.3 s move a dry brush's by
+  0.21%, a wet stroke's on xuan by 0.08% and on cold-pressed by 0.03%, a
+  scrub's lift by 0.44%. Where what a step gave stood as a film until the
+  next, and the brush's water mixed with it as it soaked away, a dry brush
+  lost 0.9, 1.6, 2.1 and 2.5% of what it left at steps of 1, 0.5, 0.25
+  and 0.125 px and 2.1% at slices of 0.0025 s, and a scrub lifted 1.8 to
+  3.5% less. **A dry brush now leaves 1.6 to 1.9% less pigment than it
+  did at the default steps** (its stroke 1 to 4% paler in its middle, a
+  Delta E of 0.2 on average where it painted and 1.7 at most; its white
+  specks, which the Sargent reference settles, as they were, to 0.003 of
+  the stroke), a wet stroke 0.05% more, a scrub lifts 0.04% more; a glaze
+  is as it was but for the rounding below. A stroke takes more processor
+  time, the parts of its touches: a wet stroke 1.3 times what it did, a
+  dry brush 1.8 times, a scrub 2 times (on a sheet 100 by 75 mm, 3.0,
+  1.35 and 5.9 s); a wash, as it did. A stratum under standing
   water softens as far as it is soluble (`SOFTEN_TIME`); what is lifted of
   it comes from its soluble part, so no more is lifted than was soluble,
   and goes back into the water as the class it was laid in (each stratum
@@ -258,6 +277,24 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   flatter strokes, pinker; the mist with no top edge; the leaves brighter
   and greener over a dark green ground instead of black, the red bush a
   dull rust; the path a band of grey stones skimmed with the knife.
+
+### Fixed
+
+- Matter below nothing in the wet media, from rounding (murex-cjx.3).
+  Where all the water standing at a pixel soaked into the fibres, what
+  they gained, as stored, could round above what stood, and the share
+  that went in came to above one: it took more of the pigment than the
+  water held, and what was left, and settled, came to below nothing
+  (-6e-18 under a wet stroke on xuan, -2e-21 on cold-pressed); with every
+  step limit halved, a brush scrubbing on xuan took it back and
+  `Surface._touch` refused it. The share is one where all of it went in
+  (`_flow._soak_at`). And where a stratum and its dissolved and heavy
+  parts, each stored as float32, round apart, a lift could seem to take
+  more of the parts than left the stratum and give back the fine below
+  nothing: there the parts give the whole between them, in proportion,
+  and the fine nothing. A glaze over a dried wash dries to strata within a
+  relative 3e-6 of what it did (a Delta E below 1e-4); a wash on bare paper is
+  unchanged to the bit.
 
 ## [0.3.0] - 2026-11-26
 

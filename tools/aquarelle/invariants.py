@@ -321,29 +321,46 @@ def _sheet(ground: str, seed: int, at: Place, air: Air = ROOM) -> Surface:
 
 @dataclasses.dataclass
 class Run:
-    """A scenario run: the surface after the act and its wait (``wet``:
-    copies of what it holds then), and, once :meth:`finish` has dried it,
-    what it holds then (``dry``), its pigment and its books."""
+    """A scenario run: the surface after the act and its wait, of which it
+    keeps only what the checks read (the water on each pixel, ``water``,
+    and a hash of all it holds, ``wet``), and once :meth:`finish` has dried
+    it, the same of it then (``dry``), its pigment, its picture and its
+    books; then the surface itself is let go, so that the runs kept for
+    every check (:func:`standard`) take little room."""
 
-    surface: Surface
+    surface: Surface | None
     #: What the act laid less what it took back: (water, pigment).
     net: tuple[float, float]
-    wet: dict[str, np.ndarray]
+    water: np.ndarray
+    wet: str
     books_wet: tuple[float, float]
     #: Whether the sheet held a dried stratum then: its books are then
     #: those of float32 strata (BOOKS_DRY).
     dried: bool
-    dry: dict[str, np.ndarray] | None = None
+    #: Whether its water reached within EDGE_REACH of the sheet's top or
+    #: left edge (on a larger sheet it would not be stopped there).
+    edge: bool = False
+    dry: str | None = None
     pigment: np.ndarray | None = None
+    picture: np.ndarray | None = None
     books_dry: tuple[float, float] = (math.nan, math.nan)
+    run_off: float = math.nan
+    water_laid: float = math.nan
 
-    def finish(self) -> Run:
-        """Dry the sheet, once, and keep what it holds then."""
+    def finish(self, moved: tuple[int, int] = (0, 0)) -> Run:
+        """Dry the sheet, once, keep what the checks read of it then (of the
+        part of it ``moved`` px from its top and left: the sheet a moved
+        scenario was laid on) and let it go."""
         if self.dry is None:
-            self.surface.dry()
-            self.dry = _held(self.surface)
-            self.pigment = _pigment(self.surface)
-            self.books_dry = _books(self.surface)
+            s = self.surface
+            assert s is not None
+            s.dry()
+            self.dry = _hash(_held(s, moved).values())
+            self.pigment = _pigment(s)[moved[0] :, moved[1] :]
+            self.picture = s.reflectance()[moved[0] :, moved[1] :]
+            self.books_dry = _books(s)
+            self.run_off, self.water_laid = s.water_run_off, s.water_laid
+            self.surface = None
         return self
 
 
@@ -361,7 +378,8 @@ def run(
 ) -> Run:
     """Lay ``scenario`` on ``ground`` (of ``seed``) at ``at``: what comes
     before it, dried, then the act, and the wait after it in ``waits``
-    waits; a stroke in slices of ``every`` s."""
+    waits; a stroke in slices of ``every`` s. What is kept of a moved one
+    is of the part of the sheet the scenario's own sheet is."""
     s = _sheet(ground, seed, at)
     if scenario.before is not None:
         scenario.before(s, at)
@@ -376,9 +394,16 @@ def run(
     net = after[0] - before[0], after[1] - before[1]
     for _ in range(waits):
         s.wait(seconds / waits)
-    held = _held(s)
+    return _kept(s, net, (at.dy, at.dx))
+
+
+def _kept(s: Surface, net, moved: tuple[int, int]) -> Run:
+    held = _held(s, moved)
     dried = bool("count" in held and held["count"].any())
-    return Run(s, net, held, _books(s), dried)
+    near = round(sf.EDGE_REACH * sf.PX_PER_MM)
+    water = held["standing"] + held["wet"]
+    edge = bool(water[:near].any() or water[:, :near].any())
+    return Run(s, net, water, _hash(held.values()), _books(s), dried, edge)
 
 
 #: The runs every check compares with, made once: (plan, scenario, ground,
@@ -396,10 +421,11 @@ def standard(plan: Plan, scenario: Scenario, ground: str, seed: int) -> Run:
     return _STANDARD[key]
 
 
-def _held(s: Surface) -> dict[str, np.ndarray]:
+def _held(s: Surface, moved: tuple[int, int] = (0, 0)) -> dict[str, np.ndarray]:
     """Everything the surface holds that the flow changes, over the whole
-    sheet, copied."""
-    out = {"standing": s.standing.copy(), "wet": s.wet.copy()}
+    sheet (but its first ``moved`` rows and columns), copied."""
+    dy, dx = moved
+    out = {"standing": s.standing[dy:, dx:].copy(), "wet": s.wet[dy:, dx:].copy()}
     layers = s.layers
     if layers is not None:
         names = ["strata", "stain", "count"]
@@ -409,7 +435,7 @@ def _held(s: Surface) -> dict[str, np.ndarray]:
         if layers.buried is not None:
             names.append("buried")
         for name in names:
-            out[name] = np.array(layers.sheet(name))
+            out[name] = np.ascontiguousarray(layers.sheet(name)[dy:, dx:])
     return out
 
 
@@ -531,11 +557,9 @@ def _digests(plan_name: str) -> dict[str, list[str]]:
     at = Place(plan.width, plan.height)
     out = {}
     for scenario, ground, seed in _cases(plan, seeds=False):
-        r = run(scenario, ground, seed, at)
-        wet = _hash(r.wet.values())
-        r.surface.dry()
-        dry = _hash([*_held(r.surface).values(), r.surface.reflectance()])
-        out[f"{scenario.name}/{ground}"] = [wet, dry]
+        r = run(scenario, ground, seed, at).finish()
+        assert r.dry is not None and r.picture is not None
+        out[f"{scenario.name}/{ground}"] = [r.wet, r.dry, _hash([r.picture])]
     return out
 
 
@@ -596,14 +620,6 @@ def check_threads(plan_name: str, plan: Plan) -> Iterator[Row]:
         )
 
 
-def _reaches_edge(r: Run) -> bool:
-    """Whether the water reached within EDGE_REACH of the sheet's top or
-    left edge (on a larger sheet it would not be stopped there)."""
-    near = round(sf.EDGE_REACH * sf.PX_PER_MM)
-    water = r.wet["standing"] + r.wet["wet"]
-    return bool(water[:near].any() or water[:, :near].any())
-
-
 def _same_moved(scenario: Scenario, ground: str, seed: int, plan: Plan, pad: int):
     """The scenario on its sheet (with ``pad`` px more on every side) and
     moved by SHIFT on a larger one: whether all it holds is the same to the
@@ -615,15 +631,13 @@ def _same_moved(scenario: Scenario, ground: str, seed: int, plan: Plan, pad: int
     else:
         a = standard(plan, scenario, ground, seed)
     b = run(scenario, ground, seed, Place(plan.width, plan.height, dy, dx, pad))
-    same = a.wet.keys() == b.wet.keys() and all(
-        np.array_equal(a.wet[k], b.wet[k][dy:, dx:]) for k in a.wet
-    )
-    da, db = a.finish().dry, b.finish().dry
-    assert da is not None and db is not None
-    same = same and da.keys() == db.keys()
-    same = same and all(np.array_equal(da[k], db[k][dy:, dx:]) for k in da)
-    seen = a.surface.reflectance() - b.surface.reflectance()[dy:, dx:]
-    return same, float(np.abs(seen).max()), _reaches_edge(a)
+    same = a.wet == b.wet
+    a.finish()
+    b.finish((dy, dx))
+    same = same and a.dry == b.dry
+    assert a.picture is not None and b.picture is not None
+    seen = a.picture - b.picture
+    return same, float(np.abs(seen).max()), a.edge
 
 
 def check_shift(plan: Plan) -> Iterator[Row]:
@@ -727,10 +741,7 @@ def check_cut(plan: Plan) -> Iterator[Row]:
             continue  # (a stroke's cut is its slices)
         whole = standard(plan, scenario, ground, seed)
         cut = run(scenario, ground, seed, at, 100)
-        water = _l1(
-            whole.wet["standing"] + whole.wet["wet"],
-            cut.wet["standing"] + cut.wet["wet"],
-        )
+        water = _l1(whole.water, cut.water)
         a, b = whole.pigment, cut.finish().pigment
         assert a is not None and b is not None
         bound, source = CUT_MEAN[ground]
@@ -784,12 +795,10 @@ def check_halved(plan: Plan) -> Iterator[Row]:
             yield _row(
                 "halved: pigment L1", name, ground, _l1(one.pigment, r.pigment), *bound
             )
-            water = _l1(
-                one.wet["standing"] + one.wet["wet"], r.wet["standing"] + r.wet["wet"]
-            )
+            water = _l1(one.water, r.water)
             yield _row("halved: water L1", name, ground, water, None, NONE)
-            off = abs(r.surface.water_run_off - one.surface.water_run_off)
-            off /= max(one.surface.water_laid, 1e-300)
+            off = abs(r.run_off - one.run_off)
+            off /= max(one.water_laid, 1e-300)
             source = "of the water laid: " + NONE
             yield _row("halved: run off", name, ground, off, None, source)
         if len(plan.factors) >= 2:
@@ -807,10 +816,10 @@ def check_halved(plan: Plan) -> Iterator[Row]:
 #: it is held to the loosest the test sets on a stroke, a dry brush's.
 #: And test_flow.py's and test_brush.py's on the books.
 SLICES = {
-    "dry brush": (0.03, 0.006, "dry brush"),
+    "dry brush": (0.003, 0.003, "dry brush"),
     "wet stroke": (0.001, 0.001, "wet on cold-pressed"),
-    "wet stroke/xuan": (0.002, 0.002, "wet on xuan"),
-    "scrub": (0.03, 0.006, "none for a scrub: a dry brush's"),
+    "wet stroke/xuan": (0.0015, 0.0015, "wet on xuan"),
+    "scrub": (0.003, 0.003, "none for a scrub: a dry brush's"),
 }
 BOOKS_WET = (1e-9, "tests/test_flow.py, test_brush.py (books, wet)")
 BOOKS_DRY = (1e-6, "tests/test_flow.py (books with a dried stratum: float32)")
@@ -873,7 +882,8 @@ def _dump(path: Path, plan_name: str) -> None:
         r = standard(plan, scenario, ground, seed)
         assert r.pigment is not None
         out[f"{scenario.name}/{ground}/pigment"] = r.pigment
-        out[f"{scenario.name}/{ground}/picture"] = r.surface.reflectance()
+        assert r.picture is not None
+        out[f"{scenario.name}/{ground}/picture"] = r.picture
     np.savez(path, **out)
     print(json.dumps({"murex": murex.__file__}))
 

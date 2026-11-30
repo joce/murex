@@ -70,10 +70,12 @@ paper, drops on xuan, and three paints seen wet and dry.
   time (0.1 s) with the flow running between them, each cut in steps (2
   px): the start of a long stroke has spread before its end is laid. The
   paper a step meets has soaked, and its pigment settled, up to the time
-  the brush reaches it within the slice, and the flow after the slice
-  does the rest: so how a stroke is cut shows little (below), on xuan,
-  which drinks in a millisecond, and under a dry brush too. A brush held still (`touch`) drops
-  colour into a wash.
+  the step begins within the slice; a step lasts its time, and what the
+  brush gives comes over it, soaking in as it comes, while what its water
+  and the paper's carry goes each way part by part; the flow after the
+  slice does the rest: so how a stroke is cut shows little (below), on
+  xuan, which drinks in a millisecond, and under a dry brush too. A brush
+  held still (`touch`) drops colour into a wash.
 - **A wash** (`lay_wash`): water carrying paint under a mask. Laid on a wet
   wash it mixes in the water; on a dry one it dries into a stratum over
   it.
@@ -226,20 +228,24 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   were laid, 0.58 there as a bead broke through. Holding every sub-step
   to its bound costs 33 times the sweeps of the water at a drip's front,
   whose speed sets them.
-- **How a stroke is cut** shows little: slices of 0.025 to 0.2 s and
-  steps of 0.25 to 4 px move a dried stroke by 1% of its pigment on
-  average on cold-pressed and rough paper, and by at most 3 to 4% over
-  any millimetre; on a board at 15 degrees, where the water runs, by 2%
-  on average, 6% over a millimetre; on xuan, by 4% on average, 9% over a
-  millimetre at the front of the water in its fibres; a dry brush on
-  rough paper, 3.5% on average, its steps showing, not its slices
-  (another seed's tooth moves them 20 to 50%). The slices alone, from
-  0.0025 to 0.3 s, move the pigment a stroke leaves by 0.1% on xuan and
-  0.04% on cold-pressed, and the water by as little; a dry brush's by
-  2.1 to 2.5% (pixel by pixel, 2.2 to 2.7%) at 0.0025 s, a slice as short
-  as a step of half a pixel, its water 0.5%: its steps show, the water
-  it lays soaking in between them and each step taking back more of
-  what is left standing (with steps of 1 and 0.5 px, 0.9 and 1.6%).
+- **How a stroke is cut** shows little. Its steps, from 2 px down to an
+  eighth of a pixel, over three seeds on rough and cold-pressed paper:
+  a dry brush's pigment by 0.23% at most (on xuan 0.014%), pixel by pixel
+  (the L1 against the whole) 0.0016 to 0.0041 from 2 px to 1 and less at
+  each halving after, 0.0001 to 0.0002 from a quarter to an eighth; a wet
+  stroke's by 0.05%, the L1 0.0034 to 0.0046 and then 0.0006 to 0.0008; a
+  scrub's lift by 0.26%, the L1 0.0017 to 0.0038 and then 0.0002 to
+  0.0003. Its slices, from 0.0025 to 0.3 s against 0.1: a dry brush's by 0.21%, a wet stroke's by
+  0.08% on xuan and 0.03% on cold-pressed, a scrub's lift by 0.44%, and
+  the water each lays less what it takes back as little. A step of the
+  brush lasts its time, and what it gives comes over it, soaking in as it
+  comes, while what its water and the paper's carry goes each way part by
+  part (`Surface._touch_over`): where what a step gave stood as a film
+  until the next and the brush's water mixed with it as it soaked away, a
+  dry brush lost 0.9 to 2.5% of what it left at steps of 1 to an eighth of
+  a pixel and 2.1% at slices of 0.0025 s, and a scrub lifted 1.8 to 3.5%
+  less. (Another seed's tooth moves a dry brush's stroke 20 to 50%,
+  pixel by pixel.)
 - **Wet-in-wet** blooms only in water deep enough to shine (0.15 to 0.3
   mm): a spreading of the fine pigment in shallower water erased the rim
   a drying wash lays and reversed the palette's order of granulation. So
@@ -280,7 +286,8 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   of the ready-made brushes, the speed of the hand and the slices. Of the
   surface, how a dried stratum softens (`SOFTEN_TIME`), what the running
   water lifts (`LIFT_RUN`, `RUN_LIFTS`), how pigment spreads in deep water
-  (`DISPERSE`), how deep water works into a wash's grains (`SHIELD`,
+  (`DISPERSE`), the thinnest film a brush's water mixes with (`FILM`), how
+  deep water works into a wash's grains (`SHIELD`,
   `SHIELD_GRAIN`), what of a deposit joins the strata (`JOINS`, `GRAINS`,
   `VEIL`, `TRACE`, `TRACE_FULL`, `VEIL_FULL`), how far a brush opens the paper
   (`OPENS`), the square a dry brush finds the tooth's peaks in

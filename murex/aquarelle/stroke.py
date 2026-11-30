@@ -113,9 +113,10 @@ def paint(
                 way = legs[leg] / lengths[leg]
                 p = float(np.interp(mid / length, pressures[0], pressures[1]))
                 a_, b_ = _at(points, along, a), _at(points, along, b)
-                # (the time into the slice of the middle of the step)
-                t = seconds / slices * (j + 0.5) / steps
-                run.sweep(a_, b_, way, a, p, None, t)
+                # (the time into the slice of the end of the step, and how
+                # long it lasts: the brush touches the paper over it)
+                t = seconds / slices * (j + 1) / steps
+                run.sweep(a_, b_, way, a, p, None, t, seconds / slices / steps)
             surface.wait(seconds / slices)
 
 
@@ -145,7 +146,7 @@ def touch(
     with surface._stroke():
         for _ in range(slices):
             dt = seconds / slices
-            run.sweep(point, point, down, 0.0, pressure, dt / TOUCH, 0.5 * dt)
+            run.sweep(point, point, down, 0.0, pressure, dt / TOUCH, dt, dt)
             surface.wait(dt)
 
 
@@ -240,12 +241,22 @@ class _Contact:
         self.about = (0, surface.height, 0, surface.width)
 
     def sweep(
-        self, p0, p1, way, s0: float, pressure: float, passes, when: float
+        self,
+        p0,
+        p1,
+        way,
+        s0: float,
+        pressure: float,
+        passes,
+        when: float,
+        lasts: float,
     ) -> None:
         """One step of the brush, its centre from ``p0`` to ``p1`` (px), going
         ``way`` (a unit vector: the way of the path), ``s0`` px along the
-        stroke, at ``pressure``, ``when`` s into the slice it is laid in (the
-        paper it meets has soaked up to then: ``Surface._soak_to``). A brush
+        stroke, at ``pressure``, lasting ``lasts`` s, to ``when`` s into the
+        slice it is laid in (the paper it meets has soaked up to the start of
+        the step: ``Surface._soak_to``; and goes on soaking while the brush
+        gives: ``Surface._touch_over``). A brush
         held still (``passes`` given: the share of a full pass it makes over
         what it covers) has ``p1`` its ``p0`` and its tip ``way``."""
         spec, s = self.b.brush, self.s
@@ -319,8 +330,10 @@ class _Contact:
         )
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
-        s._soak_to(rows, cols, when)
-        self._exchange(rows, cols, e, cov, along, lat[on], pressure)
+        # (the paper as it is when the step begins; the step lasts ``lasts``
+        # s, to ``when``, the brush's water coming over it)
+        s._soak_to(rows, cols, when - lasts)
+        self._exchange(rows, cols, e, cov, along, lat[on], pressure, lasts)
 
     def _contact(self, rows, cols, along, lat, pressure: float, wetness: float):
         """How much of each pixel the brush touches: where the paper's relief
@@ -356,17 +369,20 @@ class _Contact:
         lanes = bridged + (1.0 - bridged) * lanes * lanes * (3.0 - 2.0 * lanes)
         return peaks * lanes
 
-    def _exchange(self, rows, cols, e, cov, along, lat, pressure: float) -> None:
-        """What the brush gives and takes over a step at the pixels it
-        passes over (``e`` of a full pass each, ``cov`` of each under it)."""
+    def _exchange(
+        self, rows, cols, e, cov, along, lat, pressure: float, lasts: float
+    ) -> None:
+        """What the brush gives and takes over a step of ``lasts`` s at the
+        pixels it passes over (``e`` of a full pass each, ``cov`` of each
+        under it)."""
         s, b = self.s, self.b
         holds = b.brush.holds
         area = 1.0 / s.px_per_mm**2  # (a pixel, mm2)
         h = s._standing[rows, cols]
         statics = s._statics()
         statics.cover(tiles_of(rows, cols))
-        fill = s._wet[rows, cols] / statics.cap[rows, cols]
-        paper = bm.FIBRES * fill + h / bm.POOL
+        cap = statics.cap[rows, cols]
+        paper = bm.FIBRES * s._wet[rows, cols] / cap + h / bm.POOL
         squeeze = 1.0 - bm.SQUEEZE + 2.0 * bm.SQUEEZE * pressure
 
         def flows(wetness):
@@ -379,8 +395,14 @@ class _Contact:
 
         wetness = b.wetness
         give, take, touch = flows(wetness)
-        # (the brush as it is midway through the step)
+        # (the brush as it is midway through the step, and the paper as the
+        # water soaks in over half of it: what it gives itself, the drive
+        # falling as it gives, the exact solution already has;
+        # Surface._soaks_to)
         net = float(np.sum(give - take)) * area
+        _, held = s._soaks_to(rows, cols, give, take, lasts)
+        drunk = held - s._wet[rows, cols]
+        paper = paper + 0.5 * drunk * (bm.FIBRES / cap - 1.0 / bm.POOL)
         give, take, touch = flows(min(max((b.water - 0.5 * net) / holds, 0.0), 1.0))
         given = float(np.sum(give)) * area
         if given > b.water:
@@ -389,18 +411,18 @@ class _Contact:
         took = float(np.sum(take)) * area
         if took > room:
             take *= room / took
-        # (the two waters mixing, where both are: the share of the paper's
-        # water the brush's takes the place of, 1 - exp(-MIX e / h), the
-        # exact solution over the step, so that it shows no more as the
-        # stroke is cut; no more of the brush's water than it has)
+        # (the two waters mixing while water stands under it: MIX mm of each
+        # change places a pass, as the surface works it out over the step,
+        # Surface._touch_over; no more of the brush's water than it has)
         left = h - take
-        rate = bm.MIX * e * touch * cov / np.where(left > 0.0, left, 1.0)
-        swap = np.where(left > 0.0, -np.expm1(-rate), 0.0)
-        mixed = float(np.sum(swap * left)) * area
+        mix = bm.MIX * e * touch * cov
+        mixed = float(np.sum(mix)) * area
         spare = max(b.water - float(np.sum(give)) * area, 0.0)
         if mixed > spare:
-            swap *= spare / mixed
-        scrub = np.minimum(bm.SCRUB * 2.0 * pressure * e * touch * cov, 1.0)
+            mix *= spare / mixed
+        # (as much of what lies there loosened as passes over it, however
+        # the pass is cut: the exact solution over the step)
+        scrub = -np.expm1(-bm.SCRUB * 2.0 * pressure * e * touch * cov)
         carries = b.carries()
         # (it opens the paper to the water around where it touches, by a ramp
         # over the water standing there once it has given (OPENS). The
@@ -416,12 +438,13 @@ class _Contact:
             cols,
             scrub=scrub,
             take=take,
-            swap=swap,
             give=give,
             matter=carries,
             wets=wets,
+            mix=mix,
+            over=lasts,
         )
-        laid = float(np.sum(give + swap * left)) * area
+        laid = float(np.sum(give)) * area
         if carries is not None:
             b.matter = b.matter - carries * laid
             np.maximum(b.matter, 0.0, out=b.matter)
