@@ -63,6 +63,7 @@ uv run python tools/huile/knife_probe.py ribs      # measure the ribs a dragging
 uv run python tools/huile/break_stats.py PICTURE --box x0,y0,x1,y1 --px-per-mm 2   # how a knife's white breaks over a dark
 uv run python tools/aquarelle/extract_spectra.py   # the core pigments' spectra, as CSV, out of the spectral data kept in LFS (needs it fetched)
 uv run python tools/aquarelle/benchmark.py         # how long washes and a brush stroke on a quarter sheet take to dry, wall and processor time (--memory: and the peak)
+uv run python tools/aquarelle/invariants.py        # the wet media's invariants (threads, shift, level water, cut waits, halved steps, slices, books) on every scenario and ground, each with its bound: run before a report, give its table (--quick while working; --only NAME..., --against CHECKOUT, --huile DIR)
 ```
 
 The first run of huile's tests compiles its kernels (about a minute).
