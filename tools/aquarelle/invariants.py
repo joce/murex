@@ -811,15 +811,21 @@ def check_halved(plan: Plan) -> Iterator[Row]:
 
 #: test_brush.py's bounds on a stroke's slices (SLICED: the pigment it
 #: leaves and the water it lays less what it takes back, against 0.1 s),
-#: (pigment, water, the case they are that test's for); here the books'
-#: laid less taken, which is what a stroke leaves. A scrub has none there:
-#: it is held to the loosest the test sets on a stroke, a dry brush's.
-#: And test_flow.py's and test_brush.py's on the books.
+#: (pigment, water, where they come from); here the books' laid less
+#: taken, which is what a stroke leaves. A scrub's pigment is held to its
+#: own test's bound on what it lifts, its water (which that test does not
+#: bound) to a dry brush's. And test_flow.py's and test_brush.py's on the
+#: books.
+_SLICED = "tests/aquarelle/test_brush.py SLICED"
 SLICES = {
-    "dry brush": (0.003, 0.003, "dry brush"),
-    "wet stroke": (0.001, 0.001, "wet on cold-pressed"),
-    "wet stroke/xuan": (0.0015, 0.0015, "wet on xuan"),
-    "scrub": (0.003, 0.003, "none for a scrub: a dry brush's"),
+    "dry brush": (0.003, 0.003, f"{_SLICED} (dry brush)"),
+    "wet stroke": (0.001, 0.001, f"{_SLICED} (wet on cold-pressed)"),
+    "wet stroke/xuan": (0.0015, 0.0015, f"{_SLICED} (wet on xuan)"),
+    "scrub": (
+        0.005,
+        0.003,
+        "tests/aquarelle/test_brush.py (how a scrub is cut; water: a dry brush's)",
+    ),
 }
 BOOKS_WET = (1e-9, "tests/test_flow.py, test_brush.py (books, wet)")
 BOOKS_DRY = (1e-6, "tests/test_flow.py (books with a dried stratum: float32)")
@@ -844,10 +850,9 @@ def check_slices(plan: Plan) -> Iterator[Row]:
                     worst[what] = math.inf
             books, dried = max(books, *r.books_wet), dried or r.dried
         name = f"{scenario.name} s{seed}"
-        pigment, water, case = SLICES.get(
+        pigment, water, source = SLICES.get(
             f"{scenario.name}/{ground}", SLICES[scenario.name]
         )
-        source = f"tests/aquarelle/test_brush.py SLICED ({case})"
         yield _row("slices: water net", name, ground, worst["water"], water, source)
         yield _row(
             "slices: pigment net", name, ground, worst["pigment"], pigment, source

@@ -1048,6 +1048,7 @@ class Surface:
         st.cover(tiles_of(rows, cols))
         lasts = np.full(n, float(over))
         path = np.empty((n, _flow.FED_STEPS, 4))
+        before = self._wet[rows, cols]
         _flow.soak_fed_pixels(
             self._standing,
             self._wet,
@@ -1067,6 +1068,8 @@ class Surface:
         if film.any():
             self._wet[rows[film], cols[film]] += left[film]
             self._standing[rows[film], cols[film]] = 0.0
+        # (what soaked into the fibres over the touch, as stored)
+        self._soaked += float(np.sum(self._wet[rows, cols] - before))
         h1 = self._standing[rows, cols]
         if self._ahead is not None:
             self._ahead[rows, cols] += over

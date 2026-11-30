@@ -293,8 +293,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   more of the parts than left the stratum and give back the fine below
   nothing: there the parts give the whole between them, in proportion,
   and the fine nothing. A glaze over a dried wash dries to strata within a
-  relative 3e-6 of what it did (a Delta E below 1e-4); a wash on bare paper is
-  unchanged to the bit.
+  relative 3e-6 of what it did (a Delta E below 1e-4). A wash on bare
+  paper dries to the same bits as before; while it is wet, what it carries
+  differs in its last bits where all the water standing at a pixel soaked
+  in, the share that went in being one there (on xuan, what has settled
+  differs on 9382 px, by a relative 8.6e-16 at most).
 
 ## [0.3.0] - 2026-11-26
 

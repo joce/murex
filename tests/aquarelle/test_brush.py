@@ -1552,6 +1552,34 @@ def test_how_a_scrub_is_cut_shows_little_in_what_it_lifts():
         )
 
 
+@pytest.mark.parametrize(
+    "paper", [papers.XUAN, papers.COLD_PRESSED], ids=["xuan", "cold-pressed"]
+)
+@pytest.mark.parametrize("wetness", [1.0, 0.08], ids=["wet", "dry brush"])
+def test_what_soaks_in_under_a_stroke_is_counted(paper, wetness):
+    # (as tests/test_surface.py has it of a wash: what is in the fibres is
+    # what soaked in, less what evaporated from them. What soaks in while
+    # the brush touches is counted too: Surface._touch_over, where it went
+    # uncounted, counted 0 of the 4.49 uL a wet stroke on xuan left in the
+    # fibres, in saturated air)
+    def stroke(air):
+        surface = Surface(120, 80, paper, seed=1, air=air)
+        held = HeldBrush(brushes.ROUND_8, seed=1)
+        held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
+        paint(surface, held, [(3.0, 10.0), (27.0, 10.5)], pressure=0.6, seed=1)
+        return surface
+
+    damp = stroke(Air(humidity=1.0))
+    assert damp.water_evaporated == 0.0
+    assert damp.water_soaked == pytest.approx(damp.water_held, rel=1e-12)
+    assert damp.water_held > 0.0
+    surface = stroke(ROOM)
+    assert surface.water_soaked >= surface.water_held > 0
+    # (all of what evaporated, where none stands: a dry brush on xuan)
+    gone = surface.water_soaked - surface.water_held
+    assert gone <= surface.water_evaporated * (1.0 + 1e-9)
+
+
 WET = ("suspended", "settled")
 
 
