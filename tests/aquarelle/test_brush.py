@@ -1553,3 +1553,54 @@ def test_a_fourth_glaze_bakes_the_bottom_stratum_and_changes_nothing_seen(paper,
     kept, deep = _four_glazes(paper, loads, strata=4)
     assert (count == 3).all() and (deep == 4).all()
     assert np.linalg.norm(_lab(baked) - _lab(kept), axis=-1).max() < 1e-3
+
+
+def _veiled(rounds: int, strata=None):
+    """Burnt sienna under ultramarine on a board at 15 degrees, scrubbed
+    ``rounds`` times, each scrub dried, the strata kept ``strata`` deep: the
+    pigment the last scrub takes away, and the share of the pixels it works
+    whose bottom stratum has been baked by then."""
+    with pytest.MonkeyPatch.context() as patch:
+        if strata is not None:
+            patch.setattr(sf, "STRATA", strata)
+        surface = Surface(120, 100, papers.COLD_PRESSED, seed=1, air=ROOM, tilt=15.0)
+        lay_wash(surface, palette.BURNT_SIENNA, depth=0.15, load=0.5)
+        surface.dry()
+        lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.2)
+        surface.dry()
+        held = HeldBrush(brushes.ROUND_12)
+
+        def scrub():
+            held.rinse(0.35)
+            paint(surface, held, [(5.0, 12.5), (25.0, 12.5)], pressure=0.8)
+            held.rinse(0.05)
+            paint(surface, held, [(25.0, 12.5), (5.0, 12.5)], pressure=0.8)
+            surface.dry()
+
+        for _ in range(rounds):
+            scrub()
+        layers = surface.layers
+        assert layers is not None
+        band = (slice(46, 54), slice(30, 90))
+        baked = 0.0
+        if layers.buried is not None:
+            through = layers.sheet("buried")[band][..., 2, :]
+            baked = float((through < 1.0).any(axis=-1).mean())
+        before = surface.pigment_taken
+        scrub()
+        return surface.pigment_taken - before, baked
+
+
+def test_the_veils_a_scrub_leaves_do_not_bake_the_washes_under_them():
+    # (review 8, J3: what a scrub lifts it lays again as a veil, a twentieth
+    # to a tenth of the glaze under it, round after round; where a pixel is
+    # full, a veil joins the one it lies on rather than bake the bottom
+    # stratum out of the water's reach (VEIL_FULL). Kept as strata of their
+    # own, the veils filled the pixels and baked the sienna under them in 59
+    # to 77% of them: the last of six scrubs lifted 0.0091 of the band
+    # against 0.0242 with nothing baked. Seen, the veils joined differ from
+    # the strata kept apart by Delta E 0.01 on average.)
+    lifted, baked = _veiled(4)
+    apart, _ = _veiled(4, strata=9)
+    assert baked < 0.1
+    assert lifted == pytest.approx(apart, rel=0.05)

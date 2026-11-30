@@ -627,7 +627,9 @@ Where the design above left a choice, round 2 made it so
   stratum into another. What is left lies as a stratum of its own,
   joining the top one only where it is rounding (a hundred-thousandth of
   the strata), or, where a pixel holds three, a trace (a thousandth to a
-  hundredth); a fourth buries the bottom one, baked into how it is seen,
+  hundredth), or as far as it and the top one are a veil on the stratum
+  under them (`VEIL_FULL`), so that the veils pigment lifted and laid
+  again leaves do not fill a pixel; a fourth buries the bottom one, baked into how it is seen,
   and into the skin it dries to (the share of it under a skin, that share
   times the skin's index, and what it leaves open, as the chain of the
   strata has them), which changes nothing seen. A glaze of another paint, however

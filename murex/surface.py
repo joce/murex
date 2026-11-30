@@ -297,7 +297,8 @@ VEIL = (0.02, 0.1)
 #: shield what lies under it (SHIELD), and what dries on it later reaches
 #: through it (VEIL). (An estimate: rounding is a hundred-thousandth.)
 #: Where a pixel holds STRATA and another comes, the bottom one is baked
-#: into what it is seen over (_bake), which changes nothing seen.
+#: into what it is seen over (_bake), which changes nothing seen, unless
+#: the newcomer joins the top one (TRACE_FULL, VEIL_FULL).
 TRACE = (1e-5, 1e-4)
 #: Where a pixel holds STRATA already, what is left joins the top one as
 #: far as it is a trace against them, under TRACE_FULL[0] of their volume
@@ -305,6 +306,22 @@ TRACE = (1e-5, 1e-4)
 #: it lies on is seen as nothing), rather than make room for a stratum of
 #: its own.
 TRACE_FULL = (1e-3, 1e-2)
+#: And it joins the top one as far as the two together are a veil on the
+#: stratum under them, under VEIL_FULL[0] of its volume wholly, not past
+#: VEIL_FULL[1], a smooth ramp; what is left of it after that joins as far
+#: as it is a trace (TRACE_FULL). So the thin strata pigment lifted and
+#: laid again leaves (what a scrub lifts through a glaze, laid on it: on a
+#: board at 15 degrees, round after round, the newcomer and the veil it
+#: lands on are a fiftieth of the glaze under them, a seventh at most) do
+#: not fill a pixel and bake the washes under them out of reach of the
+#: water: kept as strata of their own they baked the wash under the glaze
+#: in 59 to 77% of the pixels scrubbed six times. Seen, a veil joined to
+#: the one it lies on is the two mixed, not laid one over the other: a
+#: Delta E of 0.01 on average there against the veils kept apart, 0.025 at
+#: most where a pale glaze lies on another and a third comes. A glaze on a
+#: wash or a glaze is no veil, and bakes the bottom stratum as before.
+#: (Estimates.)
+VEIL_FULL = (0.1, 0.3)
 #: What the water carries spreads in it (the fine and the dissolved: the
 #: heavy settle in seconds), as the difference of its concentration, with a
 #: diffusivity of DISPERSE mm2/s where it stands DISPERSE_FULL mm deep or
@@ -2598,11 +2615,25 @@ def _join(layers: _Layers, at, new, total, rest, lies, count) -> np.ndarray:
     held = stack[:, :, mt.IV].sum(axis=1)
     volume = left[:, :, mt.IV].sum(axis=1)
     ratio = volume / np.maximum(held, 1e-300)
+    full = count >= STRATA
     trace = np.where(
-        count >= STRATA,
+        full,
         _smooth((TRACE_FULL[1] - ratio) / (TRACE_FULL[1] - TRACE_FULL[0])),
         _smooth((TRACE[1] - ratio) / (TRACE[1] - TRACE[0])),
     )
+    # (and, where there is no room, as far as it and the top stratum are a
+    # veil on the one under them, VEIL_FULL: veils do not take the room of
+    # the strata under them)
+    if full.any():
+        rows = np.flatnonzero(full)
+        top = stack[rows, count[rows] - 1, mt.IV]
+        under = stack[rows, count[rows] - 2, mt.IV]
+        veil = (top + volume[rows]) / np.maximum(under, 1e-300)
+        merged = _smooth((VEIL_FULL[1] - veil) / (VEIL_FULL[1] - VEIL_FULL[0]))
+        # (and what is left of it after that, as far as it is a trace)
+        residue = (1.0 - merged) * ratio[rows]
+        residue = (TRACE_FULL[1] - residue) / (TRACE_FULL[1] - TRACE_FULL[0])
+        trace[rows] = merged + (1.0 - merged) * _smooth(residue)
     joins = (trace > 0.0) & (volume > 0.0)
     if joins.any():
         where = (*(a[joins] for a in at), count[joins] - 1)

@@ -151,7 +151,11 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   phthalo green). What is left of a deposit lies as a stratum of its own;
   where a pixel holds three and a fourth comes, the bottom one is
   buried, baked into how it is seen and into the skin it dries to, which
-  changes nothing seen. The skin of a dry surface comes from each stratum
+  changes nothing seen; unless the newcomer and the top one are together
+  a veil on the stratum under them (as what a scrub lays again is, round
+  after round), when it joins the top one, so that veils do not bake the
+  washes under them out of the water's reach (a Delta E of 0.01 on
+  average against the veils kept apart). The skin of a dry surface comes from each stratum
   as far as those over it leave it open. The fine pigment settled and still wet, the
   running water lifts fully (by the distance it runs): so a backrun
   works, a wetter brush pushing water into a half-dry wash, which lifts
@@ -278,7 +282,7 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   water lifts (`LIFT_RUN`, `RUN_LIFTS`), how pigment spreads in deep water
   (`DISPERSE`), how deep water works into a wash's grains (`SHIELD`,
   `SHIELD_GRAIN`), what of a deposit joins the strata (`JOINS`, `GRAINS`,
-  `VEIL`, `TRACE`, `TRACE_FULL`), how far a brush opens the paper
+  `VEIL`, `TRACE`, `TRACE_FULL`, `VEIL_FULL`), how far a brush opens the paper
   (`OPENS`), the square a dry brush finds the tooth's peaks in
   (`PEAKS_ABOUT`), and how soluble each paint is once dry
   (`matter.redissolves`) are estimates; each says so where it is set.
