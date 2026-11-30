@@ -149,30 +149,33 @@ def test_a_wash_moved_by_whole_pixels_is_the_same_to_the_bit(
     np.testing.assert_array_equal(small.reflectance(), large.reflectance()[9:, 23:])
 
 
-def test_a_drip_moved_by_whole_pixels_is_the_same_to_the_bit():
+@pytest.mark.parametrize(("dy", "dx"), [(5, 21), (9, 23)])
+def test_a_drip_moved_by_whole_pixels_is_the_same_to_the_bit(dy, dx):
     # A wash on cold-pressed paper at 30 degrees whose beads break through
     # and run as drips, which a fast region carries as far as a step lets
     # them: what the step reads about them after (evaporation's window,
     # the wicking) lies in its tiles however they fall. (Moved by 5 and 21
     # px, the drips once stood 5 px from the tiles' edge one way and 10 the
-    # other, and dried otherwise.)
+    # other, and dried otherwise; moved by 9 and 23 px, with the tiles
+    # reaching two margins past the water after a fast step and not three,
+    # 31.913 uL ran off and not 31.958.)
     small = Surface(80, 120, papers.COLD_PRESSED, seed=5, air=ROOM, tilt=30.0)
-    large = Surface(101, 125, papers.COLD_PRESSED, seed=6, air=ROOM, tilt=30.0)
-    large.tooth[5:, 21:] = small.tooth
-    for surface, (dy, dx) in ((small, (0, 0)), (large, (5, 21))):
+    large = Surface(80 + dx, 120 + dy, papers.COLD_PRESSED, seed=6, air=ROOM, tilt=30.0)
+    large.tooth[dy:, dx:] = small.tooth
+    for surface, (y, x) in ((small, (0, 0)), (large, (dy, dx))):
         where = np.zeros((surface.height, surface.width))
-        where[20 + dy : 90 + dy, 15 + dx : 65 + dx] = 1.0
+        where[20 + y : 90 + y, 15 + x : 65 + x] = 1.0
         surface.lay(0.2, where, _matter(0.6) / 0.2)
         surface.wait(40.0)
         assert surface._bound[3] > 0 and surface.water_run_off > 0.0
     assert small.water_run_off == large.water_run_off
     assert small.pigment_run_off == large.pigment_run_off
     for a, b in zip(_state(small), _state(large), strict=True):
-        np.testing.assert_array_equal(a, b[5:, 21:])
+        np.testing.assert_array_equal(a, b[dy:, dx:])
     small.dry()
     large.dry()
     for a, b in zip(_state(small), _state(large), strict=True):
-        np.testing.assert_array_equal(a, b[5:, 21:])
+        np.testing.assert_array_equal(a, b[dy:, dx:])
 
 
 # -- conservation ------------------------------------------------------------
