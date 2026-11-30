@@ -800,10 +800,18 @@ def check_halved(plan: Plan) -> Iterator[Row]:
             yield dataclasses.replace(row, bound="< 1", ok=ratio < SHRINKS[0])
 
 
-#: test_brush.py's bound on a stroke's slices (the water and pigment it
-#: laid, against 0.1 s; here what it laid less what it took back) and
-#: test_flow.py's and test_brush.py's on the books.
-SLICES = (0.006, "tests/aquarelle/test_brush.py (slices of a stroke)")
+#: test_brush.py's bounds on a stroke's slices (SLICED: the pigment it
+#: leaves and the water it lays less what it takes back, against 0.1 s),
+#: (pigment, water, the case they are that test's for); here the books'
+#: laid less taken, which is what a stroke leaves. A scrub has none there:
+#: it is held to the loosest the test sets on a stroke, a dry brush's.
+#: And test_flow.py's and test_brush.py's on the books.
+SLICES = {
+    "dry brush": (0.03, 0.006, "dry brush"),
+    "wet stroke": (0.001, 0.001, "wet on cold-pressed"),
+    "wet stroke/xuan": (0.002, 0.002, "wet on xuan"),
+    "scrub": (0.03, 0.006, "none for a scrub: a dry brush's"),
+}
 BOOKS_WET = (1e-9, "tests/test_flow.py, test_brush.py (books, wet)")
 BOOKS_DRY = (1e-6, "tests/test_flow.py (books with a dried stratum: float32)")
 
@@ -827,8 +835,14 @@ def check_slices(plan: Plan) -> Iterator[Row]:
                     worst[what] = math.inf
             books, dried = max(books, *r.books_wet), dried or r.dried
         name = f"{scenario.name} s{seed}"
-        for what in ("water", "pigment"):
-            yield _row(f"slices: {what} net", name, ground, worst[what], *SLICES)
+        pigment, water, case = SLICES.get(
+            f"{scenario.name}/{ground}", SLICES[scenario.name]
+        )
+        source = f"tests/aquarelle/test_brush.py SLICED ({case})"
+        yield _row("slices: water net", name, ground, worst["water"], water, source)
+        yield _row(
+            "slices: pigment net", name, ground, worst["pigment"], pigment, source
+        )
         bound = BOOKS_DRY if dried else BOOKS_WET
         yield _row("slices: books", name, ground, books, *bound)
 
