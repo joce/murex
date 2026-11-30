@@ -308,6 +308,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A copy of a `Surface` (`copy.deepcopy`, `pickle`) goes on as the
+  original does. Its `standing`, `wet` and `laid` were views kept as
+  attributes, which a copy made apart from the arrays they viewed: the
+  copy's `standing` stayed as it was when copied, and water laid on it
+  went where its flow and its books did not look. They are now properties,
+  the view taken at each read.
 - Matter below nothing in the wet media, from rounding (murex-cjx.3).
   Where all the water standing at a pixel soaked into the fibres, what
   they gained, as stored, could round above what stood, and the share
