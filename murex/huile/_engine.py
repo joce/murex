@@ -260,13 +260,6 @@ WHOLE_SLACK = 1e-6
 # rounding tests no other value came within 1e-7 px of the line at the
 # blade or the end of a stroke.
 ROUND_PX = 1e-9
-# A line across a footprint's outline that crosses one of its segments
-# within this share of the segment's end crosses it at that end (see
-# _geometry._chord_table_at). The outermost lines run through the outline's
-# outermost points, and lines through its other corners are common; such
-# crossings come out within 7e-10 of the end after rounding (a share of a
-# short segment), and no other within 1e-6.
-ROUND_SHARE = 1e-8
 # Angles (radians) this close to a quarter turn are that quarter turn, and
 # cosines this close to 0 are 0. A brush turned by exactly 90 degrees
 # (angle=90, 270, ...) has a cosine of 0 in exact arithmetic and a hair
@@ -353,7 +346,7 @@ PLOUGH_B0, PLOUGH_B1 = 0.55, 0.7
 PLOUGH_RATE = 5.0
 # How much harder the clumps of the bristles press than the hair between them,
 # per unit of the brush's streaks (see BrushType.streaks): where the hair
-# pattern (0..1, mean 0.5, see hair_field) is h, they press e^(LANE_K streaks
+# pattern (0..1, mean 0.5, see murex.hair) is h, they press e^(LANE_K streaks
 # (1 - 2h)) times as hard as on average. They lay paint in proportion, and cut
 # at a rate that goes with its square root.
 LANE_K = 6.0
@@ -436,7 +429,7 @@ StrokeConsts = namedtuple(
         # that deep reaches everywhere (see _reach)
         "beyond_weave",
         "arc_end",
-        # where the brush's hair pattern (see hair_field) lies in stroke
+        # where the brush's hair pattern (see murex.hair) lies in stroke
         # coordinates: distance along the stroke and position across the
         # bristles (px) of its first sample, and its sample spacing (px)
         "hair_s0",
@@ -894,24 +887,6 @@ def lattice(g, a, b):
 
 
 @njit(cache=True, error_model="numpy")
-def lattice_cell(n, a):
-    """Where ``a`` (in cells) falls on a lattice of ``n`` points: the cell, and
-    the smoothed fraction across it (as lattice() works it out)."""
-    ia = min(int(a), n - 2)
-    f = min(max(a - ia, 0.0), 1.0)
-    return ia, f * f * (3.0 - 2.0 * f)
-
-
-@njit(cache=True, error_model="numpy")
-def lattice1(g, a):
-    """Smooth 1-D value noise from the random lattice ``g`` at ``a`` cells."""
-    ia = min(int(a), g.shape[0] - 2)
-    fa = min(max(a - ia, 0.0), 1.0)
-    fa = fa * fa * (3.0 - 2.0 * fa)
-    return g[ia] + (g[ia + 1] - g[ia]) * fa
-
-
-@njit(cache=True, error_model="numpy")
 def sample_field(f, a, b):
     """Bilinear sample of the 2-D field ``f`` at fractional indices (a, b),
     clamped to its edges."""
@@ -928,131 +903,6 @@ def sample_field(f, a, b):
 # Half-width (px) over which a brush's bristle clumps leave the paint together
 # as it lifts off (see footprint).
 LIFT_CLUMP = 2.0
-# How far (px, a Gaussian's sigma) a brush's hair pattern is blurred across
-# its lanes (see hair_field).
-HAIR_BLUR = 0.6
-#: Spread of a brush's hair pattern about its mean of 0.5 (the streaks, the
-#: raggedness of the edges and where a dry brush catches are calibrated to it).
-HAIR_SPREAD = 0.225
-
-
-@njit(cache=True, error_model="numpy")
-def hair_field(n_s, n_x, ds, dx, cells, grids, lanes, lane_cells, wander):
-    """The hair pattern of a brush over one stroke, sampled every ``ds`` px
-    along the stroke and ``dx`` px across the bundle: low on the lines of the
-    bristle clumps (furrows), high between them (ridges), mean 0.5.
-
-    Across, it is two noise patterns (``lanes``: coarse and fine cells, in
-    px), the clumps of two ways the hair can part. Along the stroke the clumps
-    drift sideways (by up to ``wander`` px; neighbouring clumps drift
-    together, so where they crowd furrows merge and where they part a new one
-    opens), the brush now and then regroups from one parting to the other,
-    and the clumps bear down more or less (furrows deepen and fade). Each of
-    these is smooth noise from a random lattice in ``grids`` with cells
-    ``cells`` (along, across) px: drift, finer drift, regrouping, bearing."""
-    out = np.empty((n_s, n_x))
-    off = 2.0 * wander + 1.0  # (lane coordinates stay positive)
-    ia, fa, ib, fb = _lattice_cells(n_s, n_x, ds, dx, cells, grids)
-    v4 = np.empty(4)
-    for i in range(n_s):
-        for j in range(n_x):
-            for k in range(4):
-                v4[k] = _lattice_at(grids[k], ia[k, i], ib[k, j], fa[k, i], fb[k, j])
-            out[i, j] = _hair_value(j * dx, v4, lanes, lane_cells, wander, off)
-    _blur_across(out, HAIR_BLUR / dx)
-    _spread_hair(out)
-    return out
-
-
-@njit(cache=True, error_model="numpy", inline="always")
-def _lattice_cells(n_s, n_x, ds, dx, cells, grids):
-    """Where each of ``n_s`` rows (``ds`` px apart) and ``n_x`` columns (``dx``
-    px apart) falls in each of the four lattices ``grids`` of cells ``cells``:
-    (row cells, row fractions, column cells, column fractions), the same
-    numbers lattice() works out at every sample."""
-    ia = np.empty((4, n_s), np.int64)
-    fa = np.empty((4, n_s))
-    ib = np.empty((4, n_x), np.int64)
-    fb = np.empty((4, n_x))
-    for k in range(4):
-        n0, n1 = grids[k].shape
-        for i in range(n_s):
-            ia[k, i], fa[k, i] = lattice_cell(n0, (i * ds) / cells[k, 0])
-        for j in range(n_x):
-            ib[k, j], fb[k, j] = lattice_cell(n1, (j * dx) / cells[k, 1])
-    return ia, fa, ib, fb
-
-
-@njit(cache=True, error_model="numpy", inline="always")
-def _lattice_at(g, a0, b0, fa, fb):
-    """Smooth value noise from the lattice ``g`` in cell (a0, b0), at the
-    smoothed fractions (fa, fb) across it (see lattice_cell)."""
-    top = g[a0, b0] + (g[a0, b0 + 1] - g[a0, b0]) * fb
-    bot = g[a0 + 1, b0] + (g[a0 + 1, b0 + 1] - g[a0 + 1, b0]) * fb
-    return top + (bot - top) * fa
-
-
-@njit(cache=True, error_model="numpy", inline="always")
-def _hair_value(x, v4, lanes, lane_cells, wander, off):
-    """The hair pattern (before it is blurred and spread, see hair_field) at
-    ``x`` px across the bundle, from the drift, finer drift, regrouping and
-    bearing noise there (``v4``)."""
-    d = 0.8 * (2.0 * v4[0] - 1.0)
-    d += 0.2 * (2.0 * v4[1] - 1.0)
-    xx = x + wander * d + off
-    c_coarse, c_fine = lane_cells[0], lane_cells[1]
-    pa = 0.62 * lattice1(lanes[0], xx / c_coarse)
-    pa += 0.38 * lattice1(lanes[1], xx / c_fine)
-    pb = 0.62 * lattice1(lanes[2], xx / c_coarse)
-    pb += 0.38 * lattice1(lanes[3], xx / c_fine)
-    m = smoothstep(0.4, 0.6, v4[2])
-    a = 0.45 + 0.95 * v4[3]
-    return (pa + (pb - pa) * m - 0.5) * a
-
-
-@njit(cache=True, error_model="numpy", inline="always")
-def _blur_across(out, sig):
-    """Blur each row of ``out`` with a Gaussian of ``sig`` samples (clamped at
-    the ends): no lane of the hair narrower than a couple of pixels. (Finer
-    ones are lost in the pixels anyway; and a narrow crest running across the
-    pixel grid on a slant would come out as a row of beads, one per pixel it
-    steps over.)"""
-    n_s, n_x = out.shape
-    rad = whole_ceil(2.5 * sig)
-    if rad <= 0:
-        return
-    ker = np.empty(2 * rad + 1)
-    for k in range(-rad, rad + 1):
-        ker[k + rad] = math.exp(-0.5 * (k / sig) ** 2)
-    ker /= ker.sum()
-    row = np.empty(n_x)
-    for i in range(n_s):
-        for j in range(n_x):
-            acc = 0.0
-            for k in range(-rad, rad + 1):
-                acc += ker[k + rad] * out[i, min(max(j + k, 0), n_x - 1)]
-            row[j] = acc
-        for j in range(n_x):
-            out[i, j] = row[j]
-
-
-@njit(cache=True, error_model="numpy", inline="always")
-def _spread_hair(out):
-    """Rescale ``out`` to mean 0.5 and spread HAIR_SPREAD, clipped to 0..1."""
-    n_s, n_x = out.shape
-    tot, tot2 = 0.0, 0.0
-    for i in range(n_s):
-        for j in range(n_x):
-            tot += out[i, j]
-            tot2 += out[i, j] * out[i, j]
-    n = n_s * n_x
-    mean = tot / n
-    sd = math.sqrt(max(tot2 / n - mean * mean, 1e-12))
-    for i in range(n_s):
-        for j in range(n_x):
-            out[i, j] = clip(0.5 + (out[i, j] - mean) / sd * HAIR_SPREAD, 0.0, 1.0)
-
-
 # ----------------------------------------------------------------------------
 # where the tool touches the canvas
 
@@ -1223,7 +1073,7 @@ def dab_cell(u, along, r, n2):
 @njit(cache=True, error_model="numpy", inline="always")
 def hair_coords(st, K, along, lat_px):
     """Where a pixel ``along`` px along the step and ``lat_px`` px across it
-    lies in the brush's hair pattern (see hair_field), in its samples: along
+    lies in the brush's hair pattern (see murex.hair), in its samples: along
     the stroke, across the bundle. (Fixed in stroke coordinates: every step
     sees the same lanes at a pixel.)"""
     return (
@@ -2837,7 +2687,7 @@ def lay_ridges_off(cv, pend, br, K, st, ridges, grid, c_tab, h_tab, hair, lose_o
     squeezes out is a bead around where it landed, as wide as it is high:
     behind it and at its sides (the brush then moves on over the front of
     it), lumpy where the bristle clumps pressed it out (``hair``, see
-    hair_field). A dab, pressed straight down and lifted, leaves a rim all
+    murex.hair). A dab, pressed straight down and lifted, leaves a rim all
     round.
 
     A brush's side ridges are as wide as the paint in them makes them, up to

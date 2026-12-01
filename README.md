@@ -18,8 +18,9 @@ media get their colour. Each family of media is a part of it, named after
 one of its own:
 
 - [`murex.fusain`](docs/fusain/README.md): dry media on a paper with tooth.
-  Graphite and coloured pencils, charcoal, soft, hard and oil pastels, wax
-  crayons and ballpoint pens; stumps, fingers, erasers, a knife, fixative.
+  Graphite and coloured pencils, charcoal, soft, hard and oil pastels,
+  pastel pencils, Conté crayons, wax crayons and ballpoint pens; stumps,
+  fingers, erasers, a knife, fixative.
 - [`murex.huile`](docs/huile/README.md): oil paint on a canvas, a panel or
   glass. Brushes of every shape, painting knives, rags; wet-into-wet mixing,
   glazes over dried layers, impasto lit by a lamp.
@@ -72,6 +73,22 @@ they go.
 <tr>
 <td><em>Broadway in SoHo on an autumn afternoon, in soft pastel on toned paper.</em></td>
 <td><em>After Whistler's</em> Falling Rocket<em>: thin washes of night, and the sparks spattered on.</em></td>
+</tr>
+<tr>
+<td><img src="examples/fusain/output/deco.png" alt="An art deco tower in charcoal"></td>
+<td><img src="examples/huile/output/towering_peaks.png" alt="After Bob Ross's Towering Peaks"></td>
+</tr>
+<tr>
+<td><em>An imagined art deco tower in charcoal, seen from the street so that it towers.</em></td>
+<td><em>After Bob Ross's</em> Towering Peaks<em>, painted step by step the way he paints it on the show.</em></td>
+</tr>
+<tr>
+<td><img src="examples/fusain/output/conte.png" alt="A pear and an egg in black, sanguine and white Conté on tan paper"></td>
+<td></td>
+</tr>
+<tr>
+<td><em>A pear and an egg</em> aux trois crayons<em>: black, sanguine and white Conté on tan paper.</em></td>
+<td></td>
 </tr>
 </table>
 
@@ -249,6 +266,14 @@ The rest of what the media share is there to be used too:
 - `Bezier`, `CatmullRom`, `Polyline`: stroke paths resampled by arc length,
   and values that vary along a stroke.
 - `murex.noise`: textures (paper, weaves, wood grain).
+- `Paper` and `murex.papers`: papers, their tooth, colour and what they do
+  with water (sizing, the water their fibres hold, the way the fibres run),
+  sizes in millimetres; every property a per-pixel map. fusain draws on them.
+- `Surface`: what lies on a paper, with a clock. For now it holds water,
+  standing on the paper and in its fibres, which soaks in and evaporates in
+  the `Air` over it until the sheet is dry (`lay_water`, `wait`, `dry`): the
+  first step of the wet media to come, which will flow and carry pigment on
+  it.
 - `Reference`: a reference image, asked for its colour, value, direction and
   detail at the scale of the tool in hand, and for a stroke path that follows
   its forms.

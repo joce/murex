@@ -67,10 +67,20 @@ jobs:
           fetch-depth: 0 # tags needed for hatch-vcs version
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: "latest"
           python-version: ${{ matrix.python-version }}
+
+      # numba keys a cached kernel on the processor's model and features
+      # too: a runner of another model compiles afresh, so each keeps its own.
+      - name: Identify the processor
+        if: matrix.task != 'lint'
+        id: cpu
+        shell: bash
+        run: |
+          model=$( { grep -E '^(model name|flags)' /proc/cpuinfo; echo "${PROCESSOR_IDENTIFIER:-}"; } | sort -u | sha256sum | cut -c1-16)
+          echo "model=$model" >> "$GITHUB_OUTPUT"
 
       # numba checks each cached kernel against its file's contents and
       # recompiles those whose file changed, so an older cache is safe.
@@ -79,8 +89,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.NUMBA_CACHE_DIR }}
-          key: numba-${{ runner.os }}-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('murex/**/*.py') }}
-          restore-keys: numba-${{ runner.os }}-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-
+          key: numba-${{ runner.os }}-${{ steps.cpu.outputs.model }}-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('murex/**/*.py') }}
+          restore-keys: numba-${{ runner.os }}-${{ steps.cpu.outputs.model }}-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-
 
       # formatting (black, ruff format), lint (ruff) and types (pyright)
       - name: Lint
@@ -122,17 +132,26 @@ jobs:
           fetch-depth: 0 # tags needed for hatch-vcs version
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: "latest"
           python-version: "3.15"
+
+      # numba keys a cached kernel on the processor's model and features
+      # too: a runner of another model compiles afresh, so each keeps its own.
+      - name: Identify the processor
+        id: cpu
+        shell: bash
+        run: |
+          model=$( { grep -E '^(model name|flags)' /proc/cpuinfo; echo "${PROCESSOR_IDENTIFIER:-}"; } | sort -u | sha256sum | cut -c1-16)
+          echo "model=$model" >> "$GITHUB_OUTPUT"
 
       - name: Restore numba's compiled kernels
         uses: actions/cache@v6
         with:
           path: ${{ env.NUMBA_CACHE_DIR }}
-          key: numba-${{ runner.os }}-py3.15-${{ hashFiles('uv.lock') }}-${{ hashFiles('murex/**/*.py') }}
-          restore-keys: numba-${{ runner.os }}-py3.15-${{ hashFiles('uv.lock') }}-
+          key: numba-${{ runner.os }}-${{ steps.cpu.outputs.model }}-py3.15-${{ hashFiles('uv.lock') }}-${{ hashFiles('murex/**/*.py') }}
+          restore-keys: numba-${{ runner.os }}-${{ steps.cpu.outputs.model }}-py3.15-${{ hashFiles('uv.lock') }}-
 
       - name: Check Windows behavior
         run: uvx --with tox-uv tox -e test
@@ -148,7 +167,7 @@ jobs:
           fetch-depth: 0 # tags needed for hatch-vcs version
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: "latest"
           python-version: "3.15"
