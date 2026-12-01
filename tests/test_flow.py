@@ -14,6 +14,7 @@ import pickle
 import numba
 import numpy as np
 import pytest
+from numba.core import config as numba_config
 
 from murex import Air, Paper, Surface, _flow, papers
 from murex import matter as mt
@@ -83,8 +84,11 @@ def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
 @pytest.mark.parametrize("steep", [False, True], ids=["gentle", "steep"])
 def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch, steep):
     # (on a steep board a bead breaks through and runs off as a drip, in
-    # fast regions taken in sub-steps)
-    threads = numba.get_num_threads()
+    # fast regions taken in sub-steps; "several" is as many threads as numba
+    # may start, though under pytest-xdist each worker is held to one, see
+    # tests/conftest.py)
+    threads = vars(numba_config)["NUMBA_NUM_THREADS"]  # (set as numba loads)
+    before = numba.get_num_threads()
     if threads < 2:
         pytest.skip("one core: nothing to compare")
 
@@ -111,7 +115,7 @@ def test_the_flow_repeats_to_the_bit_on_one_thread_and_on_several(monkeypatch, s
             surface.dry()
             return middle, _state(surface), surface.reflectance()
         finally:
-            numba.set_num_threads(threads)
+            numba.set_num_threads(before)
 
     one, many, serial = run(1), run(threads), run(threads, parallel=False)
     for other in (many, serial):
