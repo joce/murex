@@ -113,7 +113,12 @@ typeCheckingMode = "standard"
 testpaths = ["tests"]
 # Each medium has its own folder of tests, and two of them may name a file
 # alike (tests/test_exact.py, tests/fusain/test_exact.py).
-addopts = ["--import-mode=importlib"]
+# Under pytest-xdist (-n), a worker that runs out of tests takes some queued
+# for another: by default each worker is first handed a long run of tests in
+# order, and the one that got the slowest file kept the others waiting (the
+# whole suite on 4 workers: 25m32s; with --dist worksteal, 12m22s). Without
+# -n it does nothing.
+addopts = ["--import-mode=importlib", "--dist", "worksteal"]
 
 [tool.coverage.run]
 branch = true
