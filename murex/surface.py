@@ -262,14 +262,14 @@ INERTIA_DEPTH = 0.25
 #: waits instead of one differs from it by 0.7% of its deepest pigment at
 #: most on cold-pressed (``tests/test_flow.py``). How much of a bead runs
 #: off a tilted board hangs little on the steps: the test's graded wash
-#: (160 uL laid, a minute on a board at 15 degrees) runs off 117, 119 and
-#: 113 uL at 2, 4 and 8 px/mm, three seeds each, where it ran 71, 71 and
-#: 57 while the bound was an aim; with every limit here halved, 118, 123
-#: and 124 (one seed at 8 px/mm), quartered 118 and 122 at 2 and 4 px/mm:
-#: the steps as they are leave it 1 to 6% short. Where it runs off, a wash
-#: costs 1.3 to 3.5 times the processor time it did (the test's graded
-#: wash at 4 px/mm 3.1, at 30 degrees 3.5), more on several threads, as
-#: the fast regions are worked on one.
+#: (160 uL laid, a minute on a board at 15 degrees) runs off 116, 121 and
+#: 121 uL at 2, 4 and 8 px/mm, three seeds each, where it ran 71, 71 and
+#: 57 while the bound was an aim; with every limit here halved, 117 and
+#: 122 at 2 and 4 px/mm, quartered 118 and 122: the steps as they are
+#: leave it about 1% short. Where it runs off, a wash costs 1.2 to 3.6
+#: times the processor time it did (the test's graded wash at 4 px/mm 2.4,
+#: at 30 degrees 1.8, at 8 px/mm 3.6), more on several threads, as the
+#: fast regions are worked on one.
 STEP = 10.0
 STEP_DAMP = 20.0
 COURANT = 1.0
@@ -625,12 +625,6 @@ class Surface:
         # (and the share of its soluble part the running water alone has
         # lifted since it was last dry: RUN_LIFTS at most)
         self._washed = np.zeros(padded)
-        self.standing = self._standing[:H, :W]
-        self.wet = self._wet[:H, :W]
-        #: The share of each pixel that water was laid on since it was last
-        #: dry, 0..1: as wet as that to the water around it
-        #: (:data:`OPEN_FROM`).
-        self.laid = self._laid_share[:H, :W]
         self._scratch = _Scratch(H, W)
         self.time = 0.0
         #: The matter on the sheet and the strata, from the first time any
@@ -808,6 +802,27 @@ class Surface:
         """The water that has soaked into the fibres, in microlitres (what
         evaporated from them since included)."""
         return self._soaked / self.px_per_mm**2
+
+    # (the sheet's part of the arrays padded to whole tiles, taken afresh at
+    # each read: a view kept as an attribute would be copied apart from what
+    # it views by copy.deepcopy or pickle, and the copy's flow would no
+    # longer see it)
+    @property
+    def standing(self) -> np.ndarray:
+        """The water standing on each pixel, mm."""
+        return self._standing[: self.height, : self.width]
+
+    @property
+    def wet(self) -> np.ndarray:
+        """The water held in the fibres under each pixel, mm."""
+        return self._wet[: self.height, : self.width]
+
+    @property
+    def laid(self) -> np.ndarray:
+        """The share of each pixel that water was laid on since it was last
+        dry, 0..1: as wet as that to the water around it
+        (:data:`OPEN_FROM`)."""
+        return self._laid_share[: self.height, : self.width]
 
     @property
     def water_standing(self) -> float:

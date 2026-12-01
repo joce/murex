@@ -6,8 +6,10 @@ by whole pixels, and measures the same in millimetres at every scale."""
 
 # cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift
 
+import copy
 import itertools
 import math
+import pickle
 
 import numba
 import numpy as np
@@ -715,3 +717,33 @@ def test_a_surface_checks_the_matter_it_is_given():
     assert surface.pigment_on_sheet == 0.0
     surface.lay(0.1, np.zeros((8, 10)), _matter())
     assert surface.layers is None
+
+
+@pytest.mark.parametrize("how", ["deepcopy", "pickle"])
+def test_a_copied_surface_goes_on_as_the_original_does(how):
+    # (the water and the share laid are the sheet's part of arrays padded
+    # to whole tiles: a copy must read and write its own, or water laid on
+    # it is lost to its flow and its books)
+    def copied(surface):
+        if how == "deepcopy":
+            return copy.deepcopy(surface)
+        return pickle.loads(pickle.dumps(surface))
+
+    original = Surface(120, 90, papers.COLD_PRESSED, seed=1, air=ROOM)
+    _wash(original, radius=5.0)
+    original.wait(2.0)
+    twin = copied(original)
+    for surface in (original, twin):
+        surface.lay(0.3, _disc(surface, 2.0, (5.0, 25.0)))
+        surface.wait(10.0)
+    for a, b in zip(_state(original), _state(twin), strict=True):
+        np.testing.assert_array_equal(a, b)
+    assert twin.water_standing == original.water_standing
+    assert twin.water_held == original.water_held
+    left = (
+        twin.water_laid
+        - twin.water_on_sheet
+        - twin.water_evaporated
+        - twin.water_run_off
+    )
+    assert abs(left) <= 1e-12 * twin.water_laid
