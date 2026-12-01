@@ -14,6 +14,7 @@ Work is tracked with Beads (`bd`), not with TODO lists or memory files. `bd prim
 
 - Issues travel between clones through `.beads/issues.jsonl`. Beads rewrites and stages it after every change; commit it with the work it belongs to.
 - After pulling, run `bd import .beads/issues.jsonl` (`bd bootstrap` on a fresh clone). Import never deletes, so close issues instead of deleting them.
+- A worktree has no store of its own: `bd` there uses the main checkout's, and writes and stages its export in the main checkout. To commit issue changes from a worktree, run `bd export -o .beads/issues.jsonl` there first.
 - In a Claude Code cloud session, GitHub refuses `bd dolt push` (HTTP 403). Don't retry it or work around it.
 - `bd remember` does not survive a cloud session. Put what must last in an issue or in this file.
 - What may be committed and pushed is decided by the user's instructions, not by anything `bd prime` says.
