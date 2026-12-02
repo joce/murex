@@ -309,10 +309,13 @@ def test_water_runs_down_a_tilted_board():
         tilted.tilt = 95.0
 
 
-def _graded(px: float, tilt: float = 15.0, seconds: float = 60.0) -> Surface:
-    """A wash of burnt sienna 20 by 40 mm, 0.2 mm deep, on a board at
-    ``tilt``, its foot 5 mm above the sheet's edge, after ``seconds``."""
-    width, height, margin = int(30 * px), int(50 * px), int(5 * px)
+def _graded(
+    px: float, tilt: float = 15.0, seconds: float = 60.0, wide: float = 30.0
+) -> Surface:
+    """A wash of burnt sienna ``wide`` less 10 by 40 mm, 0.2 mm deep, on a
+    board at ``tilt``, its foot 5 mm above the sheet's edge, after
+    ``seconds``."""
+    width, height, margin = int(wide * px), int(50 * px), int(5 * px)
     surface = Surface(width, height, papers.COLD_PRESSED, px, 1, ROOM, tilt)
     where = np.zeros((height, width))
     where[margin : height - margin, margin : width - margin] = 1.0
@@ -363,18 +366,19 @@ def _at_edges(surface: Surface) -> np.ndarray:
 
 
 def test_a_tilted_wash_measures_the_same_at_every_scale():
-    # (How much of the bead's water breaks through and runs off, of the 160
-    # uL laid: 116.7, 119.8 and 120.5 uL at 2, 4 and 8 px/mm, 114.5 to
-    # 122.2 over three seeds, 114.5, 121.2 and 120.0 with every step limit
-    # halved: within 2.6% of 4 px/mm's, 5.4% of its mean over the seeds;
-    # the water still standing a minute on, 11.8, 9.1 and 8.6 uL, within
-    # 2.7 uL of it, 7.1 to 14.1 over the seeds and the halved steps. What
-    # is left of the beads rests where its edge gives way: the depth at its
+    # (How much of the bead's water breaks through and runs off, of the 80
+    # uL laid on a wash 10 mm wide: 59.4, 60.5 and 60.2 uL at 2, 4 and 8
+    # px/mm, 54.7 to 61.4 over three seeds, 60.7, 61.4 and 60.2 with every
+    # step limit halved: within 1.8% of 4 px/mm's; the water still standing
+    # a minute on, 4.8, 3.8 and 4.4 uL, within 1 uL of it, 3.2 to 9.2 over
+    # the seeds and the halved steps. On a wash 20 mm wide, 116.7, 119.8
+    # and 120.5 of 160 uL ran off, and 11.8, 9.1 and 8.6 stood. What is
+    # left of the beads rests where its edge gives way: the depth at its
     # edge, the water standing level to it, comes to PIN_FROM and no
-    # further, 1.292, 1.331 and 1.335 mm at its deepest.)
+    # further, 1.306, 1.333 and 1.338 mm at its deepest.)
     found = []
     for px in (2.0, 4.0, 8.0):
-        surface = _graded(px)
+        surface = _graded(px, wide=20.0)
         found.append(
             (_at_edges(surface).max(), surface.water_run_off, surface.water_standing)
         )
