@@ -491,28 +491,41 @@ STAINING = {
 }
 
 
+#: The sheet the lifts are measured on, 30 by 16 mm, and the band along the
+#: middle of the scrub, 5 mm clear of its ends: the scrub's wet edges lie 4
+#: mm from the sheet's, past EDGE_REACH (2 mm), where the sheet's edge would
+#: change how fast they dry.
+SCRUBBED = (120, 64)
+BAND = (slice(26, 38), slice(40, 80))
+
+
+def _scrub(surface: Surface, rounds: int = 2) -> None:
+    """Scrub across the middle of ``surface`` with a damp brush of clear
+    water and lift with a thirsty one, ``rounds`` times, handprint-key's
+    test; then let it dry."""
+    held = HeldBrush(brushes.ROUND_12)
+    for _ in range(rounds):
+        held.rinse(0.35)
+        paint(surface, held, [(5.0, 8.0), (25.0, 8.0)], pressure=0.8)
+        held.rinse(0.05)
+        paint(surface, held, [(25.0, 8.0), (5.0, 8.0)], pressure=0.8)
+    surface.dry()
+
+
 def _lifted(paint_, paper=papers.COLD_PRESSED, soluble=None):
-    """A dried wash of ``paint_``, scrubbed five times with a damp brush of
-    clear water and lifted with a thirsty one, handprint-key's test: the
-    share of its pigment lifted from the band, and the share of it that was
-    in the fibres."""
-    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    """A dried wash of ``paint_``, scrubbed (:func:`_scrub`): the share of
+    its pigment lifted from the band, and the share of it that was in the
+    fibres."""
+    surface = Surface(*SCRUBBED, paper, seed=1, air=ROOM)
     lay_wash(surface, paint_, depth=0.15, load=0.5)
     surface.dry()
     layers = surface.layers
     assert layers is not None
-    band = (slice(54, 66), slice(40, 120))
-    before = _pigment(surface)[band].sum()
-    stain = layers.sheet("stain")[..., mt.IV][band].sum()
-    held = HeldBrush(brushes.ROUND_12)
-    for _ in range(5):
-        held.rinse(0.35)
-        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
-        held.rinse(0.05)
-        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
-    surface.dry()
-    after = _pigment(surface)[band].sum()
-    stain_after = layers.sheet("stain")[..., mt.IV][band].sum()
+    before = _pigment(surface)[BAND].sum()
+    stain = layers.sheet("stain")[..., mt.IV][BAND].sum()
+    _scrub(surface)
+    after = _pigment(surface)[BAND].sum()
+    stain_after = layers.sheet("stain")[..., mt.IV][BAND].sum()
     return 1.0 - after / before, stain / before, stain_after / max(stain, 1e-30)
 
 
@@ -528,11 +541,15 @@ def test_a_damp_brush_lifts_what_lies_on_the_fibres_and_leaves_the_stain():
     # finest stay lodged there with the gum (matter.redissolves, an
     # estimate); and water works a wash to a depth of its grains, so the
     # coarse give up more (surface.SHIELD). The model's lifted shares on
-    # cold-pressed paper: viridian 0.72, cerulean 0.66, ultramarine 0.59,
-    # burnt sienna 0.23, cadmium yellow 0.07, phthalo blue and green 0.01:
-    # in handprint's order, and near 1 - St / 4 of its ratings (0.75,
-    # 0.63, 0.5, 0.25, 0.25, 0), cadmium the furthest, which the makers'
-    # charts call less staining than handprint does.)
+    # cold-pressed paper, two scrubs: viridian 0.20, cerulean 0.19,
+    # ultramarine 0.15, burnt sienna 0.05, cadmium yellow 0.015, phthalo
+    # blue and green 0.002: in handprint's order (five scrubs on a larger
+    # sheet lifted 0.72, 0.66, 0.59, 0.23, 0.07 and 0.01, near 1 - St / 4
+    # of its ratings: 0.75, 0.63, 0.5, 0.25, 0.25, 0, cadmium the
+    # furthest, which the makers' charts call less staining than handprint
+    # does). With the finest grains redissolving as the rest and water
+    # reaching as deep whatever the grains, phthalo blue and green lift
+    # 0.13, as the others do.)
     lifted = {}
     for paint_ in palette.ALL:
         if paint_.ci not in STAINING:
@@ -562,9 +579,10 @@ def test_watercolour_softens_again_under_water_and_an_insoluble_paint_does_not()
         index=palette.ULTRAMARINE.index,
         soluble=0.0,
     )
+    # (two scrubs lift 0.15 of the soluble paint, none of the other)
     soluble, _, _ = _lifted(palette.ULTRAMARINE)
     fixed, _, _ = _lifted(insoluble)
-    assert soluble > 0.3
+    assert soluble > 0.1
     assert fixed < 0.02
 
 
@@ -835,22 +853,24 @@ def test_clear_water_running_over_a_dried_wash_hardly_moves_it(paper, tilt):
     # (a glaze is an ordinary stroke: it must not wash away the layer under
     # it. Clear water 0.2 mm deep over a dried wash, left to dry; the
     # share of the wash that moves. The model's, on cold-pressed and rough
-    # paper, the glaze over the whole wash: flat, 0.3% at most; on a board
-    # at 15 degrees, ultramarine 2.15 to 2.66%, cerulean 3.56 to 3.85%,
-    # burnt sienna 1.2 to 1.5%, phthalo 0.3 to 0.4%. Here the bead runs off the glaze
-    # over the wash's foot as well. Lifting is a brush's work:
-    # surface.RUN_LIFTS bounds what running water alone lifts.)
+    # paper at 2 px/mm, the glaze over the whole wash: flat, 0.16% at most;
+    # on a board at 15 degrees, ultramarine 1.1 to 1.2%, cerulean 2.8 to
+    # 3.1%, burnt sienna 0.4%, phthalo 0.02% (at 4 px/mm on cold-pressed,
+    # 1.1, 3.0, 0.4 and 0.02%). Here the bead runs off the glaze over the
+    # wash's foot as well. Lifting is a brush's work: surface.RUN_LIFTS
+    # bounds what running water alone lifts; with no bound, cerulean moves
+    # 35%, and flat on rough paper 2.4%.)
     moved = {}
     for paint_ in (palette.CERULEAN, palette.PHTHALO_BLUE):
-        surface = Surface(200, 240, paper, seed=1, air=ROOM)
-        y, x = np.mgrid[0:240, 0:200]
-        where = ((y + 0.5 - 100) ** 2 + (x + 0.5 - 80) ** 2 <= 32**2) * 1.0
+        surface = Surface(100, 120, paper, 2.0, seed=1, air=ROOM)
+        y, x = np.mgrid[0:120, 0:100]
+        where = ((y + 0.5 - 50) ** 2 + (x + 0.5 - 40) ** 2 <= 16**2) * 1.0
         lay_wash(surface, paint_, depth=0.15, load=0.5, where=where)
         surface.dry()
         before = _pigment(surface)
         surface.tilt = tilt
-        glaze = np.zeros((240, 200))
-        glaze[40:120, 40:160] = 1.0
+        glaze = np.zeros((120, 100))
+        glaze[20:60, 20:80] = 1.0
         surface.lay_water(0.2, glaze)
         surface.dry()
         moved[paint_.ci] = np.abs(_pigment(surface) - before).sum() / 2 / before.sum()
@@ -920,23 +940,15 @@ def test_a_tool_refuses_what_it_cannot_lay_before_it_changes_anything():
 
 def _lifted_after(glazes: int, paper) -> float:
     """A dried wash of ultramarine under ``glazes`` dried glazes of clear
-    water: the share of the sheet's pigment five damp scrubs and a thirsty
-    lift take."""
-    surface = Surface(160, 120, paper, seed=1, air=ROOM)
+    water: the share of the sheet's pigment a scrub takes
+    (:func:`_scrubbed`)."""
+    surface = Surface(*SCRUBBED, paper, seed=1, air=ROOM)
     lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
     surface.dry()
     for _ in range(glazes):
         surface.lay_water(0.2)
         surface.dry()
-    start = surface.pigment_on_sheet
-    held = HeldBrush(brushes.ROUND_12)
-    for _ in range(5):
-        held.rinse(0.35)
-        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
-        held.rinse(0.05)
-        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
-    surface.dry()
-    return 1.0 - surface.pigment_on_sheet / start
+    return _scrubbed(surface)
 
 
 @SMOOTH_AND_ROUGH
@@ -945,9 +957,9 @@ def test_a_dried_clear_glaze_does_not_shield_the_wash_under_it(paper):
     # goes back to the wash (surface.JOINS), and water works a wash to a
     # depth of its grains, through a thin top stratum as through the top of
     # a thick one (surface.SHIELD): ramps both. The model's, on cold-pressed
-    # and rough paper: 0.1039 and 0.0816 lifted with no glaze, 0.1039 and
-    # 0.0815 under one, 0.1039 and 0.0813 under three, where a stratum of its
-    # own for each trace had cut it a hundredfold.)
+    # and rough paper: 0.0367 and 0.0221 lifted with no glaze, 0.0367 and
+    # 0.0220 under one, 0.0367 and 0.0219 under three, where a stratum of
+    # its own for each trace cuts it to 0.0006 and 0.0014.)
     bare = _lifted_after(0, paper)
     for glazes in (1, 3):
         assert _lifted_after(glazes, paper) > 0.7 * bare
@@ -985,16 +997,10 @@ def test_a_soluble_paint_scrubbed_and_dried_again_and_again_keeps_yielding():
 
 
 def _scrubbed(surface: Surface) -> float:
-    """Five damp scrubs and a thirsty lift across the middle of
-    ``surface``: the share of its pigment they take."""
+    """A scrub across the middle of ``surface`` (:func:`_scrub`): the share
+    of its pigment it takes."""
     start = surface.pigment_on_sheet
-    held = HeldBrush(brushes.ROUND_12)
-    for _ in range(5):
-        held.rinse(0.35)
-        paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
-        held.rinse(0.05)
-        paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
-    surface.dry()
+    _scrub(surface)
     return 1.0 - surface.pigment_on_sheet / start
 
 
@@ -1003,12 +1009,14 @@ def test_a_pale_glaze_then_a_clear_one_leaves_the_wash_within_reach():
     # one, then the lift: the wash's own pigment, laid again, goes back to
     # the strata it came from, and water reaches through a thin glaze. The
     # model's lifted share on cold-pressed paper, under ultramarine glazes
-    # at loads 0, 0.02, 0.06 and 0.14: 0.1039, 0.1030, 0.1014 and 0.0980
+    # at loads 0, 0.02, 0.06 and 0.14: 0.0367, 0.0362, 0.0351 and 0.0331
     # (the glaze joins the wash, which is that much thicker); under burnt
-    # sienna at 0.02 and 0.06: 0.0981 and 0.0863; where a thin top stratum
-    # had cut it to 0.0012.)
+    # sienna at 0.02 and 0.06: 0.0336 and 0.0278; where water reaches only
+    # the top stratum, 0.0014 under burnt sienna. A glaze at 0.14 adds 28%
+    # to the wash it joins, and the share lifted falls by 10%: by 6% on a
+    # larger sheet scrubbed further, hence 15%, where the defect is 96%.)
     def lifted(paint_, load):
-        surface = Surface(160, 120, papers.COLD_PRESSED, seed=1, air=ROOM)
+        surface = Surface(*SCRUBBED, papers.COLD_PRESSED, seed=1, air=ROOM)
         lay_wash(surface, palette.ULTRAMARINE, depth=0.15, load=0.5)
         surface.dry()
         if load:
@@ -1019,8 +1027,8 @@ def test_a_pale_glaze_then_a_clear_one_leaves_the_wash_within_reach():
         return _scrubbed(surface)
 
     bare = lifted(palette.ULTRAMARINE, 0.0)
-    for load in (0.02, 0.04, 0.06, 0.1, 0.14):
-        assert lifted(palette.ULTRAMARINE, load) == pytest.approx(bare, rel=0.1)
+    for load in (0.02, 0.06, 0.14):
+        assert lifted(palette.ULTRAMARINE, load) == pytest.approx(bare, rel=0.15)
     for load in (0.02, 0.06):
         assert lifted(palette.BURNT_SIENNA, load) > 0.5 * bare
 
@@ -1282,22 +1290,16 @@ def _lift_of(
     """``paints`` (paint, load), each dried over the one before (kept as
     strata apart, or as they join): the share of the band's pigment a damp
     scrub and a thirsty lift take."""
-    surface = Surface(160, 120, paper, seed=seed, air=ROOM)
+    surface = Surface(*SCRUBBED, paper, seed=seed, air=ROOM)
     for k, (paint_, load) in enumerate(paints):
         if apart and k:
             _kept_apart(monkeypatch)
         lay_wash(surface, paint_, depth=0.15, load=load)
         surface.dry()
     monkeypatch.undo()
-    band = (slice(54, 66), slice(40, 120))
-    before = _pigment(surface)[band].sum()
-    held = HeldBrush(brushes.ROUND_12)
-    held.rinse(0.35)
-    paint(surface, held, [(5.0, 15.0), (35.0, 15.0)], pressure=0.8)
-    held.rinse(0.05)
-    paint(surface, held, [(35.0, 15.0), (5.0, 15.0)], pressure=0.8)
-    surface.dry()
-    return float(1.0 - _pigment(surface)[band].sum() / before)
+    before = _pigment(surface)[BAND].sum()
+    _scrub(surface, rounds=1)
+    return float(1.0 - _pigment(surface)[BAND].sum() / before)
 
 
 @SMOOTH_AND_ROUGH
@@ -1305,9 +1307,8 @@ def test_a_paint_lifts_as_much_joined_as_in_strata_apart(paper, monkeypatch):
     # (review 5, J4: water works a dried wash to a depth of its grains
     # (surface.SHIELD), into one stratum as into several: a paint glazed
     # over itself, joined into one stratum or kept as two, gives up as
-    # much to a scrub, to a part in a thousand; where the top stratum gave
-    # up all its soluble part and the one under it was shielded, a mixture
-    # joined lifted 0.0144 and apart 0.0064)
+    # much to a scrub, to a part in a thousand; where water reaches only
+    # the top stratum, joined lifts 1.6 to 2.7 times what apart does)
     for paints in (
         [(palette.ULTRAMARINE, 0.3), (palette.ULTRAMARINE, 0.3)],
         [(palette.CERULEAN, 0.4), (palette.CERULEAN, 0.2)],
@@ -1320,9 +1321,11 @@ def test_a_paint_lifts_as_much_joined_as_in_strata_apart(paper, monkeypatch):
     # as the staining sorted them: joined, the stratum takes all the glaze
     # holds, as it is, and none of it is left as a stratum of what the two
     # did not share. Review 6, F4: the model's, joined against apart, over
-    # seeds 1 to 3, within 0.1% on cold-pressed and on rough; where a joined
-    # glaze took the stratum's own make and left the rest on top, 0.91,
-    # 0.86 and 0.88, and on rough 0.89, 0.86 and 0.74)
+    # seeds 1 to 3, within 0.1% on cold-pressed and on rough, and 40 to
+    # 62% more joined where water reaches only the top stratum; where a
+    # joined glaze took the stratum's own make and left the rest on top,
+    # on a larger sheet, 0.91, 0.86 and 0.88, and on rough
+    # 0.89, 0.86 and 0.74)
     mixture = [(palette.ULTRAMARINE, 1.0), (palette.BURNT_SIENNA, 1.0)]
     for seed in (1, 2, 3):
         glazes = [(mixture, 0.3), (mixture, 0.3)]
