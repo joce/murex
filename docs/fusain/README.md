@@ -300,12 +300,13 @@ between it and a hard pastel, and its side is a pencil's: a band that fades to
 its edges. How hard each is and how much it dusts are guesses from how the
 real ones behave, not measurements.
 
-![A pear and an egg in black, sanguine and white Conté](../../examples/fusain/output/conte.png)
+![A climber seen from behind, in sanguine, black and white Conté](../../examples/fusain/output/conte.png)
 
-*`examples/fusain/conte.py`: a pear and an egg aux trois crayons on tan paper.
-A tone of sanguine laid behind them with the side of half a stick and rubbed
-with a finger; sanguine, sepia and black for the shadows, white chalk for the
-lights, and pastel pencils for the contours and the stalk.*
+*`examples/fusain/conte.py`: La grimpeuse, aux trois crayons on brown rag paper.
+The figure placed in sanguine, the shadow turned and the edges found in black,
+the light on the back in white; the half-tones laid with a chamois and a stump
+charged with the crayons on a scrap of paper, and lights lifted with a kneaded
+eraser.*
 
 ```python
 from murex.fusain import crayons
