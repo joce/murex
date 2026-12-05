@@ -63,7 +63,7 @@ of at most :data:`CHUNK` columns that run over the same rows, all in one
 column of tiles. Tiles are (tile row, tile column, place in the pool).
 """
 
-# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS ISET ISOL IWAX openstax
+# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX openstax
 
 from __future__ import annotations
 
@@ -101,11 +101,14 @@ N = 24
 #: extensive properties of the particles, each times their
 #: volume: how fast they settle (SETTLE, mm/s), the share of them small
 #: enough to go into the fibres with the water (PASS), and how large they
-#: are (GRAIN, their diameter, um). Every part is extensive: summed over
-#: the matter there.
+#: are (GRAIN, their diameter, um), and the share of it that the water in
+#: the fibres carries along as it wicks (RUN, paper chromatography's
+#: retardation factor: what the fibres do not hold back; 0 for a
+#: watercolour's grains). Every part is extensive: summed over the matter
+#: there.
 IS, ISW, IV, ISOL, IMIR, ISET, IPASS = N, N + 1, N + 2, N + 3, N + 4, N + 5, N + 6
-IGRAIN = N + 7
-WET_PACK = N + 8
+IGRAIN, IRUN = N + 7, N + 8
+WET_PACK = N + 9
 #: A stratum (and the stain in the fibres) packs the whole of the wet
 #: layer's pack, so that water taking it up again finds its particles as
 #: they were, then what later tools ask of it: the volume soluble in
@@ -1232,6 +1235,112 @@ def _carry_chunk(M, slot, work, c0, c1, r0, r1, moving):
             here, below = M[s, y, x], M[sn, yn, x]
             for p in range(parts):
                 here[p] = here[p] - ur * below[p]
+
+
+# -- what the water in the fibres carries ------------------------------------
+
+
+@flow
+def wick_faces_rows(before, after, lines, out):
+    """The water the wicking moved across each face along each row line,
+    from the fibres' water ``before`` and ``after`` a sweep along the rows:
+    the sweep conserves it along a line and moves none across its ends, so
+    what crossed a face is what the pixels before it lost. ``out`` (rows,
+    cols + 1), positive along x."""
+    for i in prange(lines.shape[0]):
+        r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
+        f = 0.0
+        out[r, c0] = 0.0
+        for c in range(c0, c1 - 1):
+            f += before[r, c] - after[r, c]
+            out[r, c + 1] = f
+        out[r, c1] = 0.0
+
+
+@flow
+def wick_faces_columns(before, after, chunks, out):
+    """:func:`wick_faces_rows` down each chunk of columns; ``out`` (rows +
+    1, cols), positive along y."""
+    for i in prange(chunks.shape[0]):
+        c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
+        for c in range(c0, c1):
+            f = 0.0
+            out[r0, c] = 0.0
+            for r in range(r0, r1 - 1):
+                f += before[r, c] - after[r, c]
+                out[r + 1, c] = f
+            out[r1, c] = 0.0
+
+
+@plain
+def _fibre_depth(M, slot, w, r, c):
+    """The depth of the fibres' water at ``(r, c)`` as the matter there
+    (``M``, one class's pack in the fibres) sees it: its water over the
+    share of it that runs (RUN over its volume), so that the matter
+    crossing a face is RUN over V times its share of the water crossing.
+    0 where none of it runs: nothing leaves."""
+    s = slot[r // TILE, c // TILE]
+    if s < 0:
+        return 0.0
+    runs, vol = M[s, r % TILE, c % TILE, IRUN], M[s, r % TILE, c % TILE, IV]
+    if runs <= 0.0 or vol <= 0.0:
+        return 0.0
+    return w[r, c] * vol / min(runs, vol)
+
+
+@flow
+def fibre_rows(M, slot, w_new, faces, lines, rooms):
+    """Carry what the fibres' water holds (``M``, a pool of one class) along
+    each row line with the wicking's fluxes ``faces``
+    (:func:`wick_faces_rows`), implicit and upwind, in place, each pixel's
+    matter at its share that runs (:func:`_fibre_depth`). Conserved, as
+    :func:`carry_rows`. ``rooms``: 4."""
+    for i in prange(lines.shape[0]):
+        r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
+        n = c1 - c0
+        if not _row_holds(M, slot, r, c0, c1):
+            continue
+        line = np.empty((rooms, n + 1))
+        lower, upper, inv, depth = line[0][:n], line[1][:n], line[2][:n], line[3][:n]
+        for j in range(n):
+            depth[j] = _fibre_depth(M, slot, w_new, r, c0 + j)
+        if not _carry_factors(depth, faces[r, c0 : c1 + 1], lower, upper, inv):
+            continue
+        _solve_row(M, slot, r, c0, n, lower, inv, upper)
+
+
+@flow
+def fibre_columns(M, slot, w_new, faces, chunks, rooms):
+    """:func:`fibre_rows` down each chunk of columns; ``faces`` (rows + 1,
+    cols); ``rooms`` 5."""
+    for i in prange(chunks.shape[0]):
+        c0, c1, r0, r1 = chunks[i, 0], chunks[i, 1], chunks[i, 2], chunks[i, 3]
+        n = r1 - r0
+        block = np.empty((c1 - c0, rooms, n + 1))
+        moving = np.zeros(c1 - c0, np.bool_)
+        any_moving = False
+        tx = c0 // TILE
+        for c in range(c0, c1):
+            held = False
+            for r in range(r0, r1):
+                s = slot[r // TILE, tx]
+                if s >= 0 and M[s, r % TILE, c % TILE, IV] > 0.0:
+                    held = True
+                    break
+            if not held:
+                continue
+            line = block[c - c0]
+            depth, crossing = line[3], line[4]
+            for j in range(n):
+                depth[j] = _fibre_depth(M, slot, w_new, r0 + j, c)
+            for j in range(n + 1):
+                crossing[j] = faces[r0 + j, c]
+            moving[c - c0] = _carry_factors(
+                depth[:n], crossing[: n + 1], line[0][:n], line[1][:n], line[2][:n]
+            )
+            any_moving = any_moving or moving[c - c0]
+        if any_moving:
+            _carry_chunk(M, slot, block, c0, c1, r0, r1, moving)
 
 
 # -- what the water carries spreads in it -------------------------------------

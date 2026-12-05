@@ -125,6 +125,13 @@ class Watercolour(Pigment):
 
     __slots__ = ("ci", "density", "index", "sizes", "soluble")
 
+    #: The refractive index of what binds it, which its skin is made of
+    #: (gum arabic's; an ink's own: :class:`murex.aquarelle.Ink`).
+    binder_index = mt.GUM_INDEX
+    #: The share of it the water in the fibres carries as it wicks
+    #: (:data:`murex.matter.IRUN`): none of a watercolour's grains.
+    runs = 0.0
+
     def __init__(
         self,
         color: ColorLike,
@@ -172,7 +179,7 @@ class Watercolour(Pigment):
         it looks dry (the palette's are dried paint-outs, deborah2022), so
         its absorption is that of what lies under that skin."""
         super()._from_color(color, opacity, strength)
-        surface = mt.dry_surface(self.index)
+        surface = mt.dry_surface(self.index, binder=self.binder_index)
         want = sp.srgb_to_linear(self._color)
         under = _under(want, *surface)
         if under is None:
@@ -197,13 +204,16 @@ class Watercolour(Pigment):
         (any colour form, or a reflectance spectrum): seen under the skin it
         dries to (:func:`murex.matter.dry_surface`)."""
         R = super().reflectance(thickness, over)
-        return mt.seen(R, *mt.dry_surface(self.index, thickness))
+        return mt.seen(
+            R, *mt.dry_surface(self.index, thickness, binder=self.binder_index)
+        )
 
     @property
     def masstone(self) -> np.ndarray:
         """sRGB colour of it infinitely thick, dry, under its skin."""
         R = sp.km_opaque(self.K, self.S)
-        return sp.reflectance_to_srgb(mt.seen(R, *mt.dry_surface(self.index, math.inf)))
+        surface = mt.dry_surface(self.index, math.inf, binder=self.binder_index)
+        return sp.reflectance_to_srgb(mt.seen(R, *surface))
 
     @classmethod
     def from_optics(cls, K, S, name: str | None = None) -> Watercolour:
@@ -262,9 +272,10 @@ class Watercolour(Pigment):
                     share * part,
                     wet=wet,
                     soluble=self.soluble,
-                    skin=mt.skin_index(self.index),
+                    skin=mt.skin_index(self.index, self.binder_index),
                     settles=speed,
                     passes=mt.passes(d),
                     grain=d,
+                    runs=self.runs,
                 )
         return out

@@ -73,10 +73,10 @@ def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5, kind=
 
 def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
     assert _flow.N == sp.N_BANDS == _flow.compiled_bands()
-    assert mt.WET_PACK == sp.N_BANDS + 8 and mt.STRATUM_PACK == sp.N_BANDS + 11
+    assert mt.WET_PACK == sp.N_BANDS + 9 and mt.STRATUM_PACK == sp.N_BANDS + 12
     # (a stratum takes the whole of the wet layer's pack as it is, so that
     # water taking it up again finds its particles as they were)
-    assert mt.SHARED_PACK == mt.WET_PACK == mt.IGRAIN + 1 == mt.IALC
+    assert mt.SHARED_PACK == mt.WET_PACK == mt.IRUN + 1 == mt.IALC
     # (the tile the kernels were compiled with is the surface's)
     assert _flow.compiled_tile() == sf.TILE and sf.TILE % _flow.CHUNK == 0
 
