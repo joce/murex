@@ -885,6 +885,15 @@ Gathered 2026-12-04 for inks with a brush (`design.md`, "Inks with a brush"). Se
 - Settles: Q5 (Schmincke).
 - Used by: as golden-watercolor-effects.
 
+#### wonderpens2013
+- Citation: Wonder Pens, "Waterproof Fountain Pen Inks", blog, 2013-11-08.
+- Address: https://wonderpens.ca/blogs/basics-of-fountain-pens/waterproof-fountain-pen-inks ; Archived: http://web.archive.org/web/20250424234709/https://wonderpens.ca/blogs/basics-of-fountain-pens/waterproof-fountain-pen-inks
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: inks dried "about 30 seconds", then spilled coffee, rain, running tap for several minutes, long soak. "Most fountain pen inks are not super water-proof."; "the top layer of ink that hasn't bonded to the paper will be what washes away".
+- Settles: Q6 (a retailer's water test).
+- Used by: murex/aquarelle/ink.py (water: what lies on the paper rewets, what went into the fibres stays as stain).
+
 #### platinum-faq
 - Citation: Platinum Pen Co., FAQ, "What is the Difference between pigment inks and dye inks?"
 - Address: https://platinum-pen.co.jp/en/contact/faq ; Archived: http://web.archive.org/web/20260125131631/https://www.platinum-pen.co.jp/en/contact/faq/

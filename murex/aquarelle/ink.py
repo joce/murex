@@ -14,7 +14,7 @@ mixture can part. Numbers name their entries in
 """
 
 # cspell:ignore handprint aerocolor liquitex chinaink dalerrowney flinn
-# cspell:ignore indianink justpaint parkablogs talens zigsumi
+# cspell:ignore indianink justpaint parkablogs talens wonderpens zigsumi
 
 from __future__ import annotations
 
@@ -44,9 +44,12 @@ __all__ = ["BINDERS", "Ink"]
 #:   by water"; parkablogs2014zigsumi: "not waterproof"); how much, 0.1, an
 #:   estimate; its index 1.53, an estimate (animal glue, as gelatin).
 #: - gum: gum arabic, as a watercolour (handprint_attributes, 1.47).
-#: - water: a dye ink with no binder to speak of, which water takes up
-#:   again whole (platinum-faq: dyes "can be washed off with water";
-#:   wn-inks-guide: calligraphy inks can be "reactivated with water"); its
+#: - water: a dye ink with no binder to speak of: water takes up again all
+#:   of what dried on the paper (platinum-faq: dyes "can be washed off with
+#:   water"; wn-inks-guide: calligraphy inks can be "reactivated with
+#:   water"), and none of what went into the fibres, which is stain, as a
+#:   watercolour's is (wonderpens2013: what "hasn't bonded to the paper"
+#:   washes away); its
 #:   skin taken as gum's (an estimate: what dries of it is the dye and its
 #:   additives).
 BINDERS: dict[str, tuple[float, float | None]] = {

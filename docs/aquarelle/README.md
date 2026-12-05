@@ -1,6 +1,6 @@
 # murex.aquarelle
 
-<!-- cspell:ignore dryingshift eclecticlight flinn -->
+<!-- cspell:ignore dryingshift eclecticlight flinn wonderpens -->
 
 The wet media, on the surface every medium shares (`murex.Surface`). Its
 design is `design.md`; what it is judged against, `references.md`. Built so
@@ -88,11 +88,11 @@ acrylic and sumi.
   binder sets how much of a dried layer water takes up again and the index
   of the skin it dries to: shellac and acrylic nothing (`INDIA_INK`,
   `ACRYLIC_PHTHALO_BLUE`, `ACRYLIC_BURNT_SIENNA`: they do not lift once
-  dry), sumi's glue a little (`SUMI`), a dye ink in water all of it
-  (`DYE_BLUE`, `DYE_RED`: flinn2016dyes' Blue 1 and Red 40). India ink
-  and sumi carry the same carbon (soot 0.05 um across, wu2016xuan and
-  handprint_attributes). A dye has no
-  grains: it scatters nothing, settles not at all and goes into the fibres
+  dry), sumi's glue a little (`SUMI`), a dye ink in water all of what
+  dried on the paper, none of what went into the fibres, which is stain
+  (`DYE_BLUE`, `DYE_RED`: flinn2016dyes' Blue 1 and Red 40;
+  wonderpens2013). India ink and sumi carry the same carbon (soot 0.05 um
+  across, wu2016xuan and handprint_attributes). A dye has no grains: it scatters nothing, settles not at all and goes into the fibres
   with the water. What goes into the fibres with an ink's water is carried
   on by the water in them as it wicks, each kind of matter at its share
   that runs (`runs`, paper chromatography's Rf): so on xuan sumi feathers

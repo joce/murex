@@ -1,6 +1,6 @@
 # Wet media: design proposal
 
-<!-- cspell:ignore bohren dryingshift eclecticlight chinaink flinn lekner liquitex twomey -->
+<!-- cspell:ignore bohren dryingshift eclecticlight chinaink flinn lekner liquitex twomey wonderpens -->
 
 Status: accepted (issue `murex-cjx.1`, under the epic `murex-cjx`). The
 owner answered its seven questions on 2026-11-28; "Decisions" at the end
@@ -789,8 +789,10 @@ grains. Most of what sets the inks apart is already in the pack:
 - **Dye inks: dye, no grains.** A dye scatters nothing and settles not at
   all: the dissolved class, or the fine one if it clings (see "Dyes that
   separate"), all of it going into the fibres with the water
-  (`passes = 1`). Fountain pen ink rewets (soluble 1); a drawing ink in
-  shellac does not (wn-inks-guide).
+  (`passes = 1`). Fountain pen ink rewets (soluble 1) where it dried on the
+  paper; what went into the fibres is stain, which water does not reach
+  (wonderpens2013); a drawing ink in shellac does not rewet at all
+  (wn-inks-guide).
 
 **What is new: matter in the fibres' water.** Now what goes into the
 fibres with the water that soaks in becomes stain where it went in, and the
