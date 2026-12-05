@@ -787,7 +787,8 @@ grains. Most of what sets the inks apart is already in the pack:
   ordinary watercolour's. Its halos and feathering on xuan are not: see
   below.
 - **Dye inks: dye, no grains.** A dye scatters nothing and settles not at
-  all: the dissolved class, all of it going into the fibres with the water
+  all: the dissolved class, or the fine one if it clings (see "Dyes that
+  separate"), all of it going into the fibres with the water
   (`passes = 1`). Fountain pen ink rewets (soluble 1); a drawing ink in
   shellac does not (wn-inks-guide).
 
@@ -821,9 +822,15 @@ carries what it holds:
 - Where the fibres dry, what their water holds there joins the stain, so
   each dye leaves a line where its front stopped.
 - Matter with `RUN = 0`, every watercolour pigment, goes into the stain at
-  once, as now. Watercolour's books, pictures and tests stay the same to
-  the bit, and it pays nothing: the fibres' packs are made, and the
-  carrying runs, only where matter that runs has gone in.
+  once, as now, so long as no ink that runs has been laid in its class.
+  Watercolour's books, pictures and tests stay the same to the bit: the
+  fibres' packs are made, and the carrying runs, only once matter that
+  runs has been laid. Once it has, what that class gives the fibres goes
+  into its running pack, which moves at its mean RUN over its volume, as
+  a third dye does: a watercolour mixed in the water with an ink of its
+  class (a fine pigment with sumi or a clinging dye; a phthalo dropped
+  into wet sumi on xuan) runs with it, at the mixture's share, and alone,
+  where no ink is, does not move.
 
 **Dyes that separate.** A class is one mixture: two dyes in it cannot part.
 But classes differ only by what their packs hold; their place in the pool

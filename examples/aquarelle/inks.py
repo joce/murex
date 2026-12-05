@@ -1,15 +1,15 @@
 """Inks with a brush, on the shared surface: sumi and India ink on xuan and on
-cold-pressed paper, two dyes mixed parting as they spread on xuan, and a wash
-laid over dried India ink, acrylic and sumi. Writes PNGs to
-``examples/aquarelle/output/``::
+cold-pressed paper, two dyes mixed parting as they spread on xuan, and clear
+water scrubbed with a brush over dried India ink, acrylic and sumi. Writes
+PNGs to ``examples/aquarelle/output/``::
 
     python examples/aquarelle/inks.py
 
 Each sheet is 100 by 50 mm at 4 px/mm. On xuan the water in the fibres
 carries the soot and the dyes with it as it wicks, the dye that runs far
 ahead of the one that clings; on a sized paper they stay where the brush
-laid them. Shellac and acrylic dry insoluble: a wash over them moves none
-of them, where sumi's glue lets a little go.
+laid them. Shellac and acrylic dry insoluble: a scrub moves none of them,
+where sumi's glue lets a little go.
 """
 
 from __future__ import annotations

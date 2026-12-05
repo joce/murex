@@ -14,7 +14,15 @@ import pytest
 
 from murex import Air, Surface, papers
 from murex import matter as mt
-from murex.aquarelle import HeldBrush, Ink, brushes, lay_wash, paint, palette
+from murex.aquarelle import (
+    HeldBrush,
+    Ink,
+    Watercolour,
+    brushes,
+    lay_wash,
+    paint,
+    palette,
+)
 from murex.aquarelle import ink as ink_mod
 
 #: A room as gonzalez2019's: 22 C, 35% relative humidity, still air.
@@ -33,7 +41,7 @@ def _dried(surface: Surface) -> np.ndarray:
 
 
 def _drop(paints, paper, seed: int, tilt: float = 0.0, size: int = 96, r: float = 7.0):
-    """A drop of ``paints`` 7 px across on ``paper``, dried: the surface,
+    """A drop of ``paints`` of radius ``r`` px on ``paper``, dried: the surface,
     the distance of each pixel from its middle, and what dried there."""
     surface = Surface(size, size, paper, seed=seed, air=ROOM, tilt=tilt)
     yy, xx = np.mgrid[0:size, 0:size]
@@ -142,7 +150,7 @@ def test_india_ink_and_acrylic_do_not_lift_once_dry_and_sumi_a_little(paper, see
 @pytest.mark.parametrize("seed", [1, 2])
 def test_sumi_feathers_on_xuan_and_hardly_on_a_sized_paper(seed):
     # (wu2016xuan: on xuan the water in the fibres carries the soot with it.
-    # The drop is 7 px across; where the carbon does not run, it stays where
+    # The drop's radius is 7 px; where the carbon does not run, it stays where
     # the water stood, as a watercolour's grains do)
     def reach(paints, paper, tilt=0.0):
         _, d, dried = _drop(paints, paper, seed, tilt)
@@ -177,8 +185,8 @@ def _rings(paper, seed: int, tilt: float = 0.0) -> tuple[float, float]:
     return _mean_distance(d, dried[..., a]), _mean_distance(d, dried[..., b])
 
 
-def _bands(one: Ink, other: Ink) -> tuple[int, int]:
-    """The band each of two dyes absorbs most over the other."""
+def _bands(one: Watercolour, other: Watercolour) -> tuple[int, int]:
+    """The band each of two paints absorbs most over the other."""
     ratio = one.K / np.maximum(other.K, 1e-12)
     return int(np.argmax(ratio)), int(np.argmin(ratio))
 
@@ -195,6 +203,34 @@ def test_two_dyes_mixed_part_on_xuan_the_one_that_runs_outside(seed):
         assert abs(a - b) < 0.05 * b
     a, b = _rings(papers.COLD_PRESSED, seed, tilt=15.0)
     assert abs(a - b) < 0.1 * b
+
+
+def test_a_watercolour_mixed_with_an_ink_of_its_class_runs_with_it_and_alone_not():
+    # (design.md, "What is new": a class's pack in the fibres moves at its
+    # mean RUN over its volume. Phthalo is fine, as the red dye is)
+    def phthalo(paints, seed=1):
+        _, d, dried = _drop(paints, papers.XUAN, seed)
+        a, _ = _bands(palette.PHTHALO_BLUE, palette.DYE_RED)
+        return _mean_distance(d, dried[..., a])
+
+    alone = phthalo(palette.PHTHALO_BLUE)
+    with_red = phthalo([(palette.PHTHALO_BLUE, 1.0), (palette.DYE_RED, 1.0)])
+    assert with_red > 1.1 * alone
+    # (an ink laid elsewhere on the sheet leaves it as it was)
+    surface = Surface(160, 96, papers.XUAN, seed=1, air=ROOM)
+    yy, xx = np.mgrid[0:96, 0:160]
+    near = np.hypot(yy - 48, xx - 40) <= 7.0
+    far = np.hypot(yy - 48, xx - 130) <= 7.0
+    lay_wash(surface, palette.PHTHALO_BLUE, 0.15, 1.0, near.astype(float))
+    lay_wash(surface, palette.DYE_RED, 0.15, 1.0, far.astype(float))
+    surface.dry()
+    lone = Surface(160, 96, papers.XUAN, seed=1, air=ROOM)
+    lay_wash(lone, palette.PHTHALO_BLUE, 0.15, 1.0, near.astype(float))
+    lone.dry()
+    # (the steps of the flow are the sheet's, so the bits move a little)
+    a, b = _dried(surface)[:, :80, mt.IV], _dried(lone)[:, :80, mt.IV]
+    # (0.0002 measured)
+    assert np.abs(a - b).sum() < 0.002 * b.sum()
 
 
 # -- 14. conservation -------------------------------------------------------------

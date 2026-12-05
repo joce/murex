@@ -28,7 +28,8 @@ cerulean, viridian, ultramarine, burnt sienna, cadmium yellow, quinacridone,
 phthalo green, phthalo blue: the order in which they granulate.
 """
 
-# cspell:ignore webexhibits openstax Hostaperm cuny flinn giaccai indianink liquitex seto talens
+# cspell:ignore webexhibits openstax Hostaperm cuny flinn giaccai
+# cspell:ignore indianink liquitex seto talens
 
 from __future__ import annotations
 

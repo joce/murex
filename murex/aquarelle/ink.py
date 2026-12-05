@@ -13,7 +13,8 @@ mixture can part. Numbers name their entries in
 ``docs/aquarelle/references.md``; estimates say so.
 """
 
-# cspell:ignore handprint aerocolor liquitex chinaink dalerrowney flinn indianink justpaint parkablogs talens zigsumi
+# cspell:ignore handprint aerocolor liquitex chinaink dalerrowney flinn
+# cspell:ignore indianink justpaint parkablogs talens zigsumi
 
 from __future__ import annotations
 

@@ -19,7 +19,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   runs (`runs`, paper chromatography's Rf; `murex.matter.IRUN`): on xuan
   sumi feathers and thins to a halo, and two dyes mixed part, the one that
   runs further outside. Dyes go into the dissolved or the fine class by
-  how far they run, so only two dyes of a mixture can part.
+  how far they run, so only two dyes of a mixture can part, and a
+  watercolour mixed in the water with an ink of its class runs with it.
   `tests/aquarelle/test_inks.py` measures each; `examples/aquarelle/inks.py`
   paints them; `tools/aquarelle/invariants.py` runs a sumi wash and a
   stroke of the two dyes as scenarios of its own.

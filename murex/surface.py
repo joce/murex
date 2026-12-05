@@ -2936,7 +2936,7 @@ class _Work:
         rows, cols = 5, 9
         running = [] if self.layers is None else self.layers.running
         running = [a for a in running if a is not None]
-        before = self.room("wicked")
+        before = self.room("wicked") if running else self.w
         if running:
             self.scatter(before, self.gather(self.w))
         self.k.wick_rows(self.w, st.cap, st.wick_x, dt, WICK_POWER, area.lines, rows)

@@ -845,6 +845,9 @@ SLICES = {
     "dry brush": (0.003, 0.003, f"{_SLICED} (dry brush)"),
     "wet stroke": (0.001, 0.001, f"{_SLICED} (wet on cold-pressed)"),
     "wet stroke/xuan": (0.0015, 0.0015, f"{_SLICED} (wet on xuan)"),
+    # (a stroke of dyes is a wet stroke whose matter runs in the fibres)
+    "dye stroke": (0.001, 0.001, f"{_SLICED} (wet on cold-pressed)"),
+    "dye stroke/xuan": (0.0015, 0.0015, f"{_SLICED} (wet on xuan)"),
     "scrub": (
         0.005,
         0.003,

@@ -99,7 +99,9 @@ acrylic and sumi.
   past where its water stood and leaves a paler halo, and the two dyes of
   `DYE_BLACK` part, the blue that runs far ringing the red that clings.
   Dyes are put in the dissolved or the fine class by how far they run, so
-  only two dyes of a mixture can part.
+  only two dyes of a mixture can part, and a watercolour mixed in the
+  water with an ink of its class runs with it, at the mixture's share
+  (alone, it does not move).
 
 The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
 `murex/matter.py`), and so every wet medium's:
@@ -306,8 +308,8 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   phthalo, 0.05 to 0.1% of sumi and 0.1 to 0.2% of the same carbon in gum
   arabic (ultramarine 11 to 17%), on cold-pressed and rough paper over two
   seeds: carbon is fine and stains, so even in gum it hardly lifts. A drop
-  of sumi 7 px across on xuan dries out to 26 px, on cold-pressed, rough
-  or a tilted board to 7 or 8; the two dyes of `DYE_BLACK` lie on average
+  of sumi of 7 px radius on xuan dries out to 26 px from its middle, on
+  cold-pressed, rough or a tilted board to 7 or 8; the two dyes of `DYE_BLACK` lie on average
   15.8 and 9.3 px from its middle on xuan, within 1% of each other on a
   sized paper. How far the soot runs (`CARBON_RUNS`), how much of sumi's
   glue rewets, and where the class ramp for dyes lies (`RUNS_FAR`,
