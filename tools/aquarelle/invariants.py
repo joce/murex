@@ -449,7 +449,8 @@ def _held(s: Surface, moved: tuple[int, int] = (0, 0)) -> dict[str, np.ndarray]:
         ]
         if layers.soaked is not None:
             names.append("soaked")
-        names += [f"running{c}" for c, a in enumerate(layers.running) if a is not None]
+        running = getattr(layers, "running", [])  # (none before inks)
+        names += [f"running{c}" for c, a in enumerate(running) if a is not None]
         if layers.buried is not None:
             names.append("buried")
         for name in names:
@@ -470,7 +471,7 @@ def _pigment(s: Surface) -> np.ndarray:
             out = out + layers.sheet(f"{what}{c}")[..., mt.IV]
     if layers.soaked is not None:
         out = out + layers.sheet("soaked")[..., mt.IV]
-    for c, a in enumerate(layers.running):
+    for c, a in enumerate(getattr(layers, "running", [])):  # (none before inks)
         if a is not None:
             out = out + layers.sheet(f"running{c}")[..., mt.IV]
     return out.astype(np.float64)
@@ -909,7 +910,9 @@ def _dump(path: Path, plan_name: str) -> None:
     for scenario, ground, seed in _cases(plan, seeds=False):
         try:
             r = standard(plan, scenario, ground, seed)
-        except AttributeError:
+        except AttributeError as e:
+            if "palette" not in str(e):
+                raise
             continue  # (what that murex has not: an ink it has no palette of)
         assert r.pigment is not None
         out[f"{scenario.name}/{ground}/pigment"] = r.pigment
