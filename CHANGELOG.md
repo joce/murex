@@ -179,6 +179,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `examples/fusain/conte.py` draws *La grimpeuse*, a climber seen from
+  behind, aux trois crayons on brown rag paper, in place of the pear and the
+  egg.
 - A wash changes on drying as the paints of handprint's measured drying
   shifts do (murex-cjx.3, round 2): laid at one unit, which stands for
   handprint's swatches by their chroma, within 3.5 to 3.7 CIELAB units of
