@@ -23,7 +23,7 @@ entries in ``docs/aquarelle/references.md``; estimates say so.
 """
 
 # cspell:ignore bohren BHMIE dryingshift openstax twomey
-# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS ISET ISOL IWAX
+# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ IS, ISW, IV, ISOL, IMIR, ISET, IPASS = (
     _flow.ISET,
     _flow.IPASS,
 )
-IGRAIN = _flow.IGRAIN
+IGRAIN, IRUN = _flow.IGRAIN, _flow.IRUN
 WET_PACK = _flow.WET_PACK
 IALC, IWAX, ILOOSE = _flow.IALC, _flow.IWAX, _flow.ILOOSE
 STRATUM_PACK = _flow.STRATUM_PACK
@@ -395,11 +395,11 @@ DRY_WHITE = ((GUM_INDEX - 1.0) / (GUM_INDEX + 1.0)) ** 2
 SKIN_PIGMENT = 0.3
 
 
-def skin_index(index: float) -> float:
+def skin_index(index: float, binder: float = GUM_INDEX) -> float:
     """The mean index of the skin that a paint of pigment of refractive
     ``index`` dries to: :data:`SKIN_PIGMENT` of it the pigment, the rest
-    gum."""
-    return SKIN_PIGMENT * index + (1.0 - SKIN_PIGMENT) * GUM_INDEX
+    its binder, of index ``binder`` (gum arabic's, a watercolour's)."""
+    return SKIN_PIGMENT * index + (1.0 - SKIN_PIGMENT) * binder
 
 
 def seen(R, k1, k2, white):
@@ -419,12 +419,14 @@ def body(R, k1, k2, white):
     return np.clip(x / (1.0 + k2 * x), MIN_REFLECTANCE, 1.0)
 
 
-def dry_surface(index: float, volume: float = 1.0) -> tuple[float, float, float]:
+def dry_surface(
+    index: float, volume: float = 1.0, binder: float = GUM_INDEX
+) -> tuple[float, float, float]:
     """The surface terms of :func:`seen` over ``volume`` units of a dried
-    wash of pigment of refractive ``index`` (as far as it covers the paper:
-    :data:`COVER`)."""
+    wash of pigment of refractive ``index`` in a binder of index ``binder``
+    (as far as it covers the paper: :data:`COVER`)."""
     covered = -math.expm1(-volume / COVER)
-    n = skin_index(index)
+    n = skin_index(index, binder)
     k1, k2 = float(turned_away(n)), float(held_in(n))
     return covered * k1, covered * k2, covered * DRY_WHITE
 
@@ -440,6 +442,7 @@ def pack(
     settles: float = 0.0,
     passes: float = 1.0,
     grain: float = 0.0,
+    runs: float = 0.0,
 ) -> np.ndarray:
     """A pack of matter (:data:`WET_PACK`): ``volume`` of a pigment of
     absorption ``K`` (per band) and scattering ``S`` per unit volume, which
@@ -447,8 +450,10 @@ def pack(
     ``soluble`` of the volume is taken up again by water once dry, which
     dries to a skin of mean refractive index ``skin`` (:func:`skin_index`;
     0, none), whose particles settle at ``settles`` mm/s and
-    ``passes`` of which go into the fibres with the water, and which are
-    ``grain`` um across."""
+    ``passes`` of which go into the fibres with the water, which are
+    ``grain`` um across, and ``runs`` of which the water in the fibres
+    carries along as it wicks (paper chromatography's retardation factor;
+    0, it stays where it went in)."""
     out = np.zeros(WET_PACK)
     out[:N] = np.asarray(K, dtype=np.float64) * volume
     out[IS] = S * volume
@@ -459,4 +464,5 @@ def pack(
     out[ISET] = settles * volume
     out[IPASS] = passes * volume
     out[IGRAIN] = grain * volume
+    out[IRUN] = runs * volume
     return out

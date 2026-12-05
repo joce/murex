@@ -1,12 +1,13 @@
 # murex.aquarelle
 
-<!-- cspell:ignore dryingshift eclecticlight -->
+<!-- cspell:ignore dryingshift eclecticlight flinn -->
 
 The wet media, on the surface every medium shares (`murex.Surface`). Its
 design is `design.md`; what it is judged against, `references.md`. Built so
 far (`murex-cjx.3`): the fluid engine on the shared surface (round 1), and
 watercolour, laid with a wet brush in strokes that take time, or as washes
-under a mask (round 2).
+under a mask (round 2); then inks with a brush (`murex-cjx.4`): India ink,
+sumi, dye inks and acrylic inks.
 
 ```python
 from murex import Air, Surface, papers
@@ -32,7 +33,10 @@ paints a flat and a graded wash with a brush, colour dropped wet in wet, a
 backrun, a lifted highlight, a glaze and dry brush;
 `examples/aquarelle/washes.py` lays washes under a mask (`lay_wash`): a
 flat one, a graded one on a tilted board, a granulating mixture on rough
-paper, drops on xuan, and three paints seen wet and dry.
+paper, drops on xuan, and three paints seen wet and dry;
+`examples/aquarelle/inks.py` lays sumi, India ink and two dyes mixed on xuan
+and on cold-pressed paper, and scrubs clear water over dried India ink,
+acrylic and sumi.
 
 ## What is there
 
@@ -79,6 +83,23 @@ paper, drops on xuan, and three paints seen wet and dry.
 - **A wash** (`lay_wash`): water carrying paint under a mask. Laid on a wet
   wash it mixes in the water; on a dry one it dries into a stratum over
   it.
+- **Inks** (`Ink`, a `Watercolour` with a binder, and the inks of
+  `palette`), laid with the brush or in a wash as a watercolour is. A
+  binder sets how much of a dried layer water takes up again and the index
+  of the skin it dries to: shellac and acrylic nothing (`INDIA_INK`,
+  `ACRYLIC_PHTHALO_BLUE`, `ACRYLIC_BURNT_SIENNA`: they do not lift once
+  dry), sumi's glue a little (`SUMI`), a dye ink in water all of it
+  (`DYE_BLUE`, `DYE_RED`: flinn2016dyes' Blue 1 and Red 40). India ink
+  and sumi carry the same carbon (soot 0.05 um across, wu2016xuan and
+  handprint_attributes). A dye has no
+  grains: it scatters nothing, settles not at all and goes into the fibres
+  with the water. What goes into the fibres with an ink's water is carried
+  on by the water in them as it wicks, each kind of matter at its share
+  that runs (`runs`, paper chromatography's Rf): so on xuan sumi feathers
+  past where its water stood and leaves a paler halo, and the two dyes of
+  `DYE_BLACK` part, the blue that runs far ringing the red that clings.
+  Dyes are put in the dissolved or the fine class by how far they run, so
+  only two dyes of a mixture can part.
 
 The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
 `murex/matter.py`), and so every wet medium's:
@@ -280,6 +301,18 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   (`matter.redissolves`: the finest, those that stain, 0.2 soluble), and
   how deep a scrub reaches into a wash's grains (`SHIELD`). Neither is
   measured on any paint.
+- **Inks** are present and of the right sign, their numbers mostly
+  estimates. Two damp scrubs lift none of dried India ink or acrylic
+  phthalo, 0.05 to 0.1% of sumi and 0.1 to 0.2% of the same carbon in gum
+  arabic (ultramarine 11 to 17%), on cold-pressed and rough paper over two
+  seeds: carbon is fine and stains, so even in gum it hardly lifts. A drop
+  of sumi 7 px across on xuan dries out to 26 px, on cold-pressed, rough
+  or a tilted board to 7 or 8; the two dyes of `DYE_BLACK` lie on average
+  15.5 and 7.5 px from its middle on xuan, within 1% of each other on a
+  sized paper. How far the soot runs (`CARBON_RUNS`), how much of sumi's
+  glue rewets, and where the class ramp for dyes lies (`RUNS_FAR`,
+  `CLINGS`) are estimates; the colour of carbon (ivory black's thickest
+  paint-out) and of the dyes too.
 - **A glaze** of cadmium yellow over phthalo reads green and more
   saturated than the two mixed, but lighter (+4.9 L*), not deeper as
   design.md has it: the cadmium on top scatters. No measurement settles
@@ -342,8 +375,10 @@ drops on xuan less. Where water is only here and there it costs what that
 water costs: two drops at opposite corners twice one (32 times before).
 The memory is the process's peak (one wash each), of which some 0.15 GB
 is murex and numba themselves. A wash that covers the sheet holds its wet
-layer (32 numbers a pixel for each class laid, in float64: it changes at
-every step; in float32 the small fluxes of a drying wash would stall)
+layer (33 numbers a pixel for each class laid, in float64: it changes at
+every step; in float32 the small fluxes of a drying wash would stall; 32
+before inks, whose share that runs in the fibres' water makes every wet
+layer and stratum 1/32 larger, watercolour's too)
 and, as it dries, the strata, which are held only where matter has dried
 and a level at a time; the wet layer's pool is made smaller as its tiles
 dry, so the two are not held whole together. What the flow reads of the
@@ -355,7 +390,7 @@ shared with fusain's sheets).
 
 ## What is left for the next round
 
-Alcohol as a second fluid (markers), gouache, inks and pens, masking and
-salt: each comes as the design's build order has it. How soluble each
+Alcohol as a second fluid (markers), gouache, pens, masking and salt:
+each comes as the design's build order has it. How soluble each
 paint is once dry, and how deep a scrub reaches into its grains, want a
 measurement.

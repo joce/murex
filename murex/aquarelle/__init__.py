@@ -23,6 +23,7 @@ comes next (the wet brush, inks, pens, markers, gouache).
 
 from . import brushes, palette
 from .brush import Brush, HeldBrush
+from .ink import Ink
 from .paint import ColourBeyondReach, Watercolour
 from .stroke import paint, touch
 from .wash import lay_wash, matter_of
@@ -31,6 +32,7 @@ __all__ = [
     "Brush",
     "ColourBeyondReach",
     "HeldBrush",
+    "Ink",
     "Watercolour",
     "brushes",
     "lay_wash",

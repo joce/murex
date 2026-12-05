@@ -11,8 +11,9 @@ finds::
     python tools/aquarelle/invariants.py --huile DIR      # and huile's and fusain's
 
 Scenarios: a flat wash, a graded wash, a granulating wash, a stroke of the
-wet brush, a dry-brush stroke, a glaze over a dried wash and a scrub (a
-damp brush lifting a dried wash), on cold-pressed, rough and xuan paper
+wet brush, a dry-brush stroke, a glaze over a dried wash, a scrub (a
+damp brush lifting a dried wash), a wash of sumi and a stroke of two dyes
+mixed (inks the water in the fibres carries), on cold-pressed, rough and xuan paper
 and on cold-pressed on a board tilted 15 degrees: on sheets of 36 by 26
 mm (28 by 20 with ``--quick``), everything laid well inside them. The
 checks whose numbers hang on the tooth (cut, slices, conservation) run
@@ -247,6 +248,18 @@ def _stroke(wetness: float) -> Callable[[Surface, Place, float], None]:
     return stroke
 
 
+def _sumi(s: Surface, at: Place) -> None:
+    cx, cy = at.centre()
+    radius = 0.18 * min(at.mm)
+    lay_wash(s, palette.SUMI, 0.2, 0.6, at.disc(cx, cy, radius))
+
+
+def _dyes(s: Surface, at: Place, every: float = 0.1) -> None:
+    held = HeldBrush(brushes.ROUND_8, seed=1)
+    held.dip(palette.DYE_BLACK, load=0.15)
+    paint(s, held, at.path(_across(at)), pressure=0.6, every=every, seed=1)
+
+
 def _under_scrub(s: Surface, at: Place) -> None:
     w, h = at.mm
     lay_wash(
@@ -290,6 +303,8 @@ SCENARIOS = (
     Scenario("dry brush", _stroke(0.08), stroke=True),
     Scenario("glaze", _glaze, _under_glaze),
     Scenario("scrub", _scrub, _under_scrub, stroke=True),
+    Scenario("sumi wash", _sumi, disc=True),
+    Scenario("dye stroke", _dyes, stroke=True),
 )
 
 
@@ -432,6 +447,9 @@ def _held(s: Surface, moved: tuple[int, int] = (0, 0)) -> dict[str, np.ndarray]:
         names += [
             f"{w}{c}" for w in ("suspended", "settled") for c in layers.wet_classes()
         ]
+        if layers.soaked is not None:
+            names.append("soaked")
+        names += [f"running{c}" for c, a in enumerate(layers.running) if a is not None]
         if layers.buried is not None:
             names.append("buried")
         for name in names:
@@ -450,6 +468,11 @@ def _pigment(s: Surface) -> np.ndarray:
     for c in layers.wet_classes():
         for what in ("suspended", "settled"):
             out = out + layers.sheet(f"{what}{c}")[..., mt.IV]
+    if layers.soaked is not None:
+        out = out + layers.sheet("soaked")[..., mt.IV]
+    for c, a in enumerate(layers.running):
+        if a is not None:
+            out = out + layers.sheet(f"running{c}")[..., mt.IV]
     return out.astype(np.float64)
 
 
@@ -884,7 +907,10 @@ def _dump(path: Path, plan_name: str) -> None:
     plan = PLANS[plan_name]
     out = {}
     for scenario, ground, seed in _cases(plan, seeds=False):
-        r = standard(plan, scenario, ground, seed)
+        try:
+            r = standard(plan, scenario, ground, seed)
+        except AttributeError:
+            continue  # (what that murex has not: an ink it has no palette of)
         assert r.pigment is not None
         out[f"{scenario.name}/{ground}/pigment"] = r.pigment
         assert r.picture is not None

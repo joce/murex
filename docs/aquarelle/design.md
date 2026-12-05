@@ -1,6 +1,6 @@
 # Wet media: design proposal
 
-<!-- cspell:ignore bohren dryingshift eclecticlight lekner twomey -->
+<!-- cspell:ignore bohren dryingshift eclecticlight chinaink flinn lekner liquitex twomey -->
 
 Status: accepted (issue `murex-cjx.1`, under the epic `murex-cjx`). The
 owner answered its seven questions on 2026-11-28; "Decisions" at the end
@@ -767,7 +767,7 @@ second fluid's fields, held only where there is alcohol.
 The ballpoint stays in fusain: its ink is a paste that stains the paper and
 does not spread.
 
-### Inks with a brush (step 3, proposed)
+### Inks with a brush (step 3)
 
 An ink is a watercolour with another binder, or with dye in place of
 grains. Most of what sets the inks apart is already in the pack:
@@ -777,13 +777,13 @@ grains. Most of what sets the inks apart is already in the pack:
   `soluble = 0`: shellac (wn-inks-guide: "water-resistant", washes over it
   once dry) and acrylic (liquitex-acrylic-ink-2008). Wet, they move and
   lift as a watercolour does. Their skin is the binder's index, not gum's
-  (acrylic resin 1.49, handprint_attributes; shellac to be sourced): the
+  (acrylic resin 1.49, handprint_attributes; shellac 1.516, cameo-shellac): the
   index `skin_index` mixes with becomes the paint's binder's, gum arabic by
   default. India ink's carbon is fine (soot of 10 to 150 nm, wu2016xuan):
   the fine class, staining as far as `passes` allows. Acrylic inks are
   pigments: the palette's, bound in acrylic.
-- **Sumi: carbon in glue.** The same carbon, slightly soluble once dry (an
-  estimate, to be sourced: the glue rewets a little). Its washes are an
+- **Sumi: carbon in glue.** The same carbon, slightly soluble once dry
+  (cameo-chinaink: "may be affected by water"; how much, an estimate). Its washes are an
   ordinary watercolour's. Its halos and feathering on xuan are not: see
   below.
 - **Dye inks: dye, no grains.** A dye scatters nothing and settles not at
@@ -813,9 +813,11 @@ carries what it holds:
   far it goes over how far the water goes), is a new extensive part of
   the pack, `RUN` (Rf times the volume): what is carried across a face is
   `RUN` over the volume times the matter's share of the water that
-  crosses. A dye has its own Rf (to be sourced from the chromatography
-  literature); carbon in glue a lower one (an estimate); a watercolour's
-  grains none.
+  crosses. A dye has its own Rf (flinn2016dyes: 0.10 to 0.90 for seven
+  food dyes on chromatography paper); carbon in glue a lower one (an
+  estimate: uchiyama2010 sees a faint fringe beyond sumi's dark front,
+  0.2 to 1.8 mm, but not the water's front); a watercolour's grains
+  none.
 - Where the fibres dry, what their water holds there joins the stain, so
   each dye leaves a line where its front stopped.
 - Matter with `RUN = 0`, every watercolour pigment, goes into the stain at
@@ -827,18 +829,23 @@ carries what it holds:
 But classes differ only by what their packs hold; their place in the pool
 is what lets them part. So a dye goes into a class by its Rf, as a
 pigment goes into fine or heavy by its speed: a dye that runs far
-(Rf above 0.6, an estimate) into the dissolved class, one that clings
-(below 0.3) into the fine class, a ramp between, the dye's own `RUN`
-carried with it either way. A black mixed of a running blue and a clinging
-yellow then rings blue around yellow on xuan, as 07 and 15 show. Two dyes
+(Rf above 0.65, an estimate) into the dissolved class, one that clings
+(below 0.35) into the fine class, a ramp between, the dye's own `RUN`
+carried with it either way. A dark mixed of a running blue and a clinging
+red then rings blue around red on xuan, as 07 and 15 show. Two dyes
 alike in Rf stay together, as they do in paper. On a sized paper, where
 little soaks in and the fibres wick little, they hardly part (the
-standing water carries all the classes the same way).
+standing water carries all the classes the same way). With two classes
+to put dyes in, only two dyes of a mixture can part: a third goes with
+one of them, or split between them by the ramp, and travels at the mean
+Rf of what it shares its class with (accepted by the owner, 2026-12-04).
 
 **Cost.** The pack gains one part (`RUN`), so the wet layer and the strata
-are 1/32 larger. Where running matter has gone in, each class that holds
-some has a second pack in the fibres, and each step a carry along lines
-for each: about what the standing water's carry costs.
+are 1/32 larger, watercolour's too. Where running matter has gone in, each
+class that holds some has a second pack in the fibres, and each step a
+carry along lines for each: about what the standing water's carry costs.
+Watercolour pays no time for it: with nothing that runs, the carry does
+not run and what soaks in goes where it went before.
 
 **Tests**, through `Surface.wait`, over seeds, flat and rough, flat and
 tilted: India ink and acrylic dried, scrubbed, lose nothing (sumi a
@@ -847,6 +854,23 @@ water stood, and on cold-pressed hardly; a black of two dyes on xuan
 rings with the running one outside; water and matter conserved with the
 fibres' water in the books; watercolour's fingerprints of
 `tools/aquarelle/invariants.py` and its tests unchanged.
+
+**As built** (`murex/aquarelle/ink.py`; `murex/_flow.py`'s
+`wick_faces_rows`, `fibre_rows` and their columns; `murex/surface.py`):
+
+- The wicking's sweeps conserve the water along a line and move none
+  across its ends, so what crossed each face is worked out from the
+  fibres' water before and after a sweep, pixel by pixel along the line:
+  the packs in the fibres ride exactly the water the wicking moved, each
+  pixel's at its RUN over its volume, implicit and upwind, as
+  `carry_rows` carries what stands (the same factors and solve).
+- What a class gives the fibres goes into its running pack once any of
+  it that runs has been laid, lifted or brought by a brush; else into
+  `soaked`, as before. A pixel the wicking wets and evaporation dries
+  within one step lays what its fibres' water brought there, as one that
+  was wet before the step does.
+- The binder's index is the skin's (`matter.skin_index`), so an ink's
+  colour is solved under its own skin, as a watercolour's under gum's.
 
 ## Crossing media
 

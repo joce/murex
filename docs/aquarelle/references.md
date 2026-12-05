@@ -1,6 +1,6 @@
 # References for the wet media
 
-<!-- cspell:ignore asadi bohren colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer lekner Lyubavin openstax patil revigo Swchuck twomey walji webexhibits -->
+<!-- cspell:ignore asadi bohren chinaink flinn indianink talens colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer lekner Lyubavin openstax patil revigo Swchuck twomey walji webexhibits -->
 
 The register of what `murex.aquarelle` is judged against (`murex-cjx.11`).
 The owner has no wet media to paint swatches with, so these replace them:
@@ -72,12 +72,12 @@ The behaviours are those of `design.md` ("What aquarelle has to get right").
 | 3 | Wet-in-wet | | handprint diffusion (0 to 4) | 10, 03 |
 | 4 | Backruns | gonzalez2019 (dendrites late in drying) | handprint blossoming | 22 (the only one) |
 | 5 | Granulation | Stokes (openstax_stokes); sizes and densities: gonzalez2019, handprint_attributes, handbook_mineralogy, webexhibits_pigments | the table under Ratings | 01, 02 |
-| 6 | Staining and lifting | | the table under Ratings; wn-inks-guide (waterproof inks) | 11 (lifting, as read) |
+| 6 | Staining and lifting | | the table under Ratings; wn-inks-guide, talens-indianink, golden-watercolor-effects and the makers of acrylic inks (waterproof inks); cameo-chinaink (sumi) | 11 (lifting, as read) |
 | 7 | Glazing | deborah2022 (four thicknesses over paper); revigo (K and S, oil) | | 20 |
 | 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry); iapws_water, handprint_attributes, gumarabic_reviews (indices); saunderson1942, lekner1988 (the surface), twomey1986, bohren1983 (scattering) | | |
 | 9 | The paper drinks | walji2016, das2019, krainer2018, wu2016xuan | | 06, 27 |
 | 10 | Dry brush | eclecticlight2015 (a brush near the end of its charge parts into clumps) | | 10, 21 |
-| 11 | Lines of ink | wu2016xuan (ink on xuan) | | 18, 19, 08, 28, 29; 07 and 15 (chromatography) |
+| 11 | Lines of ink | wu2016xuan (ink on xuan), uchiyama2010 (sumi's rise and fringe), flinn2016dyes (Rf of dyes) | | 18, 19, 08, 28, 29; 07 and 15 (chromatography) |
 | 12 | Markers | | | 24 (alcohol), 15 |
 | 13 | Gouache | | wn-designers-gouache-2007 (opacity) | 25, 21 |
 | 14 | Conservation | (needs none) | | |
@@ -754,6 +754,145 @@ Read 2026-11-28. Every value below was read on the page or chart named in its en
 - **India ink opacity**: no maker's figure for the opacity of India ink was found; W&N says only that its drawing inks are transparent (dyes) and its Indian Black pigmented.
 - **Jane Blundell** (an independent tester whose site summarises handprint and her own swatches): seen only in a search result, not read.
 - **Markers**: no published per-pigment ratings found or searched.
+
+## Inks (murex-cjx.4)
+
+Gathered 2026-12-04 for inks with a brush (`design.md`, "Inks with a brush"). Several are makers' statements, with no number: they settle the sign (waterproof or not once dry), not an amount. What none gave: Rf values of the acid dyes of fountain-pen inks, which colour runs ahead in a named pen's black, a primary measurement of dry shellac's or a dried acrylic film's index, the size of carbon in an India ink, how far sumi's carbon goes against the water's front, and how much of dried sumi rewets. Those numbers are estimates in the code.
+
+#### flinn2016dyes
+- Citation: Flinn Scientific, "Food Dye Chromatography", ChemFax! Publication No. 11173 (061616), 2016, 3 pp.
+- Address: https://www.flinnsci.com/api/library/Download/dfbc96d40dcd4b218eb533be51d670a9 ; Archived: http://web.archive.org/web/20260124071350/https://www.flinnsci.com/api/library/Download/dfbc96d40dcd4b218eb533be51d670a9
+- Read: 2026-12-04
+- Licence: "© 2016 Flinn Scientific, Inc. All Rights Reserved."
+- Numbers: Chromatography paper (20 x 18 cm sheet, rolled into a cylinder), dyes at 0.5%, eluent 0.1% NaCl in distilled water ("0.1 g of sodium chloride per 100 mL"), developed 15-25 min until the front is 1-2 cm from the top. Table "Sample Results (Student data will vary.)", p. 3, Rf: Yellow No. 5 (tartrazine) 0.71; Blue No. 2 (indigo carmine) 0.35; Green No. 3 0.90; Red No. 3 (erythrosine) 0.10; Blue No. 1 (Brilliant Blue FCF) 0.88; Red No. 40 (Allura Red) 0.31; Yellow No. 6 (Sunset Yellow) 0.52. Mechanism, p. 1: more highly charged dyes "will be attracted to the paper more strongly and will have lower Rf".
+- Settles: Q1. Seven common dyes in one system, spread from 0.10 to 0.90; e.g. a black of Blue 1 + Red 40 + Yellow 5 would separate as blue ahead (0.88), yellow middle (0.71), red behind (0.31). One class run, not a reference standard.
+- Used by: murex/aquarelle/palette.py (DYE_BLUE 0.88, DYE_RED 0.31), murex/aquarelle/ink.py (RUNS_FAR, CLINGS set about its spread); tests/aquarelle/test_inks.py (two dyes part, the one of higher Rf outside).
+
+#### seto2012cuny
+- Citation: Seto (Prof.), "Paper Chromatography", Bio1101 General Biology I, OpenLab at City Tech (CUNY), posted 2012-02-19.
+- Address: https://openlab.citytech.cuny.edu/bio1101-seto/?p=270 ; Archived: none found (Wayback availability check returned nothing)
+- Read: 2026-12-04
+- Licence: CC BY-NC-SA 3.0
+- Numbers: Salt-water eluent, paper type not stated, solvent front 8.6 cm. Distances (cm): food-colour green: blue 7.5, yellow 4.3; red 1.5; orange: red 1.4, yellow 4.5; M&M brown: red 1.7, yellow 3.1, blue 7.1. Rf not given on the page; dividing by 8.6 gives blue about 0.83-0.87, yellow 0.36-0.53, red 0.15-0.20 (our arithmetic). Dye names are not given; for US food colours they are most likely Blue 1, Yellow 5, Red 40, but the page does not say so.
+- Settles: Q1, as an independent check of the same order (blue ahead, red behind), and a brown that splits into three bands.
+- Used by: the order of flinn2016dyes, as a check; nothing in the code reads its numbers.
+
+#### cameo-shellac
+- Citation: CAMEO: Conservation & Art Materials Encyclopedia Online, Museum of Fine Arts, Boston, "Shellac" (revision 100861), citing Thomas B. Brill, *Light: Its Interaction with Art and Antiquities*, Plenum Press, New York, 1980.
+- Address: https://cameo.mfa.org/wiki/Shellac ; Archived: http://web.archive.org/web/20260305144332/https://cameo.mfa.org/wiki/Shellac
+- Read: 2026-12-04 (the live page refused automated reading; read from the archived copy)
+- Licence: not stated
+- Numbers: "Refractive Index = 1.516", with the reference note "Brill ... 1980 Comment: ref. index = 1.516". Also: "Insoluble in water"; "Shellac becomes insoluble with age" (in ethanol).
+- Settles: Q2 for shellac, at second hand (Brill 1980 is the primary; not read). No wavelength or film/bulk is stated.
+- Used by: murex/aquarelle/ink.py (BINDERS: shellac's index, 1.516).
+
+#### cameo-acrylic
+- Citation: CAMEO (MFA Boston), "Acrylic resin", citing R. J. Gettens and G. L. Stout, *Painting Materials: A Short Encyclopaedia*, Dover, New York, 1966; and CAMEO "Paraloid B-72".
+- Address: https://cameo.mfa.org/wiki/Acrylic_resin ; https://cameo.mfa.org/wiki/Paraloid_B-72 ; Archived: http://web.archive.org/web/20260308163008/https://cameo.mfa.org/wiki/Acrylic_resin and http://web.archive.org/web/20260615181445/https://cameo.mfa.org/wiki/Paraloid_B-72
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: Acrylic resin "Refractive Index = 1.5"; Gettens and Stout note: "Refractive index range from 1.482 to 1.521". Paraloid B-72 (an ethyl methacrylate/methyl acrylate copolymer): "Refractive Index = 1.479-1.489".
+- Settles: Q2 for acrylic, still second hand (Gettens and Stout 1966 not read). No primary measurement of a dried artists' acrylic emulsion film was found.
+- Used by: murex/aquarelle/ink.py (BINDERS: acrylic's 1.49, handprint_attributes', lies in its range).
+
+#### talens-indianink
+- Citation: Royal Talens, "Talens Indian ink" brand page.
+- Address: https://www.royaltalens.com/en/brands/talens/indian-ink/ ; Archived: http://web.archive.org/web/20240815095027/https://www.royaltalens.com/en/brands/talens/indian-ink/
+- Read: 2026-12-04 (archived copy; the live page answered HTTP 429)
+- Licence: not stated
+- Numbers: none. "Based on highly lightfast pigment and shellac"; "Can be thinned with water; waterproof once dry."
+- Settles: Q3 (maker statement).
+- Used by: murex/aquarelle/ink.py (shellac insoluble once dry); tests/aquarelle/test_inks.py (India ink does not lift).
+
+#### sands2016justpaint
+- Citation: Sarah Sands, "Waterproof India Inks and Shellac-based Primers", *Just Paint* (Golden Artist Colors), 2016-11-22, updated 2021-02-11.
+- Address: https://justpaint.org/waterproof-india-inks-and-shellac-based-primers/ ; Archived: http://web.archive.org/web/20260712054700/https://justpaint.org/waterproof-india-inks-and-shellac-based-primers/
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. India ink held through "finger rubs and water washes", smeared only by rubbing alcohol; but it "remains sensitive to the ammonia" in acrylic gesso and GAC 100, which liquefied its edges. India ink has a "very slight amount" of shellac and relies on pigment "nestling down into the fibers".
+- Settles: Q3 (a maker's test: waterproof to water, not to alkaline acrylics).
+- Used by: as talens-indianink. Not modelled: India ink's sensitivity to the ammonia of acrylic mediums.
+
+#### giaccai2024
+- Citation: Jennifer Giaccai and J. Houston Miller, "Differentiation of pine and oil-based soots in East Asian inks using Raman spectroscopy", *Journal of Raman Spectroscopy* 2024, 1-13. DOI 10.1002/jrs.6682.
+- Address: https://par.nsf.gov/servlets/purl/10508895 (NSF public-access copy) ; Archived: not found
+- Read: 2026-12-04
+- Licence: not stated on the copy read (© 2024 John Wiley & Sons; NSF public-access manuscript)
+- Numbers: Introduction, p. 1: soot "primary particles approximately 10-30 nm in size", aggregating into fractal aggregates "in the range of a few hundred nanometers". Also cites Udaka (SEM, DLS): pine soots have larger aggregates than lampblacks.
+- Settles: Q4, particle size (of soot generally, as used in East Asian ink).
+- Used by: murex/aquarelle/palette.py (the carbon's size).
+
+#### uchiyama2010
+- Citation: Toshiaki Uchiyama and Tatsuo Yamauchi, "Chinese Ink Blurring on Paper and Its Evaluation" (紙における墨のにじみとその評価), *Sen'i Gakkaishi* 66(8), 199-203, 2010. DOI 10.2115/fiber.66.199.
+- Address: https://www.jstage.jst.go.jp/article/fiber/66/8/66_8_199/_article/-char/en (PDF: .../_pdf) ; Archived: http://web.archive.org/web/20181031064221/https://www.jstage.jst.go.jp/article/fiber/66/8/66_8_199/_pdf
+- Read: 2026-12-04
+- Licence: not stated; J-STAGE "Free Access", © 2010 The Society of Fiber Science and Technology, Japan
+- Numbers: Ink: a commercial liquid sumi, density 1.05 g/ml, solids 14.5%, and the same diluted 20 times (0.7% solids). (The maker's name in the Japanese text did not extract cleanly; it appears to read Boku-undo, not confirmed.) Papers: three Chinese calligraphy papers (25, 27, 30 g/m2; 367, 381, 409 kg/m3), one Japanese (29 g/m2, 438 kg/m3), a lab handsheet (30 g/m2). Klemm test: strips 50 x 20 mm dipped 5 mm, 60 s, 23 C, 50% RH. Table 2 (mean ± sd, wire side), "Max. capillary rise by ink absorption" (mm), undiluted / diluted: Chinese 1: 17.8 / 35.2; Chinese 2: 16.1 / 25.5; Chinese 3: 13.4 / 25.5; Japanese: 6.7 / 20.2; handsheet: 17.9 / 32.0. Fractal dimension of the front: undiluted 1.02-1.11, diluted 1.28-1.51. "Difference between max. capillary rise" at a dark threshold (A) and at the faintest visible tint (B) (mm): undiluted 0.2-0.3 on every paper; diluted 0.3-1.8 (Japanese paper 1.8 ± 0.5).
+- Settles: Q4, nijimi on xuan-type and washi papers with numbers: dilution doubles or triples the rise and roughens the front; the faint fringe beyond the dark front is 0.2-1.8 mm. The water front itself was not measured, so this does not give carbon front against water front.
+- Used by: murex/aquarelle/palette.py (CARBON_RUNS below 1: a halo); tests/aquarelle/test_inks.py (sumi feathers on xuan, and thins out to its front). A test of its numbers would need a strip dipped in ink and a Klemm rise: not built.
+
+#### cameo-chinaink
+- Citation: CAMEO (MFA Boston), "China ink".
+- Address: https://cameo.mfa.org/wiki/China_ink ; Archived: http://web.archive.org/web/20260208144333/https://cameo.mfa.org/wiki/China_ink
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. Soot "mixed with glue or size"; "very light stable but may be affected by water."
+- Settles: Q4 in part: dried sumi is not called waterproof.
+- Used by: murex/aquarelle/ink.py (glue: sumi a little soluble once dry).
+
+#### parkablogs2014zigsumi
+- Citation: Teoh Yi Chie, "Review: Kuretake Zig Cartoonist Sumi Ink 60", Parka Blogs, 2014-12-19.
+- Address: https://www.parkablogs.com/content/review-kuretake-zig-cartoonist-sumi-ink-60 ; Archived: http://web.archive.org/web/20260614135921/https://www.parkablogs.com/content/review-kuretake-zig-cartoonist-sumi-ink-60
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. "the ink is not waterproof. It's smudge-proof though when dry."
+- Settles: Q4, a reviewer's test of a Kuretake sumi ink. No statement from Kuretake or Boku-undo was found.
+- Used by: as cameo-chinaink.
+
+#### golden-watercolor-effects
+- Citation: Golden Artist Colors, "Watercolor effects with Acrylics" (resource page, undated).
+- Address: https://goldenartistcolors.com/resources/watercolor-effects-with-acrylics ; Archived: http://web.archive.org/web/20260814222213/https://goldenartistcolors.com/resources/watercolor-effects-with-acrylics
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. "a polymer emulsion binder that is not resoluble when dry"; "You will not be able to lift a dry paint film."
+- Settles: Q5 (Golden: not rewetted, not lifted).
+- Used by: murex/aquarelle/ink.py (acrylic insoluble once dry); tests/aquarelle/test_inks.py (acrylic does not lift).
+
+#### liquitex-ink-leaflet
+- Citation: Liquitex, Professional Acrylic Ink leaflet (English, Dec. 2022), linked from liquitex.com/InkColorChart.
+- Address: https://cdn.shopify.com/s/files/1/0787/6971/7523/files/LQX-LEAFLET-INK-ENG-WEB..pdf?v=1704833743 ; Archived (earlier version of the chart URL): http://web.archive.org/web/20190203031436/http://www.liquitex.com:80/InkColorChart/
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. "Permanent when dry"; "no smudging or bleeding when rewetted or layered"; "Water-resistant when dry."
+- Settles: Q5 (Liquitex).
+- Used by: as golden-watercolor-effects.
+
+#### dalerrowney-fw
+- Citation: Daler-Rowney, "FW Acrylic Ink" product page.
+- Address: https://www.daler-rowney.com/fw-acrylic-ink ; Archived: http://web.archive.org/web/20250716172228/https://www.daler-rowney.com/fw-acrylic-ink/
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. "FW Ink is water-resistant when dry". Same page, on watercolour: unless a layer is dry "pigment will reactivate and lift".
+- Settles: Q5 (Daler-Rowney FW).
+- Used by: as golden-watercolor-effects.
+
+#### schmincke-aerocolor
+- Citation: Schmincke, "AERO COLOR Professional Finest Acrylic Ink, Series 28" product page.
+- Address: https://www.schmincke.de/en/products/acryl/aero-color-professional ; Archived: http://web.archive.org/web/20260923224626/https://www.schmincke.de/en/products/acryl/aero-color-professional
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. Colours "dry waterproof on nearly all clean, grease-free surfaces"; "Dries waterproof."
+- Settles: Q5 (Schmincke).
+- Used by: as golden-watercolor-effects.
+
+#### platinum-faq
+- Citation: Platinum Pen Co., FAQ, "What is the Difference between pigment inks and dye inks?"
+- Address: https://platinum-pen.co.jp/en/contact/faq ; Archived: http://web.archive.org/web/20260125131631/https://www.platinum-pen.co.jp/en/contact/faq/
+- Read: 2026-12-04
+- Licence: not stated
+- Numbers: none. "In general, dyes can be washed off with water or oil."; dye inks "penetrate through papers and cloths deeply"; dyes "tend to spread out"; pigment lines' edges "are much clearer".
+- Settles: Q6 (maker statement: dye inks wash out and spread more than pigment inks).
+- Used by: murex/aquarelle/ink.py (water: a dye ink rewets), murex/aquarelle/palette.py (DYE_BLUE, DYE_RED).
 
 ## Measured spectra of watercolour, gouache and ink paint-outs, and of pigments in gum arabic
 

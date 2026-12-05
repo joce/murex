@@ -28,20 +28,29 @@ cerulean, viridian, ultramarine, burnt sienna, cadmium yellow, quinacridone,
 phthalo green, phthalo blue: the order in which they granulate.
 """
 
-# cspell:ignore webexhibits openstax Hostaperm
+# cspell:ignore webexhibits openstax Hostaperm cuny flinn giaccai indianink liquitex seto talens
 
 from __future__ import annotations
 
+from .ink import Ink
 from .paint import Watercolour
 
 __all__ = [
+    "ACRYLIC_BURNT_SIENNA",
+    "ACRYLIC_PHTHALO_BLUE",
     "ALL",
     "BURNT_SIENNA",
     "CADMIUM_YELLOW",
     "CERULEAN",
+    "DYE_BLACK",
+    "DYE_BLUE",
+    "DYE_RED",
+    "INDIA_INK",
+    "INKS",
     "PHTHALO_BLUE",
     "PHTHALO_GREEN",
     "QUINACRIDONE",
+    "SUMI",
     "ULTRAMARINE",
     "VIRIDIAN",
 ]
@@ -173,4 +182,87 @@ ALL = (
     CERULEAN,
     CADMIUM_YELLOW,
     VIRIDIAN,
+)
+
+
+# -- inks (murex-cjx.4) -----------------------------------------------------------
+
+#: Carbon, as India ink and sumi carry it (PBk7): soot of 10 to 150 nm
+#: (wu2016xuan; giaccai2024: 10 to 30 nm, in aggregates of a few hundred),
+#: 0.05 um as handprint_attributes' carbon black; density 1.8 and index
+#: 1.8, handprint_attributes (carbon (lamp) black). Its colour is a
+#: neutral grey as dark as ivory black's thickest paint-out in deborah2022
+#: (Kremer 12000, sh1, #3e3c43; no carbon black was measured, and its
+#: blue tint grows violet as a halo thins: an estimate), its opacity lamp
+#: black's Tr 0.5 (the ratings table of references.md, handprint).
+CARBON_COLOUR = "#3d3d3d"
+CARBON_OPACITY = _opacity(0.5)
+_CARBON = {"ci": "PBk7", "sizes": ((0.05, 1.0),), "density": 1.8, "index": 1.8}
+#: How far the water in the fibres carries the soot, Rf (an estimate:
+#: wu2016xuan finds the water carries it, and uchiyama2010 a faint fringe
+#: beyond sumi's dark front on xuan, 0.2 to 1.8 mm, a halo: it thins out
+#: as it lags the water's front).
+CARBON_RUNS = 0.5
+
+#: India ink: carbon in shellac, insoluble once dry (wn-inks-guide,
+#: talens-indianink).
+INDIA_INK = Ink(
+    CARBON_COLOUR,
+    CARBON_OPACITY,
+    name="India ink",
+    binder="shellac",
+    runs=CARBON_RUNS,
+    **_CARBON,
+)
+#: Sumi: the same carbon in animal glue, a little of which rewets.
+SUMI = Ink(
+    CARBON_COLOUR,
+    CARBON_OPACITY,
+    name="sumi",
+    binder="glue",
+    runs=CARBON_RUNS,
+    **_CARBON,
+)
+
+
+def _acrylic(paint: Watercolour, opacity: float) -> Ink:
+    """``paint``'s pigment, ground as it is, of ``opacity`` (the
+    watercolour's), bound in acrylic: an acrylic ink
+    (liquitex-acrylic-ink-2008 keeps the watercolours' order of
+    transparency for the same pigments: phthalo transparent, iron oxide
+    opaque)."""
+    return Ink(
+        paint.hex,
+        opacity,
+        name=f"acrylic {paint.name}",
+        binder="acrylic",
+        ci=paint.ci,
+        sizes=paint.sizes,
+        density=paint.density,
+        index=paint.index,
+    )
+
+
+ACRYLIC_PHTHALO_BLUE = _acrylic(PHTHALO_BLUE, _opacity(4))
+ACRYLIC_BURNT_SIENNA = _acrylic(BURNT_SIENNA, _opacity(2))
+
+#: Dyes in water, as a fountain pen's ink: they rewet once dry
+#: (platinum-faq). Brilliant Blue FCF (Blue 1), which runs far, Rf 0.88,
+#: and Allura Red (Red 40), which clings, Rf 0.31: flinn2016dyes, on
+#: chromatography paper in 0.1% salt water (seto2012cuny finds the same
+#: order). Their colours are estimates.
+DYE_BLUE = Ink("#1f4fa0", name="blue dye", dye=True, binder="water", runs=0.88)
+DYE_RED = Ink("#c0203a", name="red dye", dye=True, binder="water", runs=0.31)
+#: Blue and red, mixed: a dark violet, as fountain pens' blacks are mixed
+#: of dyes; it parts on absorbent paper, blue outside.
+DYE_BLACK = ((DYE_BLUE, 1.0), (DYE_RED, 1.0))
+
+#: The ready-made inks.
+INKS = (
+    INDIA_INK,
+    SUMI,
+    ACRYLIC_PHTHALO_BLUE,
+    ACRYLIC_BURNT_SIENNA,
+    DYE_BLUE,
+    DYE_RED,
 )
