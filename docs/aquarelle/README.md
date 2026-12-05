@@ -308,7 +308,7 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   seeds: carbon is fine and stains, so even in gum it hardly lifts. A drop
   of sumi 7 px across on xuan dries out to 26 px, on cold-pressed, rough
   or a tilted board to 7 or 8; the two dyes of `DYE_BLACK` lie on average
-  15.5 and 7.5 px from its middle on xuan, within 1% of each other on a
+  15.8 and 9.3 px from its middle on xuan, within 1% of each other on a
   sized paper. How far the soot runs (`CARBON_RUNS`), how much of sumi's
   glue rewets, and where the class ramp for dyes lies (`RUNS_FAR`,
   `CLINGS`) are estimates; the colour of carbon (ivory black's thickest
