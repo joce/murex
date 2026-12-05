@@ -767,6 +767,87 @@ second fluid's fields, held only where there is alcohol.
 The ballpoint stays in fusain: its ink is a paste that stains the paper and
 does not spread.
 
+### Inks with a brush (step 3, proposed)
+
+An ink is a watercolour with another binder, or with dye in place of
+grains. Most of what sets the inks apart is already in the pack:
+
+- **India ink, acrylic ink, fluid acrylic: nothing new.** Lifting takes
+  only from a stratum's soluble part, so a binder that dries insoluble is
+  `soluble = 0`: shellac (wn-inks-guide: "water-resistant", washes over it
+  once dry) and acrylic (liquitex-acrylic-ink-2008). Wet, they move and
+  lift as a watercolour does. Their skin is the binder's index, not gum's
+  (acrylic resin 1.49, handprint_attributes; shellac to be sourced): the
+  index `skin_index` mixes with becomes the paint's binder's, gum arabic by
+  default. India ink's carbon is fine (soot of 10 to 150 nm, wu2016xuan):
+  the fine class, staining as far as `passes` allows. Acrylic inks are
+  pigments: the palette's, bound in acrylic.
+- **Sumi: carbon in glue.** The same carbon, slightly soluble once dry (an
+  estimate, to be sourced: the glue rewets a little). Its washes are an
+  ordinary watercolour's. Its halos and feathering on xuan are not: see
+  below.
+- **Dye inks: dye, no grains.** A dye scatters nothing and settles not at
+  all: the dissolved class, all of it going into the fibres with the water
+  (`passes = 1`). Fountain pen ink rewets (soluble 1); a drawing ink in
+  shellac does not (wn-inks-guide).
+
+**What is new: matter in the fibres' water.** Now what goes into the
+fibres with the water that soaks in becomes stain where it went in, and the
+water wicks on alone. So on xuan, which drinks at once, ink stays where the
+brush laid it and its water spreads clear: no feathering, no halo, and a
+dye cannot ride the wet front. wu2016xuan finds the water "carrying
+pigments with it through the fibers", and photographs 07 and 15 show dyes
+carried behind the water's front, a dark line where each stops.
+
+So the fibres' water carries what went in with it, as the standing water
+carries what it holds:
+
+- While the fibres are wet, what went into them is held in their water, a
+  pack per class (over the pool's tiles, as the wet layer is), and moves
+  with the wicking's fluxes, implicit and upwind, along the rows and then
+  the columns, as `carry_rows` moves what stands (conserving, positive, at
+  any length of step; the shift and thread invariants hold as they do for
+  the wet layer).
+- Not all of it moves: a part of each kind of matter clings to the fibres
+  as the water passes. Paper chromatography's retardation factor, Rf (how
+  far it goes over how far the water goes), is a new extensive part of
+  the pack, `RUN` (Rf times the volume): what is carried across a face is
+  `RUN` over the volume times the matter's share of the water that
+  crosses. A dye has its own Rf (to be sourced from the chromatography
+  literature); carbon in glue a lower one (an estimate); a watercolour's
+  grains none.
+- Where the fibres dry, what their water holds there joins the stain, so
+  each dye leaves a line where its front stopped.
+- Matter with `RUN = 0`, every watercolour pigment, goes into the stain at
+  once, as now. Watercolour's books, pictures and tests stay the same to
+  the bit, and it pays nothing: the fibres' packs are made, and the
+  carrying runs, only where matter that runs has gone in.
+
+**Dyes that separate.** A class is one mixture: two dyes in it cannot part.
+But classes differ only by what their packs hold; their place in the pool
+is what lets them part. So a dye goes into a class by its Rf, as a
+pigment goes into fine or heavy by its speed: a dye that runs far
+(Rf above 0.6, an estimate) into the dissolved class, one that clings
+(below 0.3) into the fine class, a ramp between, the dye's own `RUN`
+carried with it either way. A black mixed of a running blue and a clinging
+yellow then rings blue around yellow on xuan, as 07 and 15 show. Two dyes
+alike in Rf stay together, as they do in paper. On a sized paper, where
+little soaks in and the fibres wick little, they hardly part (the
+standing water carries all the classes the same way).
+
+**Cost.** The pack gains one part (`RUN`), so the wet layer and the strata
+are 1/32 larger. Where running matter has gone in, each class that holds
+some has a second pack in the fibres, and each step a carry along lines
+for each: about what the standing water's carry costs.
+
+**Tests**, through `Surface.wait`, over seeds, flat and rough, flat and
+tilted: India ink and acrylic dried, scrubbed, lose nothing (sumi a
+little, a watercolour much); sumi on xuan lays its carbon beyond where its
+water stood, and on cold-pressed hardly; a black of two dyes on xuan
+rings with the running one outside; water and matter conserved with the
+fibres' water in the books; watercolour's fingerprints of
+`tools/aquarelle/invariants.py` and its tests unchanged.
+
 ## Crossing media
 
 These cases are why the surface is shared. Each reads something another
