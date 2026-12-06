@@ -187,3 +187,59 @@ def test_render_checks_the_lamp_only_when_it_is_used(kw, message):
     with pytest.raises(ValueError, match=message):
         sheet.render(**kw)
     sheet.render(lighting=False, **kw)
+
+
+def _drawn(**kw):
+    """A small drawing with pigment held and loose, ink and bare paper, on
+    a paper of INGRES's tooth."""
+    from murex.fusain import Stick, pastels, pens
+
+    sheet = Sheet(40, 24, paper=papers.INGRES, seed=3, **kw)
+    sheet.stroke([(4, 6), (34, 8)], Stick(pastels.soft("#a8492f"), width=5), 0.6)
+    sheet.stroke([(4, 16), (34, 18)], pens.BLUE, 0.8)
+    return sheet
+
+
+def test_a_ground_for_each_pixel_like_the_papers_draws_the_same_bits():
+    plain, each = _drawn(), _drawn()
+    each.ground = np.broadcast_to(each.ground, (24, 40, N)).copy()
+    np.testing.assert_array_equal(each.render(), plain.render())
+    np.testing.assert_array_equal(each.render(**FLAT), plain.render(**FLAT))
+
+
+def test_the_paper_and_what_lies_on_it_take_the_colour_of_their_own_pixel():
+    """Bare paper, pigment and ink are seen over the colour of the pixel they
+    lie on: over a darker half of the sheet, each is darker."""
+    sheet = _drawn()
+    light = sheet.render(**FLAT)
+    dark = sp.srgb_to_reflectance("#6a5038")
+    ground = np.broadcast_to(sheet.ground, (24, 40, N)).copy()
+    ground[:, 20:] = dark
+    sheet.ground = ground
+    seen = sheet.render(**FLAT)
+    np.testing.assert_array_equal(seen[:, :20], light[:, :20])
+    bare, chalk, ink = (slice(0, 2), slice(5, 8), slice(16, 19))
+    for rows in (bare, chalk, ink):
+        assert _lum(seen[rows, 22:32]).mean() < _lum(light[rows, 22:32]).mean() - 0.02
+    # bare paper is the colour given
+    np.testing.assert_allclose(seen[0, 39], sp.reflectance_to_srgb(dark), atol=1e-3)
+    # a copy keeps its own
+    copy = sheet.copy()
+    copy.ground[:] = 0.5
+    assert not np.array_equal(copy.ground, sheet.ground)
+
+
+@pytest.mark.parametrize(
+    ("value", "error", "message"),
+    [
+        (np.full(N - 1, 0.5), ValueError, "shape"),
+        (np.full((24, 41, N), 0.5), ValueError, "shape"),
+        (np.full(N, 1.5), ValueError, "between 0 and 1"),
+        (np.full(N, np.nan), ValueError, "between 0 and 1"),
+        (np.full(N, 1, dtype=np.int64), TypeError, "float"),
+    ],
+)
+def test_a_sheet_checks_its_ground(value, error, message):
+    sheet = Sheet(40, 24, seed=1)
+    with pytest.raises(error, match=message):
+        sheet.ground = value

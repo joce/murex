@@ -76,6 +76,19 @@ class Tool:
         which is the paper's own again where it has been cut. And the cut
         raises the fibres of the paper, which take more of what is drawn
         there next, in blotches (:attr:`fusain.Sheet.rough`).
+    rim:
+        0..1 (but not 0): the share of its radius over which it bears less
+        and less towards its edge (0.35, by default: firm, its edge rounded
+        off; 1 for a soft pad that bears hardest at its middle and fades to
+        nothing at its edge, such as a chamois folded over a finger).
+    reach:
+        How far down the tooth its face reaches pressed fully, as a share
+        of a tooth of depth 1, as a tip's reach is (a soft pastel's is about
+        1, a hard lead's 0.3, less on a paper with no give): a face
+        held lightly rides on the tooth, touches its peaks and not its
+        valleys, and the less the lighter it is held and the nearer its
+        rim. By default it reaches all of the tooth wherever it bears, as a
+        stump does that is rubbed into the paper.
     holds:
         How much pigment it holds when it is full, as a volume for each
         pixel of its face (a firm layer of charcoal is about half a unit
@@ -106,6 +119,8 @@ class Tool:
     scrape: float = 0.0
     holds: float = math.inf
     deep: float = 0.0
+    rim: float = 0.35
+    reach: float = math.inf
 
     def __post_init__(self):
         for field in ("lift_loose", "lift_held", "lay", "press", "smear"):
@@ -122,6 +137,10 @@ class Tool:
             raise ValueError(f"deep must be 0 or more, got {self.deep!r}")
         if self.deep > 0 and math.isinf(self.holds):
             raise ValueError("a tool that holds whatever it takes keeps no deep load")
+        if not (math.isfinite(self.rim) and 0 < self.rim <= 1):
+            raise ValueError(f"rim is a share, above 0 and at most 1: {self.rim!r}")
+        if not self.reach > 0:
+            raise ValueError(f"reach must be above 0, got {self.reach!r}")
         if not (math.isfinite(self.width) and self.width > 0):
             raise ValueError(
                 f"width must be a number of pixels above 0: {self.width!r}"

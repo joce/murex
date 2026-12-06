@@ -2136,13 +2136,14 @@ def face_gives(giving, near, rate):
 
 
 @njit(cache=True, error_model="numpy")
-def face_of(radius):
-    """How a round tool of ``radius`` pixels bears on the paper under it,
+def face_of(radius, rounded):
+    """How a round tool of ``radius`` pixels, rounded off over the share
+    ``rounded`` of its radius at its rim, bears on the paper under it,
     summed over its face: 1 for each pixel it bears fully on, less at its
     rim (as :func:`rub_under` works it out for a pixel, at a pressure of 1
-    and without its streaks)."""
+    and without its streaks, on paper it reaches all of)."""
     bound = radius + 0.5
-    rim = RIM * bound + 0.5
+    rim = rounded * bound + 0.5
     rings = 256
     total = 0.0
     for ring in range(rings):
@@ -2728,6 +2729,8 @@ def soak(load, deep, room, depth, worked):
 
 @njit(cache=True, error_model="numpy")
 def rub_under(
+    tooth,
+    dent,
     cover,
     crush,
     polish,
@@ -2757,12 +2760,15 @@ def rub_under(
     when it is full, the share of what it pushes along that it lays
     back over each of its widths, the volume it holds deep in it when
     that is full, how far apart the clumps of the paper's fibres are in
-    pixels, and the sheet's salt for them (:func:`fibres_at`)]; ``now`` is
+    pixels, the sheet's salt for them (:func:`fibres_at`), the share of its
+    radius it is rounded off over at its rim, how far down the tooth
+    its face reaches at full pressure (infinite: all of it), and how deep a
+    groove of ``dent`` 1 is in the tooth]; ``now`` is
     [x, y,
     heading (x, y), its pressure, and, for a tool landing or lifting, the x
     and y of where it does so (else NaN): it rubs then only the paper it
     covers there]. ``carried``, ``crush``, ``polish``, ``rough``, ``ink``,
-    ``inked`` and ``streaks`` are as for :func:`rub_stroke`, and ``giving``
+    ``inked``, ``streaks`` and ``tooth`` are as for :func:`rub_stroke`, and ``giving``
     and ``lifts`` are room to work in: two rows as long as those of
     ``carried``, and what :func:`lift` takes as ``lifts``.
 
@@ -2801,8 +2807,11 @@ def rub_under(
     clump, fibres = tool[11], int(tool[12])
     per_full = 1.0 / tool[8]  # (nothing, for a tool that holds any amount)
     bound = tool[0] + 0.5
-    rim = RIM * bound + 0.5
+    rim = tool[13] * bound + 0.5
     per_pass = 1.0 / (2.0 * bound - rim)
+    down_to = tool[14]  # (how far down the tooth its face reaches)
+    sunk = tool[15]  # (how deep a groove is, in the tooth)
+    rides = down_to < math.inf  # (else its face reaches every valley)
     # of what it carries, the share the tool lays on a pixel it bears fully
     # on, per pixel moved
     per_pixel = tool[3] / (2.0 * bound * math.pi * bound * bound)
@@ -2838,7 +2847,19 @@ def rub_under(
                 ax, ay = ix + 0.5 - at_x, iy + 0.5 - at_y
                 if ax * ax + ay * ay >= bound * bound:
                     continue
-            local = pressure * min((bound - d) / rim, 1.0) * edge
+            local = pressure * min((bound - d) / rim, 1.0)
+            if rides:
+                # (a face held lightly rides on the tooth, the more lightly
+                # towards its rim: it touches what stands above the level it
+                # reaches, as a tip does, a tooth pressed flat all over; it
+                # is wider than a groove, and rides over it)
+                crushed, polished = crush[iy, ix], polish[iy, ix]
+                flat = crushed + polished - crushed * polished
+                raised = tooth[iy, ix] + (1.0 - tooth[iy, ix]) * flat
+                raised = min(raised, 1.0 - dent[iy, ix] * sunk)
+                level = 1.0 - down_to * reach_curve(local)
+                local *= min(max((raised + MICRO - level) / (2.0 * MICRO), 0.0), 1.0)
+            local *= edge
             local *= streak_at(dx, dy, tx, ty, streaks, salt)
             share = local * per_pass * step  # of one pass at full pressure
             sticks = min(per_pixel * local * step, 1.0)
@@ -2939,6 +2960,8 @@ def rub_under(
 
 @njit(cache=True, error_model="numpy")
 def put_tool(
+    tooth,
+    dent,
     cover,
     crush,
     polish,
@@ -2972,6 +2995,8 @@ def put_tool(
     for j in range(1, count + 1):
         now[0], now[1] = x + way * j * spacing * tx, y + way * j * spacing * ty
         rub_under(
+            tooth,
+            dent,
             cover,
             crush,
             polish,
@@ -2997,6 +3022,8 @@ def put_tool(
 
 @njit(cache=True, error_model="numpy")
 def rub_stroke(
+    tooth,
+    dent,
     cover,
     crush,
     polish,
@@ -3022,7 +3049,15 @@ def rub_stroke(
     ``tool`` is [its radius in pixels, ``lift_loose``, ``lift_held``,
     ``lay``, ``press``, ``smear``, ``scrape``, ``holds``, ``deep``, how far
     apart the clumps of the paper's fibres are in pixels, the sheet's salt
-    for them (:func:`fibres_at`)]. Where it bears fully, one
+    for them (:func:`fibres_at`), the share of its radius it is rounded off
+    over at its rim, how far down the tooth (``tooth``, the height of each
+    pixel) its face reaches at full pressure, in a tooth of the paper's
+    depth (infinite: all of it, wherever it bears), and how deep in the
+    tooth a groove of ``dent`` 1 is (1 / the paper's depth)]. A face that
+    reaches only so far rides on the tooth as a tip does: pressed lightly,
+    or near its rim, it touches the peaks and not the valleys, of a tooth
+    pressed flat as of the paper's own, and rides over a groove, which is
+    narrower than it. Where it bears fully, one
     pass lifts the shares ``lift_loose`` of the dust (less of the dust
     underneath) and ``lift_held`` of the held pigment onto the tool, presses
     the share ``press`` of the dust into the paper, and stirs the share
@@ -3102,15 +3137,16 @@ def rub_stroke(
     """
     streaks = streaks_of(salt)
     count = xs.shape[0]
-    gear = np.empty(13)  # (the tool, as rub_under takes it)
+    gear = np.empty(16)  # (the tool, as rub_under takes it)
     gear[:7] = tool[:7]
-    gear[7] = face_of(tool[0])
+    gear[7] = face_of(tool[0], tool[11])
     gear[8] = tool[7] * math.pi * (tool[0] + 0.5) ** 2
     # (what it pushes along it lays back as it does the dust on its face,
     # if it smears; the wax it drags, if it does not, further on)
     gear[9] = SPREAD if tool[5] > 0.0 else DRAG_LAY
     gear[10] = tool[8] * math.pi * (tool[0] + 0.5) ** 2  # (its deep load, full)
     gear[11], gear[12] = tool[9], tool[10]
+    gear[13], gear[14], gear[15] = tool[11], tool[12], tool[13]
     now = np.empty(7)
     now[5], now[6] = math.nan, math.nan
     # what the face of the tool gives in a step, of its dust and of the
@@ -3134,6 +3170,8 @@ def rub_stroke(
         for way in (-1.0, 0.0, 1.0):
             if way == 0.0:
                 rub_under(
+                    tooth,
+                    dent,
                     cover,
                     crush,
                     polish,
@@ -3156,6 +3194,8 @@ def rub_stroke(
                 )
             elif (way < 0.0 and lands) or (way > 0.0 and lifts):
                 put_tool(
+                    tooth,
+                    dent,
                     cover,
                     crush,
                     polish,

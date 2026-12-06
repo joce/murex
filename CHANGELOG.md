@@ -8,6 +8,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- fusain's sheet takes a paper colour for each pixel: `Sheet.ground` is
+  the paper's spectrum, or (H, W, N_BANDS) spectra, under what lies on the
+  paper and the ink in it (murex-kx9).
+- fusain's tools can be soft and held lightly: `Tool.rim`, the share of
+  its radius over which a tool rounds off at its edge (0.35, as before; 1
+  for a pad that fades to nothing at its edge), and `Tool.reach`, how far
+  down the tooth its face reaches, as a tip's does, so that held lightly
+  it tones the peaks and leaves the valleys (by default, all of the
+  tooth, as before) (murex-81l). `Sheet.smudge(..., face=)`: the share of
+  the face of a `Smudger`, and of its load, that touches in a pass, the
+  rest kept as it was (murex-w9u).
+  The defaults draw every picture as before, to the bit.
 - Inks with a brush (murex-cjx.4): `murex.aquarelle.Ink`, a watercolour
   with a binder (shellac, acrylic, sumi's glue, gum, or none) or with dye
   in place of grains, laid with the wet brush or `lay_wash`; and in

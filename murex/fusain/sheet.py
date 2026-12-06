@@ -86,6 +86,9 @@ INK_SHININESS = 120.0
 PEN_SPACING = 1.6
 #: Fixative wets the dust it sets, which then scatters this much less light.
 FIXATIVE_DARKENS = 0.15
+#: The rows of what a tool carries that a pass touching with part of its
+#: face shares out (what it has lifted, and what is deep in it).
+LOAD_ROWS = [0, 3]
 #: Rows rendered at a time (bounds the float64 working memory).
 ROWS = 64
 
@@ -128,6 +131,10 @@ class Sheet:
     the share of the pixel that carries pigment: the rest shows bare
     paper. Memory: about 0.6 KB per pixel.
 
+    The bare paper's colour is :attr:`ground`: the paper's own spectrum, the
+    same everywhere, unless a colour for each pixel is set (a rag paper
+    whose fibres are of several colours).
+
     Raises ValueError or TypeError unless ``width`` and ``height`` are whole
     numbers above 0.
     """
@@ -143,7 +150,9 @@ class Sheet:
         self.paper = Paper() if paper is None else paper
         self._rng = np.random.default_rng(seed)
         H, W = self.height, self.width
-        self.ground = self.paper.reflectance()
+        # (kept under its own name, which the property reads: a sheet's
+        # state is what it holds, ground and all)
+        self.__dict__["ground"] = self.paper.reflectance()
         self.tooth = self.paper.tooth(H, W, self._rng, px_per_mm=PX_PER_MM)
         self.crush = np.zeros((H, W), np.float32)
         self.polish = np.zeros((H, W), np.float32)
@@ -183,7 +192,37 @@ class Sheet:
             setattr(new, name, getattr(self, name).copy())
         if self.ink is not None and self.inked is not None:
             new.ink, new.inked = self.ink.copy(), self.inked.copy()
+        new.__dict__["ground"] = self.ground.copy()
         return new
+
+    @property
+    def ground(self) -> np.ndarray:
+        """The reflectance spectrum of the bare paper: (N_BANDS,), the
+        paper's, the same at every pixel, or (H, W, N_BANDS), a spectrum for
+        each pixel. Set it to colour the paper pixel by pixel (from
+        :func:`murex.spectral.srgb_to_reflectance`, say, or a mix of two
+        spectra by a map of the fibres); what lies on the paper, and the
+        ink in it, are seen over the colour of their own pixel. It is kept
+        as given, float32 or float64 (a spectrum for each pixel is 96 or 192
+        bytes a pixel).
+
+        Raises ValueError unless it is of one of those shapes, finite and
+        between 0 and 1, or TypeError unless it is of floats."""
+        return self.__dict__["ground"]
+
+    @ground.setter
+    def ground(self, value) -> None:
+        ground = np.asarray(value)
+        if ground.dtype not in (np.float32, np.float64):
+            raise TypeError(f"ground must be float32 or float64, got {ground.dtype}")
+        if ground.shape not in ((N,), (self.height, self.width, N)):
+            raise ValueError(
+                f"ground must be of shape ({N},) or "
+                f"({self.height}, {self.width}, {N}), got {ground.shape}"
+            )
+        if not (np.isfinite(ground).all() and ((ground >= 0) & (ground <= 1)).all()):
+            raise ValueError("ground must be finite and between 0 and 1")
+        self.__dict__["ground"] = ground
 
     # ------------------------------------------------------------------
     @property
@@ -399,8 +438,9 @@ class Sheet:
         # rows: none, in most drawings of dry media)
         filmed = [bool(self.film[rows][..., which].any()) for which in (0, 1)]
         out = np.empty((*layers[0].shape[:2], N))
-        out[:] = self.ground
-        stained = self._stain(out, rows)
+        ground = self.ground if self.ground.ndim == 1 else self.ground[rows]
+        out[:] = ground
+        stained = self._stain(out, rows, ground)
         marked = layers[0][..., IV] > 0
         for layer in layers[1:]:
             marked |= layer[..., IV] > 0
@@ -411,7 +451,8 @@ class Sheet:
             # the pigment lies on the covered share of the pixel, that much
             # thicker; the rest of the pixel is bare paper (inked or not)
             share = np.clip(self.cover[rows][marked].astype(np.float64), 1e-6, 1.0)
-            bare = out[marked] if stained else self.ground
+            # (bare paper: one spectrum, or each marked pixel's own)
+            bare = out[marked] if stained or ground.ndim > 1 else ground
             kappa, sigma = np.empty((count, N)), np.empty(count)
             seen = np.empty((count, N))
             for which, layer in enumerate(layers, start=-1):  # from the paper up
@@ -424,9 +465,10 @@ class Sheet:
             eng.show_through(out, marked, share, seen)
         return out
 
-    def _stain(self, out: np.ndarray, rows: slice) -> bool:
-        """Stain the paper of these rows (``out``, its reflectance) with the
-        ink in it. Returns whether there was any."""
+    def _stain(self, out: np.ndarray, rows: slice, ground: np.ndarray) -> bool:
+        """Stain the paper of these rows (``out``, its reflectance; its
+        colour ``ground``, one spectrum or a spectrum for each pixel of the
+        rows) with the ink in it. Returns whether there was any."""
         if self.ink is None or self.inked is None:
             return False
         inked = self.inked[rows] > 0
@@ -436,7 +478,7 @@ class Sheet:
         share = np.clip(self.inked[rows][inked].astype(np.float64), 1e-6, 1.0)
         kappa, sigma = np.empty((count, N)), np.empty(count)
         eng.thicken(self.ink[rows], inked, share, kappa, sigma)
-        seen = sp.km_layer(kappa, sigma, self.ground)
+        seen = sp.km_layer(kappa, sigma, ground if ground.ndim == 1 else ground[inked])
         eng.show_through(out, inked, share, seen)
         return True
 
@@ -869,6 +911,7 @@ class Sheet:
         width: float | None = None,
         *,
         seed: int | None = None,
+        face: float = 1.0,
     ) -> float:
         """Rub one pass of a stump, a finger or another :class:`fusain.Tool`
         along ``path``: it drags the dust along, presses some of it into the
@@ -898,12 +941,24 @@ class Sheet:
         its own, as for :meth:`stroke`: it draws nothing from the sheet's
         generator, and its grain does not depend on what was drawn before.
 
+        ``face`` (0..1, but not 0) is the share of a ``Smudger`` that
+        touches the paper in this pass (1 by default, all of it): a chamois
+        folded over a finger and rocked onto its corner touches with part
+        of its face. That share of what it has lifted and of what is deep
+        in it, with that share of its room for them, meets the paper, and
+        the rest stays on it as it was; the dust on the face that touches,
+        and what it pushes along, are that face's own. (Its footprint is
+        its ``width``, which may be narrowed for the pass as well.)
+
         Returns the volume of pigment the tool took off the sheet, less what
         it laid back: for a bare tool, what was left on it at the end; for a
         ``Smudger`` that left more than it took, less than nothing.
+        Raises ValueError for a ``face`` that is not above 0 and at most 1.
         """
         _check_seed(seed)
-        return self._rub(path, _in_hand(tool, width), pressure, seed)
+        if not (math.isfinite(face) and 0.0 < face <= 1.0):
+            raise ValueError(f"face must be above 0 and at most 1, got {face!r}")
+        return self._rub(path, _in_hand(tool, width), pressure, seed, face)
 
     def erase(
         self,
@@ -1094,11 +1149,17 @@ class Sheet:
         return total
 
     def _rub(
-        self, path, smudger: Smudger, pressure: Profile, seed: int | None = None
+        self,
+        path,
+        smudger: Smudger,
+        pressure: Profile,
+        seed: int | None = None,
+        face: float = 1.0,
     ) -> float:
         """One pass of a tool in the hand along ``path``, with the grain of
-        ``seed`` (by default one drawn from the sheet's generator). Returns
-        the volume it took off the sheet, less what it laid back."""
+        ``seed`` (by default one drawn from the sheet's generator), touching
+        with the share ``face`` of its face. Returns the volume it took off
+        the sheet, less what it laid back."""
         tool, width = smudger.tool, smudger.width
         line, points, u, knot, spacing, pace = _sample(path, width, RUB_STEPS)
         bearing = _profile("pressure", pressure, line, u, knot)
@@ -1106,11 +1167,26 @@ class Sheet:
             points, np.clip(bearing, 0.0, 1.0), spacing
         )
         before = smudger.load
+        # (only the share of what it has lifted, and of what is deep in it,
+        # that is on the face that touches meets the paper, with that share
+        # of its room; the rest is put back as it was after the pass. The
+        # dust on that face, and what it pushes along, are all its own)
+        aside = None
+        if face < 1.0:
+            whole = smudger._carried.copy()
+            smudger._carried[LOAD_ROWS] *= face
+            aside = (whole, smudger._carried.copy())
         ink, inked = self.ink, self.inked
         if ink is None or inked is None:  # (no pen has drawn here)
             ink = np.zeros((0, 0, eng.INK), np.float32)
             inked = np.zeros((0, 0), np.float32)
+        depth = self.paper.depth
+        # (how far down a tooth of the paper's depth the face reaches: as a
+        # tip's, all of a level paper)
+        reach = tool.reach / depth if depth > 1e-6 else 1e9 * tool.reach
         eng.rub_stroke(
+            self.tooth,
+            self.dent,
             self.cover,
             self.crush,
             self.polish,
@@ -1135,10 +1211,14 @@ class Sheet:
                     tool.press,
                     tool.smear,
                     tool.scrape,
-                    tool.holds,
-                    tool.deep,
+                    # (the share of it that touches has that share of room)
+                    tool.holds * face,
+                    tool.deep * face,
                     max(eng.CLUMP * self.paper.grain * PX_PER_MM, 1.0),
                     self._fibres(),
+                    tool.rim,
+                    reach,
+                    1.0 / depth if depth > 1e-6 else 1e9,
                 ],
                 dtype=np.float64,
             ),
@@ -1148,6 +1228,9 @@ class Sheet:
             spacing if spacing >= 0.5 * pace else pace,
             self._seed(seed),
         )
+        if aside is not None:
+            whole, touching = aside
+            smudger._carried[:] = whole + (smudger._carried - touching)
         return smudger.load - before
 
     def _fibres(self) -> int:
