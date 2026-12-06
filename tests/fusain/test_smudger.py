@@ -807,8 +807,9 @@ def test_a_pad_held_lightly_lays_on_the_peaks_of_the_tooth():
     def contrast(pressure, **changes):
         sheet, _, _ = _chamois_onto_bare(pressure, **changes)
         laid, tooth = _laid(sheet), sheet.tooth[50:110, 170:370]
-        peaks, valleys = tooth > np.quantile(tooth, 0.7), tooth < np.quantile(
-            tooth, 0.3
+        peaks, valleys = (
+            tooth > np.quantile(tooth, 0.7),
+            tooth < np.quantile(tooth, 0.3),
         )
         return laid[peaks].mean() / (laid[valleys].mean() + 1e-9)
 
