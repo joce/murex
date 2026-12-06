@@ -60,14 +60,11 @@ class RagSheet(Sheet):
         f = 0.50 + variation * (
             0.15 * cloud + 0.15 * pulp + 0.42 * thread + 0.19 * crossing + 0.09 * felt
         )
-        self.furnish = np.clip(f, 0.03, 0.97).astype("float32")
-        self.cool = spectral.srgb_to_reflectance("#9a7a63")
-        self.warm = spectral.srgb_to_reflectance("#bda287")
-
-    def _stain(self, out, rows):
-        # The stock shading enters below all three pigment layers in the spectral mixer.
-        out[:] = self.cool + self.furnish[rows, :, None] * (self.warm - self.cool)
-        return True
+        furnish = np.clip(f, 0.03, 0.97).astype("float32")
+        cool = spectral.srgb_to_reflectance("#9a7a63")
+        warm = spectral.srgb_to_reflectance("#bda287")
+        # The stock's colour follows its fibres, under every layer of crayon.
+        self.ground = cool + furnish[:, :, None] * (warm - cool)
 
 
 # The three sticks and their contact with the paper
@@ -159,6 +156,9 @@ class Easel:
 
 # Charging the stump and chamois on a scrap of paper
 
+#: How far down the tooth the chamois reaches, pressed fully.
+CHAMOIS_REACH = 0.25
+
 MIX = {
     "warm": [(conte.SANGUINE, 0.60), (conte.BLACK, 0.15)],
     "umber": [(conte.BLACK, 0.47), (conte.SANGUINE, 0.35)],
@@ -171,9 +171,16 @@ MIX = {
 }
 
 
+# A chamois folded over a finger and a stump, both soft at the rim: the pad
+# bears hardest at its middle and fades to nothing at its edge. Held
+# lightly, the chamois rests on the high fibres and leaves the valleys.
+CHAMOIS = tools.CHAMOIS.with_(rim=1.0, reach=CHAMOIS_REACH)
+SOFT_STUMP = tools.STUMP.with_(rim=1.0)
+
+
 def load_tool(e, mix, width, charge, kind):
     maxw = width * e.scale
-    pad = Smudger(tools.CHAMOIS if kind == "cloth" else tools.STUMP, width=maxw)
+    pad = Smudger(CHAMOIS if kind == "cloth" else SOFT_STUMP, width=maxw)
     span = max(40, int(math.ceil(maxw * 3)))
     scrap = Sheet(span, span, paper=e.sheet.paper.with_(depth=0.61, hold=1.0), seed=89)
     s = span / 100
@@ -200,33 +207,16 @@ def pass_over(e, mix, points, widths, pressure, charge=0.35, kind="cloth", ease=
     widths = np.asarray(widths, float) * e.scale
     press = np.broadcast_to(pressure, (len(pts),))
     maxw = float(max(widths))
-    reservoir = tool._carried.copy()
-    # A folded chamois has a yielding shoulder. Model its sub-pixel share
-    # of contact on the physical sheet fields, before any colour is rendered.
-    lo = np.maximum(np.floor(pts.min(axis=0) - maxw * 0.65 - 3).astype(int), 0)
-    hi = np.minimum(
-        np.ceil(pts.max(axis=0) + maxw * 0.65 + 3).astype(int),
-        [e.sheet.width, e.sheet.height],
-    )
-    rect = np.s_[lo[1] : hi[1], lo[0] : hi[0]]
-    fields = [
-        getattr(e.sheet, k)[rect]
-        for k in (
-            "cover",
-            "crush",
-            "polish",
-            "rough",
-            "held",
-            "under",
-            "loose",
-            "films",
-            "bonded",
-        )
-    ]
-    initial = [a.copy() for a in fields]
-    Y, X = np.ogrid[lo[1] : hi[1], lo[0] : hi[0]]
-    bearing = np.zeros((hi[1] - lo[1], hi[0] - lo[0]), dtype="float32")
     lengths = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+
+    def eased(along):
+        # The chamois rolls off at the ends, even when there is still dust
+        # near the point of its fold.
+        if not ease:
+            return 1.0
+        ramp = min(max(min(along, lengths[-1] - along) / (0.85 * maxw), 0.0), 1.0)
+        return math.sin(0.5 * math.pi * ramp) ** 1.6
+
     for idx, (a, b, w0, w1, p0, p1) in enumerate(
         zip(pts, pts[1:], widths, widths[1:], press, press[1:], strict=False)
     ):
@@ -248,55 +238,19 @@ def pass_over(e, mix, points, widths, pressure, charge=0.35, kind="cloth", ease=
         for j in range(n):
             start, end = j / n, (j + 1) / n
             tool.width = max(0.75, (w0 + (w1 - w0) * (start + end) / 2))
-            # The pad is almost flat in its middle and touches progressively
-            # less towards its rounded edge. The curve establishes the
-            # footprint. No reference image supplies values for the paper.
-            c, d = at(start), at(end)
-            v = d - c
-            t = np.clip(
-                ((X - c[0]) * v[0] + (Y - c[1]) * v[1]) / (v @ v + 1.0e-8), 0, 1
-            )
-            distance = np.hypot(X - c[0] - t * v[0], Y - c[1] - t * v[1])
-            breadth = np.maximum(
-                0.6, 0.5 * (w0 + (w1 - w0) * (start + (end - start) * t))
-            )
-            q = np.clip(distance / breadth, 0, 1)
-            contact = np.cos(q * np.pi * 0.5) ** 2
-            if ease:
-                # The chamois rolls off at the ends, even when there is still
-                # dust near the point of its fold.
-                distance_along = lengths[idx] + (lengths[idx + 1] - lengths[idx]) * (
-                    start + (end - start) * t
-                )
-                ramp = np.clip(
-                    np.minimum(distance_along, lengths[-1] - distance_along)
-                    / (0.85 * maxw),
-                    0,
-                    1,
-                )
-                contact *= np.sin(0.5 * np.pi * ramp) ** 1.6
-            np.maximum(bearing, contact, out=bearing)
             # As the cloth rocks on its corner, only the corresponding
             # portion of its charged face is in contact with the sheet.
-            fraction = min(1.0, (tool.width / maxw) ** 2)
-            exposed = reservoir * fraction
-            tool._carried[:] = exposed
+            face = min(1.0, (tool.width / maxw) ** 2)
+            span = lengths[idx + 1] - lengths[idx]
             e.sheet.smudge(
                 [at(start), at(end)],
                 tool,
-                pressure=[float(p0 + (p1 - p0) * start), float(p0 + (p1 - p0) * end)],
+                pressure=[
+                    float(p0 + (p1 - p0) * start) * eased(lengths[idx] + span * start),
+                    float(p0 + (p1 - p0) * end) * eased(lengths[idx] + span * end),
+                ],
+                face=face,
             )
-            reservoir += tool._carried - exposed
-    # With light pressure a folded chamois rests on the high fibres. The
-    # interior of a laid stroke takes more dust than uncompressed valleys.
-    # Modulate the physical transfer while the pad is on the paper.
-    if kind == "cloth":
-        height = e.sheet.tooth[rect]
-        reached = np.clip((height - 0.445) / 0.18, 0.04, 1.0)
-        bearing *= 0.15 + 0.85 * reached
-    for field, before in zip(fields, initial, strict=False):
-        touch = bearing.reshape(bearing.shape + (1,) * (field.ndim - 2))
-        field[:] = before + (field - before) * touch
     e.blends += 1
     e.count += 1
 
