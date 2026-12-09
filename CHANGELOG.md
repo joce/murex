@@ -8,6 +8,34 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- fusain's sheet takes a paper colour for each pixel: `Sheet.ground` is
+  the paper's spectrum, or (H, W, N_BANDS) spectra, under what lies on the
+  paper and the ink in it (murex-kx9).
+- fusain's tools can be soft and held lightly: `Tool.rim`, the share of
+  its radius over which a tool rounds off at its edge (0.35, as before; 1
+  for a pad that fades to nothing at its edge), and `Tool.reach`, how far
+  down the tooth its face reaches, as a tip's does, so that held lightly
+  it tones the peaks and leaves the valleys (by default, all of the
+  tooth, as before) (murex-81l). `Sheet.smudge(..., face=)`: the share of
+  the face of a `Smudger`, and of its load, that touches in a pass, the
+  rest kept as it was (murex-w9u).
+  The defaults draw every picture as before, to the bit.
+- Inks with a brush (murex-cjx.4): `murex.aquarelle.Ink`, a watercolour
+  with a binder (shellac, acrylic, sumi's glue, gum, or none) or with dye
+  in place of grains, laid with the wet brush or `lay_wash`; and in
+  `palette`, `INDIA_INK`, `SUMI`, `ACRYLIC_PHTHALO_BLUE`,
+  `ACRYLIC_BURNT_SIENNA`, `DYE_BLUE`, `DYE_RED` and `DYE_BLACK` (the two
+  dyes mixed). Shellac and acrylic dry insoluble and do not lift; sumi
+  lifts a little. The water in the paper's fibres now carries what went
+  into them with it as it wicks, each kind of matter at its share that
+  runs (`runs`, paper chromatography's Rf; `murex.matter.IRUN`): on xuan
+  sumi feathers and thins to a halo, and two dyes mixed part, the one that
+  runs further outside. Dyes go into the dissolved or the fine class by
+  how far they run, so only two dyes of a mixture can part, and a
+  watercolour mixed in the water with an ink of its class runs with it.
+  `tests/aquarelle/test_inks.py` measures each; `examples/aquarelle/inks.py`
+  paints them; `tools/aquarelle/invariants.py` runs a sumi wash and a
+  stroke of the two dyes as scenarios of its own.
 - The wet brush (murex-cjx.3, round 2): `murex.aquarelle.Brush` (a
   pointed round, a flat, a mop or a rigger, in sable or synthetic hair,
   which hold water as eclecticlight2015 weighed it), `HeldBrush` (the water
@@ -179,6 +207,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The wet layer's and the strata's pack has a 33rd part, `IRUN` (how much
+  of the matter the water in the fibres carries): every wet layer and
+  stratum is 1/32 larger in memory, watercolour's too. Watercolour's
+  pictures are unchanged to the bit, and it spends no time on the new
+  carry: nothing of it runs. `Watercolour` reads its skin's index from
+  `binder_index` and what runs from `runs` (gum arabic and 0 for a
+  watercolour); `murex.matter.skin_index` and `dry_surface` take the
+  binder's index (gum's by default).
+- `examples/fusain/conte.py` draws *La grimpeuse*, a climber seen from
+  behind, aux trois crayons on brown rag paper, in place of the pear and the
+  egg.
 - A wash changes on drying as the paints of handprint's measured drying
   shifts do (murex-cjx.3, round 2): laid at one unit, which stands for
   handprint's swatches by their chroma, within 3.5 to 3.7 CIELAB units of

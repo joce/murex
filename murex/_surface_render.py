@@ -97,8 +97,8 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
     h = gather(s._standing, tiles)
     # the stain, in the fibres: wet as far as they are full
     stain = part(layers.held, layers.stain)[..., : mt.SHARED_PACK].astype(np.float64)
-    if layers.soaked is not None:
-        stain = stain + wet_part(layers.soaked)[..., : mt.SHARED_PACK]
+    for fibres in layers.fibre_packs():
+        stain = stain + wet_part(fibres)[..., : mt.SHARED_PACK]
     full = np.clip(wet_w / cap, 0.0, 1.0)
     sigma = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
     _lay(R, stain, stain[..., mt.IV] > 0.0, sigma)

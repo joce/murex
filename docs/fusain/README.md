@@ -203,6 +203,23 @@ the join of two pastels leaves a passage from one colour to the other a
 width or two of the finger wide, and a stump dragged out of a tone leaves
 most of what it drags within its own width of the edge, then a faint trail.
 
+```python
+pad = tools.CHAMOIS.with_(rim=1.0, reach=0.5)   # soft at its edge, and it rides the tooth
+cloth = Smudger(pad, width=40)
+sheet.smudge(path, cloth, pressure=0.2)  # held lightly: it tones the peaks, not the valleys
+sheet.smudge(path, cloth, 0.2, face=0.4) # rocked onto its corner: part of its load touches
+```
+
+A tool bears evenly over its face and rounds off over the outer share
+`Tool.rim` of its radius (0.35: firm). A soft pad, a chamois folded over a
+finger, bears hardest at its middle and fades to nothing at its edge
+(`rim=1`). A tool reaches every valley of the tooth wherever it bears,
+unless it is given a `Tool.reach`: then its face rides on the tooth as a
+tip does, and held lightly, or near its rim, it lays the dust it carries on
+the peaks and leaves the valleys, as a chamois passed lightly over tinted
+paper does. A pass's `face` is the share of the face of a `Smudger`, and
+of its load, that touches: the rest stays on it as it was.
+
 ![Charcoal, a stump and erasers](../../examples/fusain/output/charcoal.png)
 
 Vine charcoal, compressed charcoal and a 4B pencil on Ingres paper. Across all
@@ -300,12 +317,13 @@ between it and a hard pastel, and its side is a pencil's: a band that fades to
 its edges. How hard each is and how much it dusts are guesses from how the
 real ones behave, not measurements.
 
-![A pear and an egg in black, sanguine and white Conté](../../examples/fusain/output/conte.png)
+![A climber seen from behind, in sanguine, black and white Conté](../../examples/fusain/output/conte.png)
 
-*`examples/fusain/conte.py`: a pear and an egg aux trois crayons on tan paper.
-A tone of sanguine laid behind them with the side of half a stick and rubbed
-with a finger; sanguine, sepia and black for the shadows, white chalk for the
-lights, and pastel pencils for the contours and the stalk.*
+*`examples/fusain/conte.py`: La grimpeuse, aux trois crayons on brown rag paper.
+The figure placed in sanguine, the shadow turned and the edges found in black,
+the light on the back in white; the half-tones laid with a chamois and a stump
+charged with the crayons on a scrap of paper, and lights lifted with a kneaded
+eraser.*
 
 ```python
 from murex.fusain import crayons
@@ -431,6 +449,16 @@ dyes, in its violet's), with the lamp overhead.
 The papers of `murex.fusain.papers` under a raking light: cartridge, printer paper,
 Bristol, newsprint, Ingres, charcoal paper; cold-pressed, rough, sanded card,
 toned grey, toned tan, black.
+
+```python
+cool, warm = sp.srgb_to_reflectance("#9a7a63"), sp.srgb_to_reflectance("#bda287")
+sheet.ground = cool + fibres[:, :, None] * (warm - cool)  # a colour for each pixel
+```
+
+A paper's colour is the same all over (`Sheet.ground`, its spectrum),
+unless the sheet is given a spectrum for each pixel: a rag paper whose
+fibres are of several colours (`examples/fusain/conte.py`). What lies on it,
+and the ink in it, are seen over the colour of their own pixel.
 
 ## Speed on a processor with AVX-512
 

@@ -7,7 +7,16 @@ import numpy as np
 import pytest
 
 from murex import spectral as sp
-from murex.fusain import Sheet, Smudger, charcoal, crayons, pastels, pencils, tools
+from murex.fusain import (
+    Sheet,
+    Smudger,
+    charcoal,
+    crayons,
+    papers,
+    pastels,
+    pencils,
+    tools,
+)
 from murex.fusain import _engine as eng
 from murex.fusain._engine import CARRIED, IC, IP
 from murex.fusain.sheet import IS, IV, IW, N
@@ -727,3 +736,145 @@ def test_a_smudger_checks_what_it_is_given():
     with pytest.raises(ValueError, match="pressure must be finite"):
         sheet.rub(INNER, stump, float("nan"))
     assert np.array_equal(before, sheet.pigment()) and stump.load == 0.0
+
+
+# --------------------------------------------------------------------------
+# a tool that touches with part of its face
+
+
+def _onto_bare(face: float) -> tuple[float, float, float, float]:
+    """A stump loaded on a patch of 6B, passed over bare paper touching with
+    ``face`` of its face: the volume on the sheet and on the tool before the
+    pass, and after it."""
+    sheet, held, _ = _loaded()
+    before = (_total(sheet), held.load)
+    sheet.smudge([(200, 100), (450, 100)], held, 0.6, face=face)
+    return (*before, _total(sheet), held.load)
+
+
+def test_a_tool_touching_with_part_of_its_face_lays_less_and_keeps_the_rest():
+    on_sheet, load, laid_whole, kept_whole = _onto_bare(1.0)
+    _, _, laid_part, kept_part = _onto_bare(0.25)
+    given_whole, given_part = load - kept_whole, load - kept_part
+    assert given_whole > 0 and 0 < given_part < 0.5 * given_whole
+    # what was not on the face that touches is all still on it
+    assert kept_part >= 0.75 * load * (1 - 1e-9)
+    # nothing is lost or made: what left the tool is on the sheet
+    for laid, kept in ((laid_whole, kept_whole), (laid_part, kept_part)):
+        assert laid + kept == pytest.approx(on_sheet + load, rel=1e-6)
+
+
+@pytest.mark.parametrize("face", [0.0, -0.1, 1.5, float("nan")])
+def test_a_smudge_checks_its_face(face):
+    sheet = Sheet(40, 20, seed=1)
+    with pytest.raises(ValueError, match="face"):
+        sheet.smudge([(5, 10), (35, 10)], Smudger(tools.CHAMOIS), face=face)
+
+
+# --------------------------------------------------------------------------
+# a soft pad held lightly: a rim that fades, a face that rides the tooth
+
+
+def _chamois_onto_bare(pressure: float, **changes) -> tuple[Sheet, float, float]:
+    """A chamois loaded on a patch of soft red pastel, then passed once
+    across bare paper at ``pressure``: the sheet, and the volume on the sheet
+    and on the tool before that pass."""
+    sheet = Sheet(400, 160, paper=papers.CHARCOAL, seed=5)
+    sheet.shade((10, 10, 110, 150), pastels.soft("#a8492f"), 0.8, 8.0, angle=30)
+    held = Smudger(tools.CHAMOIS.with_(**changes), width=40)
+    sheet.rub((15, 15, 105, 145), held, 0.6)
+    before = _total(sheet) + held.load
+    sheet.smudge([(150, 80), (390, 80)], held, pressure)
+    return sheet, before, _total(sheet) + held.load
+
+
+def _laid(sheet) -> np.ndarray:
+    """The volume on each pixel of the bare part of the sheet."""
+    return sheet.pigment()[50:110, 170:370]
+
+
+@pytest.mark.parametrize("changes", [{}, {"rim": 1.0}, {"reach": 0.5}])
+def test_a_soft_or_light_pad_loses_nothing(changes):
+    _, before, after = _chamois_onto_bare(0.3, **changes)
+    assert after == pytest.approx(before, rel=1e-6)
+
+
+def test_a_pad_held_lightly_lays_on_the_peaks_of_the_tooth():
+    """Riding the tooth, a loaded pad tones the peaks and hardly the
+    valleys; the lighter it is held, the more so. One that reaches all of
+    the tooth tones them alike."""
+
+    def contrast(pressure, **changes):
+        sheet, _, _ = _chamois_onto_bare(pressure, **changes)
+        laid, tooth = _laid(sheet), sheet.tooth[50:110, 170:370]
+        peaks, valleys = (
+            tooth > np.quantile(tooth, 0.7),
+            tooth < np.quantile(tooth, 0.3),
+        )
+        return laid[peaks].mean() / (laid[valleys].mean() + 1e-9)
+
+    even = contrast(0.3)
+    light, firm = contrast(0.15, reach=0.5), contrast(0.6, reach=0.5)
+    assert even < 1.3
+    assert light > 2.0 * even and light > firm > even
+    # the further down its face reaches, the more of the valleys it tones,
+    # and one that reaches far below them tones them as one that reaches all
+    shallow, deep, deepest = (contrast(0.3, reach=r) for r in (0.5, 1.5, 50.0))
+    assert shallow > deep > 1.1 * even
+    assert deepest == pytest.approx(even, rel=0.02)
+
+
+def test_a_soft_rim_fades_to_nothing_at_its_edge():
+    """Across the pass (40 wide, rows 60 to 100), a pad with a soft rim lays
+    less on the outer quarter of its width, against its middle, than a firm
+    one does (measured: two thirds as much)."""
+
+    def outer(**changes):
+        sheet, _, _ = _chamois_onto_bare(0.3, **changes)
+        profile = sheet.pigment()[:, 200:360].mean(axis=1)
+        return profile[60:70].mean() / profile[75:85].mean()
+
+    assert outer(rim=1.0) < 0.8 * outer()
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [({"rim": 0.0}, "rim"), ({"rim": 1.5}, "rim"), ({"reach": 0.0}, "reach")],
+)
+def test_a_tool_checks_its_rim_and_reach(changes, message):
+    with pytest.raises(ValueError, match=message):
+        tools.CHAMOIS.with_(**changes)
+
+
+def test_a_tool_is_rounded_off_at_its_rim_as_a_tip_is_by_default():
+    assert tools.STUMP.rim == eng.RIM and tools.STUMP.reach == float("inf")
+
+
+def test_a_tool_touching_with_part_of_its_face_holds_no_more_than_it_can():
+    """The share of a stump that touches has that share of its room: rubbed
+    for long in a dark tone with half its face, it fills as one rubbed with
+    all of it does, and no further."""
+
+    def filled(face):
+        sheet, _ = _toned(pencils.B8, area=(20, 20, 380, 180))
+        held = Smudger(tools.STUMP)
+        for _ in range(40):
+            sheet.smudge([(60, 100), (340, 100)], held, 0.9, face=face)
+        return held.load
+
+    whole = filled(1.0)
+    assert filled(0.5) <= whole * (1 + 1e-6)
+
+
+def test_a_pad_held_lightly_rides_over_a_groove():
+    """A groove pressed into the paper stays bare under a loaded pad passed
+    lightly over it, as under a broad tip: the white line of an indented
+    drawing. The paper either side of it is toned."""
+    sheet = Sheet(400, 160, paper=papers.CHARCOAL, seed=5)
+    sheet.indent([(150, 80), (390, 80)], pressure=1.0, width=4)
+    sheet.shade((10, 10, 110, 150), pastels.soft("#a8492f"), 0.8, 8.0, angle=30)
+    held = Smudger(tools.CHAMOIS.with_(reach=0.5), width=40)
+    sheet.rub((15, 15, 105, 145), held, 0.6)
+    sheet.smudge([(150, 80), (390, 80)], held, 0.15)
+    laid = sheet.pigment()[:, 180:360].mean(axis=1)
+    assert laid[79:81].max() < 0.2 * laid[[70, 71, 89, 90]].mean()

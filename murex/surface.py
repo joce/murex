@@ -724,7 +724,7 @@ class Surface:
         layers = self._ensure_layers()
         for c in range(len(mt.CLASSES)):
             if carried[c].any():
-                layers.suspended_of(c)
+                layers.suspended_of(c, carried[c])
         layers.place(tiles)
         for first in range(0, len(tiles), _COPIED):
             some = tiles[first : first + _COPIED]
@@ -872,7 +872,7 @@ class Surface:
         with the water of a pixel still wet."""
         if self.layers is None:
             return 0.0
-        return self._pigment_in([self.layers.soaked, self.layers.stain])
+        return self._pigment_in([*self.layers.fibre_packs(), self.layers.stain])
 
     @property
     def pigment_strata(self) -> float:
@@ -988,7 +988,7 @@ class Surface:
             layers = self._ensure_layers()
             for c in range(len(mt.CLASSES)):
                 if carried[c].any():
-                    layers.suspended_of(c)
+                    layers.suspended_of(c, carried[c])
         if layers is not None and not layers.wet_classes():
             layers = None
         if layers is not None:
@@ -1174,7 +1174,9 @@ class Surface:
                 if loosened[:, c, mt.IV].any() or (
                     carried is not None and carried[c].any()
                 ):
-                    layers.suspended_of(c)
+                    layers.suspended_of(c, loosened[:, c])
+                    if carried is not None:
+                        layers.suspended_of(c, carried[c])
             at = layers.wet.at(rows, cols)
             for c in layers.wet_classes():
                 M, D = layers.suspended[c], layers.settled[c]
@@ -1201,9 +1203,8 @@ class Surface:
                 M[at] = held
                 D[at] = D[at] + settled
                 if into.any():
-                    soaked = layers.soaked
-                    assert soaked is not None
-                    soaked[at] = soaked[at] + into
+                    fibres = layers.fibres_of(c)
+                    fibres[at] = fibres[at] + into
                 matter[c] = np.sum(net, axis=0)
                 books[1] += give * brings[mt.IV] - net[:, mt.IV]
             # (and the top stratum under what stands softens over the second
@@ -1325,7 +1326,7 @@ class Surface:
             _flow.exchange_pixels(
                 suspended,
                 settled,
-                layers.soaked,
+                layers.fibres_of(c),
                 *args,
                 taken[placed],
                 self._standing,
@@ -1671,7 +1672,8 @@ class _Layers:
     (:data:`murex.matter.CLASSES`), the matter suspended in the water and
     what has settled on the paper and is still wet, each (places, TILE,
     TILE, WET_PACK) or None until that class is laid; and what the fibres
-    have taken with the water of a pixel still wet (``soaked``).
+    have taken with the water of a pixel still wet (``soaked``, and for the
+    classes that run in it, ``running``: see :attr:`running`).
 
     What stays, float32 (it changes once, when a pixel dries), over every
     tile where matter has dried or a tool has touched (``held``): the
@@ -1697,6 +1699,7 @@ class _Layers:
         self._parts = [_Levels(self.held, f"part{c}", mt.WET_PACK) for c in _PARTS]
         self.buried_volume = 0.0
         self._classes = [False] * len(mt.CLASSES)
+        self._runs = [False] * len(mt.CLASSES)
         self._has_buried = False
 
     # -- the arrays --------------------------------------------------------
@@ -1712,6 +1715,30 @@ class _Layers:
     @property
     def soaked(self) -> np.ndarray | None:
         return self.wet.arrays.get("soaked")
+
+    @property
+    def running(self) -> list[np.ndarray | None]:
+        """What the fibres' water holds of each class that runs in it (matter
+        with RUN), carried as it wicks, or None where no such matter was
+        laid: what goes into the fibres of that class goes here, not into
+        ``soaked``."""
+        return [
+            self.wet.arrays.get(f"running{c}") if self._runs[c] else None
+            for c in range(len(mt.CLASSES))
+        ]
+
+    def fibres_of(self, c: int) -> np.ndarray:
+        """Where what class ``c`` gives the fibres goes: its running pack, or
+        ``soaked``."""
+        a = self.running[c]
+        if a is None:
+            a = self.soaked
+        assert a is not None
+        return a
+
+    def fibre_packs(self) -> list[np.ndarray]:
+        """``soaked`` and every running pack: what the fibres' water holds."""
+        return [a for a in [self.soaked, *self.running] if a is not None]
 
     def _wet_of(self, what: str, c: int) -> np.ndarray | None:
         return self.wet.arrays.get(f"{what}{c}") if self._classes[c] else None
@@ -1766,14 +1793,23 @@ class _Layers:
         self._has_buried = True
         return self.held.array("buried", (3, sp.N_BANDS), np.float32, _lets_all_through)
 
-    def suspended_of(self, c: int) -> np.ndarray:
+    def suspended_of(self, c: int, comes: np.ndarray | None = None) -> np.ndarray:
         """The suspended matter of class ``c``, made if there was none (with
-        what settles of it, and what the fibres take)."""
+        what settles of it, and what the fibres take); and, if what
+        ``comes`` (packs of class ``c``) holds matter that runs in the
+        fibres' water, its running pack."""
         if not self._classes[c]:
             self._classes[c] = True
             for what in ("suspended", "settled"):
                 self.wet.array(f"{what}{c}", (mt.WET_PACK,), np.float64)
             self.wet.array("soaked", (mt.WET_PACK,), np.float64)
+        if (
+            not self._runs[c]
+            and comes is not None
+            and (np.asarray(comes)[..., mt.IRUN] > 0.0).any()
+        ):
+            self._runs[c] = True
+            self.wet.array(f"running{c}", (mt.WET_PACK,), np.float64)
         return self.wet.arrays[f"suspended{c}"]
 
     def wet_classes(self) -> list[int]:
@@ -2397,6 +2433,12 @@ class _Work:
             self._soften(dt)
         if (self.gather(w) > 0.0).any():
             self._wick(dt)
+            if self.layers is not None and any(
+                a is not None for a in self.layers.running
+            ):
+                # (what the wicking carried onto paper that dries again in
+                # the step is laid there as it dries)
+                was_wet |= self.gather(w) > 0.0
         if rate > 0.0:
             self._evaporate(dt, rate)
         # the heavy pigment slides into the hollows; where a pixel dried,
@@ -2435,7 +2477,7 @@ class _Work:
         suspended, settled, soaked = (
             layers.suspended[c],
             layers.settled[c],
-            layers.soaked,
+            layers.fibres_of(c),
         )
         assert suspended is not None and settled is not None and soaked is not None
         return suspended, settled, soaked
@@ -2892,10 +2934,38 @@ class _Work:
         of each: see :data:`WICK_COURANT`)."""
         area, st = self.area, self.statics
         rows, cols = 5, 9
+        running = [] if self.layers is None else self.layers.running
+        running = [a for a in running if a is not None]
+        before = self.room("wicked") if running else self.w
+        if running:
+            self.scatter(before, self.gather(self.w))
         self.k.wick_rows(self.w, st.cap, st.wick_x, dt, WICK_POWER, area.lines, rows)
+        if running:
+            self._carry_in_fibres(running, before, "rows")
+            self.scatter(before, self.gather(self.w))
         self.k.wick_columns(
             self.w, st.cap, st.wick_y, dt, WICK_POWER, area.chunks, cols
         )
+        if running:
+            self._carry_in_fibres(running, before, "columns")
+
+    def _carry_in_fibres(self, running, before, along: str) -> None:
+        """What the fibres' water holds of the classes that run in it goes
+        with the water a sweep of the wicking moved (``before`` it), each
+        pixel's at its share that runs (``murex._flow.fibre_rows``)."""
+        area, layers = self.area, self.layers
+        assert layers is not None
+        slot = layers.wet.slot
+        if along == "rows":
+            faces = self.room("wick x", cols=1)
+            self.k.wick_faces_rows(before, self.w, area.lines, faces)
+            for M in running:
+                self.k.fibre_rows(M, slot, self.w, faces, area.lines, 4)
+        else:
+            faces = self.room("wick y", rows=1)
+            self.k.wick_faces_columns(before, self.w, area.chunks, faces)
+            for M in running:
+                self.k.fibre_columns(M, slot, self.w, faces, area.chunks, 5)
 
     def _evaporate(self, dt: float, rate: float) -> None:
         """The water evaporates, the edge of the wet area the faster."""
@@ -2981,9 +3051,9 @@ def _dry_batch(layers: _Layers, rows, cols, classes: list[int]) -> None:
             assert kept is not None
             new[:, c] += kept[at][:, : mt.SHARED_PACK]
             kept[at] = 0.0
-    if layers.soaked is not None:
-        soaked = layers.soaked[at][:, : mt.SHARED_PACK]
-        layers.soaked[at] = 0.0
+    for fibres in layers.fibre_packs():
+        soaked = fibres[at][:, : mt.SHARED_PACK]
+        fibres[at] = 0.0
         stain = layers.stain[held]
         stain[:, : mt.SHARED_PACK] += soaked.astype(np.float32)
         layers.stain[held] = stain
@@ -3088,7 +3158,7 @@ def _lift_batch(s: Surface, layers: _Layers, rows, cols, share, into=None) -> No
     for c in range(len(mt.CLASSES)):
         if not (moved[:, c, mt.IV] > 0.0).any():
             continue
-        layers.suspended_of(c)
+        layers.suspended_of(c, moved[:, c])
         layers.wet.place(tiles)
         M = layers.suspended[c]
         assert M is not None
