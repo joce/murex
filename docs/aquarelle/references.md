@@ -30,7 +30,7 @@ opened from the session that gathered them.
   paper in `references/papers/`; the core pigments' spectra taken out of
   both as plain CSV by `tools/aquarelle/extract_spectra.py`; the revigo
   oil-paint data (CC0).
-- `references/photos/`: 25 photographs and scans (CC0, public domain, CC BY
+- `references/photos/`: 26 photographs and scans (CC0, public domain, CC BY
   and CC BY-SA), each with its entry below.
 
 PDFs, images, the spectral library and Cosentino's archive (`*.pdf`,
@@ -1370,6 +1370,15 @@ Notes on how they were obtained:
 - Licence: Public domain artwork, Met Open Access image, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 - Shows: an opening of the album, each leaf 19.7 x 15.2 cm, ink wash on paper, 3841 x 2939 px, about 11 px/mm. Left: brush calligraphy in black ink, strokes with soft, slightly fuzzy edges where the ink crept into the paper's fibres; the laid lines of the paper are visible. Right: deer, pine and rocks in dry brush and pale ink washes. Slightly warm toned paper, even lighting.
 - Settles: 9 (ink on absorbent paper: edge softness and halo of a brush stroke at ~11 px/mm, stroke width; dry-brush ink texture); 7.
+
+#### 30-sargent-venice-wall-gate-reflections.jpg
+- Title: Venice (ca. 1903), John Singer Sargent; Met accession 50.130.37
+- Author: John Singer Sargent (artwork); photograph by The Metropolitan Museum of Art
+- Address: https://www.metmuseum.org/art/collection/search/12460 ; Original: https://images.metmuseum.org/CRDImages/ad/original/ap50.130.37.jpg
+- Read: 2026-12-06 (the object page says "Public Domain"; the Open Access API's record has `isPublicDomain: true`)
+- Licence: Public domain artwork, Met Open Access image, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/; https://www.metmuseum.org/openaccess). No attribution required; credit "The Metropolitan Museum of Art, Gift of Mrs. Francis Ormond, 1950" is customary.
+- Shows: the whole sheet, 25.1 x 35.1 cm, watercolour, gouache and graphite on white wove paper (paper maker not named). Kept at 1404 x 1011 px, 4 px/mm, made from the Met's original (2244 x 1616 px, about 6.4 px/mm) by a Lanczos resize, JPEG quality 92. Two walls on a canal, seen square on: on the left a wall in warm ochre washes with a tall dark arched water gate (brown-black, violet down its right side, its stone jambs left as paper) and an orange panel beside it; on the right a wall in a granulating violet-grey wash with teal shutters, a dark doorway and an orange lamp. Below, the water in broad wet washes of olive, teal, ochre and blue-black with slivers of paper between them; a few opaque lights (gouache) in the lower right. Even museum lighting, colour usable.
+- Settles: nothing of the model. It is the sheet `examples/aquarelle/sargent_venice.py` copies, and what that copy is measured against (value masses, colour by region, where edges are hard and where lost); also 3 (wet-in-wet: the water), 5 (granulation: the right wall) and 2 (the pooled rim of the gate).
 
 #### 01-ultramarine-granulating-vs-concentrated.png
 - Title: File:Bleu outremer, granulant à droite, concentré à gauche.png ("Ultramarine blue, granular on the right, concentrated on the left")
