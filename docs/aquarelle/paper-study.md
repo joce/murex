@@ -185,6 +185,68 @@ front had little effect on the resemblance in this passage. [Sargent's
 
 ![The same reflection before and after the change, with the absolute RGB difference amplified twelve times](study/reflection-flow-detail.png)
 
+## The dry-brush ripple
+
+Three overlapping brush passes make the small grey ripple to the left of
+the dark reflection. We took its central pass out of the painting and drew
+it on a blank sheet of the study's fine cold-pressed paper. It is a 3.97 mm
+round, drawn at 105 mm/s with varying pressure. Path, pressure, pigment
+mixture, tooth and seed were held fixed at 8 px/mm. The damp sheet received
+a 0.15 mm layer of clear water 900 s before the mark. It still held 16.12 µL
+in the fibres when the brush came down. There was no standing film.
+
+The swatches below vary the water carried by the brush while keeping its
+initial pigment amount fixed. Reducing the water concentrates the paint.
+Pictures are matte at both times. The bare fraction counts pixels with zero
+pigment anywhere on or in the sheet, within the same 1.2 mm central strip
+of the stroke. The visible area counts pixels over the whole mark differing
+by at least 8 levels in one 8-bit sRGB channel from an undosed sheet at
+the same stage. Faint pigment can therefore count as paint in the strip
+even where the colour looks close to the paper.
+
+![The ripple at four brush water levels on dry and damp paper, at brush lift and after drying](study/ripple-stages.png)
+
+| Brush water | Initially dry, bare at lift / dry | Initially damp, bare at lift / dry |
+| ---: | ---: | ---: |
+| 88% | 0 / 0% | 0 / 0% |
+| 20% | 0 / 0% | 0 / 0% |
+| 10% | 4.8 / 4.8% | 2.2 / 2.2% |
+| 4% | 25.8 / 25.8% | 40.9 / 41.3% |
+
+On the previous brush the dry 10% and 4% marks both painted the entire
+strip. The revised dry brush skips some hollows as soon as it passes. At
+4% its visible area on dry paper was 27.8 mm² both at lift and when dry.
+On damp paper its mark was much fainter and covered 16.1 mm² at both times.
+The wetter 88% control on damp paper spread from 52.2 to 75.4 mm² as it
+dried. The dry-brush settings and these fractions describe this particular
+stroke. In Sargent's *Man and Pool*, the upper brown wash has passages of
+exposed paper beside more continuous paint. [Dry-brush reference](references.md#10-sargent-man-and-pool-drybrush-wet-in-wetjpg)
+
+The full reflection below uses the same drawing, paper and pigments before
+and after. The three passes previously started at 75%, 88% and 58% water.
+For the revised painting we dipped each brush to 10% from the same paint
+well, so each also started with less pigment. The result is paler and more
+broken near the tip. Sargent's ripple is wider at the right and its lower
+edge has deeper, less regular openings. The museum image was used for
+comparison only. [National Gallery of Art collection record](https://www.nga.gov/artworks/184332-ponte-panada-fondamenta-nuove-venice)
+
+![Sargent, the previous hand-painted reflection and the revision with less water, with enlargements of the marked ripple](study/sargent-dry-brush.png)
+
+To isolate the brush change, we also ran both versions with identical
+handling. In the marked 160 × 49 px crop, mean colour error against the
+museum image was 10.16 ΔE76 for both brushes with the original water levels.
+Dipping to 10% from the same well gave 9.42 on the previous brush and 9.34
+on the revised brush. Most of the change in that painting comes from the
+lighter charge. Keeping the original pigment amount with 10% water on the
+revised brush gave a much darker core and an error of 10.90. The low-water
+swatch and the enlarged painting show where the brush itself skips paper.
+
+![Three brush loadings on the previous and revised brush, with the same painting beneath](study/sargent-ripple-controls.png)
+
+From the checkout, run `uv run python tools/aquarelle/ripple_study.py OUT`.
+This produces matte PNGs at lift and dry, a CSV of water, pigment and
+optical measurements, and a 10% control dipped from the original paint well.
+
 ## The missing Arches measurement
 
 The Arches study followed coloured splashes dropped from a height onto
