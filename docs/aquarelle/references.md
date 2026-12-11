@@ -1,6 +1,6 @@
 # References for the wet media
 
-<!-- cspell:ignore asadi bohren chinaink flinn indianink talens colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer lekner Lyubavin openstax patil revigo Swchuck twomey walji webexhibits -->
+<!-- cspell:ignore ahvenainen Bico Quéré asadi bohren chinaink flinn indianink talens colonygums Cosentino dryingshift eclecticlight etoolbox evap gumarabic IAPWS IFAC krainer lekner Lyubavin openstax patil revigo Swchuck twomey walji webexhibits -->
 
 The register of what `murex.aquarelle` is judged against (`murex-cjx.11`).
 The owner has no wet media to paint swatches with, so these replace them:
@@ -75,7 +75,7 @@ The behaviours are those of `design.md` ("What aquarelle has to get right").
 | 6 | Staining and lifting | | the table under Ratings; wn-inks-guide, talens-indianink, golden-watercolor-effects and the makers of acrylic inks (waterproof inks); cameo-chinaink (sumi) | 11 (lifting, as read) |
 | 7 | Glazing | deborah2022 (four thicknesses over paper); revigo (K and S, oil) | | 20 |
 | 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry); iapws_water, handprint_attributes, gumarabic_reviews (indices); saunderson1942, lekner1988 (the surface), twomey1986, bohren1983 (scattering) | | |
-| 9 | The paper drinks | walji2016, das2019, krainer2018, wu2016xuan | | 06, 27 |
+| 9 | The paper drinks | walji2016, das2019, krainer2018, wu2016xuan, shi2022paper, bico2003 | | 06, 27 |
 | 10 | Dry brush | eclecticlight2015 (a brush near the end of its charge parts into clumps) | | 10, 21 |
 | 11 | Lines of ink | wu2016xuan (ink on xuan), uchiyama2010 (sumi's rise and fringe), flinn2016dyes (Rf of dyes) | | 18, 19, 08, 28, 29; 07 and 15 (chromatography) |
 | 12 | Markers | | | 24 (alcohol), 15 |
@@ -228,6 +228,65 @@ Gathered 2026-11-28. Every number below was read in the source named, at the pla
 - Proposed test: a 50 uL drop on dry 300 g/m2 paper at 22 C and 35% RH should take of order 2500 s to dry and leave a ring with every pigment; dropped on paper in its damp, dull stage it should grow dendrites around a ring, while on glossy wet paper it should spread into soft radial tips; a fine quinacridone should thicken its ring with concentration, a coarse ultramarine should not.
 
 ### Wicking in paper
+
+The [paper study](paper-study.md) compares drop footprints, the dry pigment
+and water uptake on Murex papers with the evidence below.
+
+#### shi2022paper
+
+Shi et al., *China Pulp & Paper* 41(6) (2022). Table 2 identifies the six
+commercial sheets by origin, weight and finish. Samples 2, 3 and 4 are 300 g/m²
+cold-pressed. Figure 2 puts all six between 16 and 24 g/m² in the Cobb60 test.
+This is a range across papers. The reported result is the mass gained per area
+after exposure to water, draining and blotting. The comparison with a flooded
+simulation also needs a way to remove surface water. [Study and methods](https://doi.org/10.11980/j.issn.0254-508X.2022.06.008)
+
+In the contact-angle test the authors diluted 2 g of gum-arabic solution to
+20 g and recorded angles at 0, 10, 20 and 30 minutes. Table 5 gives dried gum
+areas of 3.87, 3.68 and 5.59 mm² on samples 2, 3 and 6. In a separate
+through-sheet test the first two took up water faster than the sixth (Fig. 3).
+A deposit can cover a smaller area on a sheet that water enters more readily.
+The sheet brands, a drop volume for this test and paired visible-front and
+mass measurements on Arches are missing. [Tables and figures](https://www.zzqklm.com/w/hxlw/30724.html)
+
+#### baron2016
+
+D. Baron, H. Su and A. Vaidya, *Splash Dynamics of Paint on Dry, Wet, and
+Cooled Surfaces*, *Fluids* 1, 12 (2016). The authors sponged both sides of
+140 lb Arches rough and cold-pressed sheets and 90 lb Canson, drained them and
+waited a few minutes. Their dropper delivered about 40 µL and their straw
+about 180 µL from 6 or 12 inches. The paints were Winsor & Newton Permanent
+Rose, Prussian Blue and Sepia. Figures 4–5 show the coloured mark over time.
+Its effective diameter is its greatest width. Impact, freezing in some trials
+and the unmeasured prewetting dose matter when comparing with a mark laid by
+a brush. The clear-water front and retained mass were not tracked together.
+[Methods and figures](https://doi.org/10.3390/fluids1020012)
+
+#### bico2003
+
+J. Bico and D. Quéré, *Precursors of impregnation* (2003), Fig. 1. On an
+edge-fed strip of Whatman No. 4, the authors simultaneously tracked the
+visible front and weighed the strip. They inferred a length from the absorbed mass and the liquid volume per unit
+length of fully wetted strip. The visible front advanced ahead of that length. Their liquid was silicone oil. For Arches the
+test needs water, one definition of the visible front, an evaporation control
+and simultaneous or matched distance and mass curves with uncertainty.
+One set of paper parameters should predict both. [Figure 1](https://web.mit.edu/nnf/people/jbico/bico03.pdf#page=2)
+
+#### ahvenainen2025
+
+P. Ahvenainen et al., *Carbohydrate Polymers* 370, 124362 (2025). Time-resolved
+X-ray scattering during water uptake in paper showed two responses attributed
+to water inside fibre walls and between fibres. This supports measuring more
+than one observable in the strip test. Its time constants belong to the papers
+and length scales studied. [Paper and abstract](https://doi.org/10.1016/j.carbpol.2025.124362)
+
+#### dias2023
+
+P. A. N. Dias, R. J. Rodrigues and M. S. Reis (2023) recovered the dominant
+surface fibre direction from raking-light photographs, including after known
+rotations. Compare the direction on the same side of an artist's sheet with
+the major axes of replicate drops to determine whether it predicts wicking.
+[Method and validation](https://doi.org/10.1016/j.chemolab.2023.104761)
 
 #### walji2016
 - Citation: N. Walji, B. D. MacDonald, "Influence of Geometry and Surrounding Conditions on Fluid Flow in Paper-Based Devices", Micromachines 7(5), 73 (2016). DOI 10.3390/mi7050073
