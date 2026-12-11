@@ -1,0 +1,154 @@
+# Where a watercolour wash spreads and where its pigment dries
+
+A round ultramarine wash dried 10 mm wide on dry cold-pressed paper and about
+21 mm wide when the same sheet was prewetted. The most conspicuous failure
+came between those cases. On damp paper the simulated wash grew four straight
+sides within seconds. Making the flow take smaller steps largely removed the
+square. This matters for calibration because the apparent spread can change
+substantially while every paper parameter stays fixed.
+
+![The same round drop at release, after 30 seconds and dry on four starting surfaces](study/wash-stages.png)
+
+<!-- cspell:ignore prewet prewetted prewetting undosed González Gutiérrez -->
+
+## A drop and a clear-water control
+
+The experimental reference is González-Gutiérrez et al. Their drops were
+50 µL on 300 g/m² cold-pressed Fabriano, 25% cotton, at 22 °C and 35%
+relative humidity. They suspended pigment powders in water. Figure 5 shows
+large blue particles spreading into a puddle, leaving a centre and halo in
+surface cavities, and making a relatively compact stain when water remained
+chiefly in the fibres. The authors soaked their sheets vertically for three
+minutes. Sheet side and contact diameter for each photographed drop were
+unavailable. [Methods and figures](https://arxiv.org/html/1909.09098)
+
+In Murex a flat sheet received 50 µL of clear water or the same volume
+carrying ultramarine at load 0.55. A parabolic deposit started 10 mm across.
+For the wet cases, a 22 mm disk received a 0.15 mm layer of water beforehand.
+A second sheet of the same seed received only the initial prewetting. These
+are chosen starting conditions. The preset represents generic cold-pressed
+paper. Air temperature and humidity match the experiment. Air speed was zero.
+
+Water spans below use the horizontal and vertical extent of pixels carrying at
+least 0.01 mm of standing plus absorbed water. On prewetted sheets the
+**added-water** span subtracts the matching undosed sheet at the same time.
+The colour boundary is a 0.03 change in any matte sRGB channel from the bare
+sheet. Pigment and clear water can travel different distances. Fibre water is
+the total volume held across the sheet, including the prewetting. Times run
+from the second dose. Values below use seed 31 and 8 px/mm.
+
+| Starting paper | Time | Added-water span, mm | Colour span, mm | Fibre water, µL |
+| --- | ---: | ---: | ---: | ---: |
+| Dry | 0 s | 10 × 10 | 10 × 10 | 0.0 |
+| Dry | 30 s | 10 × 10 | 10 × 10 | 2.8 |
+| Dry | 600 s | 9.5 × 9.5 | 10 × 10 | 11.5 |
+| Dry | 2490 s | 9.5 × 9.5 | 10 × 10 | 22.8 |
+| Dry | Once dry | 0 × 0 | 10 × 10 | 0.0 |
+| Glossy, 25 s prewet | 0 s | 10 × 10 | 10 × 10 | 12.7 |
+| Glossy | 30 s | 22 × 22 | 20.0 × 19.6 | 18.8 |
+| Glossy | 600 s | 22 × 22 | 20.2 × 20.4 | 63.2 |
+| Glossy | 2490 s | 19.6 × 19.6 | 20.6 × 20.5 | 20.9 |
+| Glossy | Once dry | 0 × 0 | 20.6 × 20.5 | 0.0 |
+
+The glossy mark dried about twice as wide across three seeds at 4 px/mm.
+Halving and doubling the colour threshold gave final widths of 21.4 and
+19.9 mm at 8 px/mm. Sheen was visible over at least 1 mm² through 600 s on
+the glossy trial and gone at 1200 s. On the initially dry sheet the bracket
+was 3000–3600 s. Sheen here means a difference of at least 2/255 in any
+sRGB channel between renders with and without gloss under an overhead light.
+The water threshold describes the simulation field. A camera measures a
+different signal.
+
+![The same 11 by 9 mm edge in the water field, the wet paint and the dry deposit](study/wet-dry-edge.png)
+
+## What the paper controls change
+
+On initially dry cold-pressed paper the fibres held 3.91 µL at 60 s
+(4 px/mm, seed 31). Raising only sizing from 0.9 to 1.0 lowered that to
+2.05 µL. Flattening only the tooth or halving only thickness both gave
+3.91 µL. The final glossy stain widths were 21.0 mm on the stock, harder-sized,
+flat, cloudy and isotropic variants, and 21.75 mm at half thickness.
+On dry unsized Xuan the water spanned 53.5 × 47.5 mm by 60 s, the colour
+17 × 17 mm, and the fibres held 41.7 µL. All trials kept the detected
+water footprint inside the sheet and reported zero runoff.
+
+A separate flooded-interior check kept 0.5 or 1 mm of water standing over
+a 16 mm square. At 45 s the central 4 mm square held 20.19 g/m² on
+hot-pressed and 44.47 g/m² on cold-pressed paper. Raising only the cold
+sheet's sizing to 1.0 gave 23.07 g/m², over three seeds and both depths.
+Shi et al. give a Cobb60 comparison band of 16–24 g/m² for watercolour paper.
+Their protocol drains, blots and weighs the sample. A wet interior and a
+blotted sheet are different measurements. This result identifies sizing as
+a candidate for a matched test. [Six-paper study](references.md#shi2022paper)
+
+At 2490 s the dry-start Murex drop retained 28.62 µL on the sheet, or 57%
+of its dose (60% at 4 px/mm). The Fabriano study gives 2490 s as the time
+to 1/e of the drop mass, about 37% remaining. Its methods also give roughly
+2500 s for complete evaporation. The comparison here uses the explicit
+mass criterion. The difference could involve contact area, evaporation or
+paper properties. The contact footprint in Murex was prescribed.
+
+## Where the edge departs from the reference
+
+With 900 s of prewetting, the model sheet held 25.3 µL in the fibres and
+had no standing water immediately before the drop. Its final stain was
+17.9 × 18.1 mm with the ordinary sampling schedule. The blue type III stain
+in Figure 5 of the Fabriano experiment is roughly 9–10 mm across by the
+printed scale. Its outline is compact. Figure 6 shows appreciable variation
+within each wetness class. The unknown initial contact diameter and different
+prewetting prevent a numerical paper fit from those photographs. The glossy
+Murex wash also lacks the narrow radial tips visible in the published puddle.
+
+A second run sampled the damp wash at 0, 2, 5, 10 and 30 s. Each run started
+from the same prepared sheet at its resolution. Only after placing the drop
+were the time-step limits changed together, as in the flow invariants.
+The last column is coloured area divided by the area of its bounding box.
+A filled circle gives about 0.785 and a square gives 1.
+
+| Scale | Step limits | Colour span at 2 s, mm | Colour span at 30 s, mm | Box filled at 30 s |
+| ---: | --- | ---: | ---: | ---: |
+| 4 px/mm | Ordinary | 19.5 × 19.5 | 22.0 × 21.75 | 75.4% |
+| 8 px/mm | Ordinary | 14.25 × 14.25 | 16.0 × 16.0 | 92.4% |
+| 8 px/mm | Halved | 19.25 × 19.25 | 21.75 × 21.5 | 75.5% |
+| 8 px/mm | Quartered | 21.625 × 21.5 | 21.75 × 21.5 | 75.6% |
+
+![A square-edged wash at ordinary step limits and rounder washes at half and quarter limits](study/damp-front.png)
+
+On the ordinary schedule at 8 px/mm the square also appeared with a second
+seed and with the tooth completely flat. The wet area reaches the straight
+sides before drying, so roughening the deposit cannot correct this case.
+Resolving the step sensitivity comes before fitting the damp front or
+drawing conclusions about fibre orientation. These runs do not isolate
+which step limit is responsible.
+
+## The missing Arches measurement
+
+The Arches study followed coloured splashes dropped from a height onto
+prewetted paper. Rod's edge-feed reference measured front and mass together
+on Whatman filter paper using silicone oil. We found no paired curves with
+uncertainty for water on the same side of 300 g/m² Arches hot- or cold-pressed
+paper. There is consequently no measured Arches fit here. [Arches splash
+trials](references.md#baron2016) · [Paired filter-paper measurement](references.md#bico2003)
+
+For such a comparison, record the visible front as a repeatable optical
+threshold against each strip's dry image. Record distance and mass gain at
+the same times, with an evaporation control, replicates and uncertainties.
+Compare both curves to one simulation using one set of paper parameters.
+Raking-light photographs can separately estimate surface fibre direction.
+Replicate drops on the same side can establish whether that axis predicts
+wicking. [Fibre orientation](references.md#dias2023) · [Uptake at different scales](references.md#ahvenainen2025)
+
+## Reproduce the measurements
+
+From the checkout with the development environment installed, these commands
+write a CSV for each condition and registered matte and water-mask PNGs.
+
+```shell
+uv run python tools/aquarelle/paper_study.py results --scale 8
+uv run python tools/aquarelle/paper_study.py results --scale 8 --delay 400 --medium paint
+uv run python tools/aquarelle/paper_study.py results --scale 8 --delay 900 --medium paint
+uv run python tools/aquarelle/paper_study.py results --scale 8 --delay 900 --medium paint --front-divisor 2
+```
+
+Use `--front-divisor 1` or `4` for the other early-front runs.
+`--paper` selects the controls and `--seed` varies the sheet.
