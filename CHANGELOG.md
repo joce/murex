@@ -347,6 +347,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A fast, lightly pressed watercolour brush can leave a broken stroke on
+  the peaks of the paper. A thirsty brush reaches paint held in the hollows
+  of a wet wash and lifts a lighter trace (murex-cjx.16).
 - A round wash spreading on damp paper keeps a rounded front with ordinary
   flow steps. Previously it could develop four straight sides and travel
   substantially less far than with finer steps (murex-cjx.20).

@@ -693,15 +693,93 @@ def test_a_small_dry_brush_rests_on_the_same_peaks():
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 4, 5, 7])
 def test_a_dry_brush_on_rough_paper_leaves_the_valleys_white(seed):
-    # (behaviour 10, no reference: a brush near the end of its charge
-    # touches only the peaks of the tooth about it, along the lanes of its
-    # hair; the model's at a wetness of 0.08 on rough paper, seeds 1 to 5
-    # and 7: valleys 0.00 touched, peaks 0.77, 0.74, 0.75, 0.81, 0.84,
-    # 0.56. Wet, it covers all: 1.00 and 1.00.)
+    # (behaviour 10, photo 10: a brush near the end of its charge touches
+    # the peaks along its clumps of hair; the model's at a wetness of 0.08
+    # on rough paper, seeds 1 to 5 and 7: valleys 0.00 touched, peaks
+    # 0.78, 0.68, 0.72, 0.80, 0.85, 0.48. Wet, it covers all.)
     valleys, peaks = _dry_brush(papers.ROUGH, 0.08, seed)
     assert valleys < 0.05 and peaks > 0.4
     valleys, peaks = _dry_brush(papers.ROUGH, 1.0, seed)
     assert valleys > 0.95 and peaks > 0.95
+
+
+def _skipped(paper, seed, wetness=0.1, pressure=0.5, speed=130):
+    """Bare fraction after one pass at fixed pigment charge on a 0.75 mm
+    wide strip inside its belly, and the darkness on the high and low tooth."""
+    surface = Surface(200, 80, paper, 8, seed, ROOM)
+    band = (slice(37, 43), slice(48, 150))
+    bare = surface.render(lighting=False)[band].mean(axis=2)
+    held = HeldBrush(Brush(width=4, length=14))
+    held.dip(palette.BURNT_SIENNA, load=0.14 / wetness, wetness=wetness)
+    paint(surface, held, [(3, 5), (22, 5)], pressure=pressure, speed=speed, seed=96)
+    surface.dry()
+    darkness = bare - surface.render(lighting=False)[band].mean(axis=2)
+    tooth = surface.tooth[band]
+    low, high = np.quantile(tooth, [0.25, 0.75])
+    return (
+        (_pigment(surface)[band] == 0).mean(),
+        darkness[tooth >= high].mean(),
+        darkness[tooth <= low].mean(),
+    )
+
+
+@pytest.mark.parametrize("seed", [7, 31, 83])
+def test_a_quick_dry_stroke_leaves_colour_on_the_high_grain_and_skips_hollows(seed):
+    # Photo 10 (Sargent, Man and Pool): there is both dark paint and
+    # exposed paper within a mark. Keep the pigment in the belly fixed:
+    # a faint but continuous mark also looks pale, yet skips no paper.
+    # The study's fine cold-pressed sheet and brush dimensions are estimates.
+    paper = papers.COLD_PRESSED.with_(grain=0.48, depth=1.14)
+    dry, _, _ = _skipped(paper, seed)
+    drier, high, low = _skipped(paper, seed, wetness=0.04)
+    slower, _, _ = _skipped(paper, seed, speed=40)
+    lighter, _, _ = _skipped(paper, seed, pressure=0.25)
+    rough, _, _ = _skipped(papers.ROUGH, seed)
+    smooth, _, _ = _skipped(papers.HOT_PRESSED, seed)
+    assert 0.1 < drier < 0.8 and high > max(0.15, 2 * low)
+    assert slower < dry < min(drier, lighter)
+    assert smooth < dry < rough
+
+
+@pytest.mark.parametrize("paper", [papers.COLD_PRESSED, papers.ROUGH])
+def test_a_thirsty_brush_reaches_the_wash_across_the_hollows(paper):
+    # A matched wash at the same time, controlling both the water dose
+    # and the time before lifting. Measure the *dry* lighter track, after
+    # any gloss of the disturbed water has gone. The contrast bounds are
+    # estimates; the Arches lift photographs are qualitative.
+    lifted, control = [Surface(144, 80, paper, 4, 31, ROOM) for _ in range(2)]
+    for sheet in (lifted, control):
+        lay_wash(sheet, palette.BURNT_SIENNA, depth=0.2, load=1)
+        sheet.wait(3)
+    held = HeldBrush(brushes.ROUND_12)
+    held.rinse(0.04)
+    for _ in range(3):
+        paint(lifted, held, [(5, 10), (30, 10)], pressure=0.3, speed=130, seed=96)
+    control.wait(lifted.time - control.time)
+    for sheet in (lifted, control):
+        sheet.dry()
+    difference = lifted.render(lighting=False) - control.render(lighting=False)
+    assert difference[37:43, 32:108].mean() > 0.06
+    assert held.pigment > 0
+    assert control.pigment_on_sheet - lifted.pigment_on_sheet == pytest.approx(
+        held.pigment, abs=1e-5
+    )
+
+
+@pytest.mark.parametrize(("depth", "wetness"), [(0.024, 0.04), (0.045, 0.1)])
+def test_a_shallow_wash_feeds_a_brush_that_is_thirstier(depth, wetness):
+    # Near equilibrium, faster exchange through a partly dry tuft must
+    # still take water from a wetter sheet. At either charge, using the
+    # clumps' wetness as the whole brush's driving head reversed the flux.
+    surface = Surface(144, 80, papers.COLD_PRESSED, 5, seed=47, air=ROOM)
+    lay_wash(surface, palette.ULTRAMARINE, depth=depth, load=0.5)
+    surface.wait(1)
+    held = HeldBrush(Brush(width=6, length=22))
+    held.rinse(wetness)
+    before = held.water
+    paint(surface, held, [(5, 8), (24, 8)], pressure=0.5, speed=115, seed=57)
+    assert held.water > before
+    assert held.pigment > 0
 
 
 def _dry_strokes(held: HeldBrush) -> list[np.ndarray]:
@@ -1491,6 +1569,22 @@ def test_the_slices_of_a_stroke_show_little_in_what_it_leaves(case):
         assert cut.water_laid - cut.water_taken == pytest.approx(given, rel=water)
 
 
+def test_a_dry_brush_crossing_rough_peaks_keeps_its_deposit_at_long_slices():
+    # One public stroke from the slice invariants. Choosing the nearest
+    # integer peak window changed the pigment it left by 0.42% as the
+    # slice moved; interpolating those heights gives 0.19%.
+    pigment = []
+    for every in (0.1, 0.3):
+        surface = Surface(144, 104, papers.ROUGH, seed=2, air=ROOM)
+        held = HeldBrush(brushes.ROUND_8)
+        held.dip(palette.BURNT_SIENNA, load=0.15 / 0.08, wetness=0.08)
+        paint(
+            surface, held, [(8.5, 13), (30, 13.75)], pressure=0.6, every=every, seed=1
+        )
+        pigment.append(surface.pigment_laid - surface.pigment_taken)
+    assert pigment[1] == pytest.approx(pigment[0], rel=SLICED["dry brush on rough"][2])
+
+
 #: The strokes stepped more and more finely: (paper, the brush's wetness).
 STEPPED = {
     "dry brush on rough": (papers.ROUGH, 0.08),
@@ -1649,7 +1743,7 @@ def test_a_sliver_of_a_step_past_a_point_of_the_path_sweeps_next_to_nothing(off)
         legs = np.diff(points, axis=0)
         lengths = np.hypot(legs[:, 0], legs[:, 1])
         along = np.concatenate([[0.0], np.cumsum(lengths)])
-        run = st._Contact(surface, held, float(along[-1]), 1, points)
+        run = st._Contact(surface, held, float(along[-1]), 1, st.SPEED)
         path = st._Path(points, along, legs, lengths, st._pressures(0.6))
         with surface._stroke():
             path.step(run, 8.0 + off, 10.0 + off, 0.01, 0.01)

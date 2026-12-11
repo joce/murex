@@ -23,6 +23,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Sequence
+from functools import lru_cache
 
 import numpy as np
 
@@ -99,7 +100,7 @@ def paint(
     seconds = length / px / speed
     slices = _count("slices", seconds / every, MOST_SLICES)
     steps = _count("steps", length / slices / step, MOST_STEPS // slices)
-    run = _Contact(surface, brush, length, seed, points)
+    run = _Contact(surface, brush, length, seed, speed)
     path_ = _Path(points, along, legs, lengths, pressures)
     lasts = seconds / slices / steps
     with surface._stroke():
@@ -136,7 +137,7 @@ def touch(
     every = _positive("every", every)
     pressure = bm._share("pressure", pressure)
     slices = _count("slices", seconds / every, MOST_SLICES)
-    run = _Contact(surface, brush, 0.0, seed, point[None, :])
+    run = _Contact(surface, brush, 0.0, seed, 0.0)
     down = np.array([0.0, 1.0])
     with surface._stroke():
         for _ in range(slices):
@@ -261,9 +262,15 @@ class _Contact:
     falls at each step, and what it gives and takes there."""
 
     def __init__(
-        self, surface: Surface, brush: HeldBrush, length_px: float, seed, points
+        self, surface: Surface, brush: HeldBrush, length_px: float, seed, speed: float
     ):
         self.s, self.b = surface, brush
+        # A shorter tuft has less length to bend down into the grain. At
+        # higher speed there is less time for the hairs to follow it.
+        free_length = min(max(brush.brush.length / bm.REFERENCE_LENGTH, 0.25), 2.0)
+        follows = free_length * (0.5 + SPEED / (SPEED + speed))
+        self.dry_reach = bm.DRY_REACH * follows
+        self.dry_ramp = bm.DRY_RAMP * follows
         spec = brush.brush
         px = surface.px_per_mm
         self.outline, self.aspect, _, _ = bm.SHAPES[spec.shape]
@@ -281,9 +288,23 @@ class _Contact:
             length_px + pad,
             rng,
         )
-        # (where on the sheet to find the tooth's peaks a dry brush rests on,
-        # set at each step: see sweep)
-        self.about = (0, surface.height, 0, surface.width)
+        # Neighbouring positions repeatedly read the same paper windows.
+        # Cache a few on this stroke; none are read for a wet brush.
+        side = 2 * max(whole_ceil(bm.PEAKS_ABOUT * px), 1) + 1
+
+        @lru_cache(maxsize=16)
+        def window_peak(y0, y1, x0, x1):
+            relief = surface.relief((slice(y0, y1), slice(x0, x1)))
+            return float(np.quantile(relief, bm.PEAKS))
+
+        def peak_at(cy, cx):
+            return window_peak(
+                *_span(cy - side // 2, side, surface.height),
+                *_span(cx - side // 2, side, surface.width),
+            )
+
+        self.peak_at = peak_at
+        self.centre = (0.0, 0.0)
 
     def sweep(
         self,
@@ -363,16 +384,9 @@ class _Contact:
             return
         rows, cols = yy[on], xx[on]
         e, cov = exposure[on], cover[on]
-        # (the paper about it, where it would rest on the tooth's peaks if it
-        # were dry: a square of PEAKS_ABOUT mm each way about the middle of
-        # the step, whatever its size, the part of the sheet nearest it
-        # where the square runs off the sheet; see _contact)
-        side = 2 * max(whole_ceil(bm.PEAKS_ABOUT * px), 1) + 1
-        cy, cx = (int(v) for v in np.floor(0.5 * (p0 + p1))[::-1])
-        self.about = (
-            *_span(cy - side // 2, side, s.height),
-            *_span(cx - side // 2, side, s.width),
-        )
+        # Window indices refer to pixel centres, half a pixel from the
+        # coordinates of the paper's corners.
+        self.centre = (0.5 * (p0[0] + p1[0] - 1.0), 0.5 * (p0[1] + p1[1] - 1.0))
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
         # (the paper as it is when the step begins; the step lasts ``lasts``
@@ -390,12 +404,26 @@ class _Contact:
         bridged = bridged * bridged * (3.0 - 2.0 * bridged)
         if bridged >= 1.0:
             return np.ones(rows.size)
-        y0, y1, x0, x1 = self.about
         s = self.s
-        peak = float(np.quantile(s.relief((slice(y0, y1), slice(x0, x1))), bm.PEAKS))
-        reach = bm.DRY_REACH * 2.0 * pressure + bm.WET_REACH * bridged
+        # The peak the tuft rests on varies continuously as it moves. A
+        # single window selected by rounding the centre jumps by a whole
+        # pixel, showing the cut of a fast dry stroke on rough paper.
+        x, y = self.centre
+        cx, cy = math.floor(x), math.floor(y)
+        u, v = x - cx, y - cy
+        peak = (
+            (1.0 - u) * (1.0 - v) * self.peak_at(cy, cx)
+            + u * (1.0 - v) * self.peak_at(cy, cx + 1)
+            + (1.0 - u) * v * self.peak_at(cy + 1, cx)
+            + u * v * self.peak_at(cy + 1, cx + 1)
+        )
+        # The thin film on a parted tuft can reach past the tips until it
+        # runs out. The hairs still touch when it is gone (an estimate).
+        spent = max(1.0 - wetness / bm.PARTED, 0.0)
+        tip = 1.0 - bm.TIP_FILM * spent * spent * (3.0 - 2.0 * spent)
+        reach = self.dry_reach * 2.0 * pressure * tip + bm.WET_REACH * bridged
         height = s.relief((rows, cols)) - (peak - reach)
-        peaks = np.clip(height / bm.DRY_RAMP + 0.5, 0.0, 1.0)
+        peaks = np.clip(height / self.dry_ramp + 0.5, 0.0, 1.0)
         s0, x0, ds, dx = self.hair_at
         n_s, n_x = self.hair.shape
         fs = np.clip((along - s0) / ds, 0.0, n_s - 1.001)
@@ -432,7 +460,20 @@ class _Contact:
 
         def flows(wetness):
             touch = self._contact(rows, cols, along, lat, pressure, wetness)
-            k = -np.expm1(-e * touch * bm.LAYS / bm.POOL)
+            rate = bm.LAYS
+            if wetness < bm.BRIDGED:
+                # Standing water reaches across the hollows. On the dry
+                # parts the water passes through fewer wet clumps, so the
+                # exchange where they touch is faster. Its direction still
+                # follows the difference in wetness of the brush and paper.
+                film = np.minimum(h / bm.POOL, 1.0)
+                flooded = film * film * (3.0 - 2.0 * film)
+                touch = touch + (1.0 - touch) * flooded
+                parted = 1.0 - wetness / bm.BRIDGED
+                rate = rate * (
+                    1.0 + (1.0 - flooded) * (1.0 / bm.DRY_HAIR - 1.0) * parted**2
+                )
+            k = -np.expm1(-e * touch * rate / bm.POOL)
             q = (wetness * squeeze - paper) * bm.POOL * k * cov
             give = np.maximum(q, 0.0)
             take = np.minimum(np.maximum(-q, 0.0), h)

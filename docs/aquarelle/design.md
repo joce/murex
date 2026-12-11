@@ -640,11 +640,17 @@ Where the design above left a choice, round 2 made it so
   scrub lift less (1.8 to 3.5%). Now the steps, from 2 px down to an
   eighth of a pixel, move a dry brush by 0.23% at most, a wet one by
   0.05% (as before) and a scrub's lift by 0.26%, less at each halving.
-- **Dry brush** is not a switch: as the brush's wetness falls from 0.3 to
-  0.1 its water stops bridging the tooth's hollows, and it reaches into the
-  tooth only 0.05 mm from its peaks at an ordinary pressure (twice at
-  full), along the lanes of its clumps (the shared hair field, 0.4 mm
-  apart in sable, 0.7 in synthetic).
+- **Dry brush.** As the brush's wetness falls from 0.3 to 0.1, the water
+  between its hairs ceases to bridge the hollows. At half pressure and
+  ordinary speed a size 12 round initially reaches 0.05 mm below the peaks.
+  Shorter hair, faster travel and loss of the last film at the tips reduce
+  that reach. Pigment transfers through the wet clumps that still touch
+  the grain (the shared hair field, 0.4 mm apart in sable, 0.7 in synthetic).
+  Where the brush is partly dry, exchange through those clumps is faster.
+  The difference in wetness between brush and sheet sets the direction.
+  Standing water can reach a thirsty tuft across hollows and carry pigment
+  back into the brush. The [ripple study](paper-study.md#the-dry-brush-ripple)
+  follows the stroke from contact to dryness.
 - **Time.** A stroke takes its length over the speed of the hand (50
   mm/s), cut in slices of at most 0.1 s, each in steps of at most 2 px
   (counts from ratios; a stroke that would need more than 100 000 slices
@@ -662,7 +668,10 @@ Where the design above left a choice, round 2 made it so
   far it opens the paper are ramps over a pixel. Its path and its steps lie on a grid of 1/1024 px, its pressure
   read along the path on that grid: moved by whole pixels, it is the same
   stroke to the bit. A dry brush rests on the highest 2% of the paper
-  within 8 mm of each step, whatever its size. The paper it opens to the
+  within 8 mm of each step, whatever its size. The brush interpolates
+  the peak heights of the four surrounding paper windows as its centre
+  moves across a pixel. This keeps a fast stroke on rough paper from
+  changing appreciably with the length of its steps. The paper it opens to the
   water around grows with each pass's exposure, so that how a stroke is
   cut does not decide whether its edge's last row opens.
 - **A trace does not shield.** Water works a dried wash to a depth of its

@@ -108,16 +108,23 @@ SCRUB = 0.4
 #: end of a charge "the body of the hairs splitting into clumps"; the
 #: shares are estimates about DISCHARGED).
 BRIDGED, PARTED = 0.3, 0.1
-#: A dry brush reaches DRY_REACH mm down into the tooth from its peaks at an
-#: ordinary pressure, twice that at full pressure, and touches the paper by
-#: a ramp over DRY_RAMP mm of it; as it is wetter, its water bridges the
-#: hollows: it reaches WET_REACH further once its hair holds together
-#: (estimates: the paper's relief is about 0.1 mm from hollow to bump on
-#: cold-pressed paper, 0.2 on rough, 0.01 on hot-pressed. At an ordinary
-#: pressure (0.6) a brush nearly spent, of any size, touches 13 to 27% of
-#: rough paper and none of its lowest 30%, and 32 to 67% of cold-pressed,
-#: a quarter to a half of its lowest 30% (at 0.3, none); it skips little
-#: on hot-pressed.)
+#: Once the hair parts, the remaining wet clumps can still give a coloured
+#: film where they touch (eclecticlight2015; photo 10 in the references).
+#: Where the contact is dry, only DRY_HAIR of the hairs conduct as the
+#: brush empties, an estimate: these exchange up to 1 / DRY_HAIR as fast.
+#: The increased rate falls quadratically to zero at BRIDGED. Sheet water
+#: reaching across the hollows brings the whole tuft back into exchange.
+DRY_HAIR = 0.25
+#: A dry brush reaches this far into the grain, mm at half pressure, across
+#: a ramp DRY_RAMP mm high. These are estimates for a size 12 at ordinary
+#: speed; its rigger has the same hair length. Short hair bends less, and
+#: a fast tuft has less time to follow the relief. Scale both lengths by
+#: hair length relative to the size 12 (bounded to 1/4..2, estimates) and
+#: by 0.5..1.5 from fast to stationary. TIP_FILM of the reach is supplied
+#: by the film on the tips, lost as PARTED of the belly empties; a wetter
+#: tuft can reach WET_REACH further across hollows. At BRIDGED its water
+#: spans the whole footprint.
+TIP_FILM = 0.65
 DRY_REACH = 0.05
 DRY_RAMP = 0.02
 WET_REACH = 0.3
