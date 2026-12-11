@@ -398,10 +398,11 @@ Where the model above left a choice, round 1 made it so
   the air or the tilt changes) to take about a quarter of any pixel's
   water: an aim, not a bound (a step of a bead breaking through took
   0.55). The water's part is tried first and cut into equal sub-steps where
-  the trial takes more than a tenth; they are not tried again (one took up
-  to 0.84 at 8 px/mm). Trying each and cutting it again until none took
-  more than a tenth would bring how much of a bead runs off to where it
-  converges, at 33 times the water's sweeps: not taken. The wicking moves
+  the trial takes more than a tenth. The cuts also follow the water arriving
+  in the first 0.05 mm of film on a receiving pixel. A newly wetted pixel
+  can pass water onward in the next sweep (murex-cjx.20). The tenth sizes
+  the preliminary cuts. Separate local bounds on loss and on the opening
+  of a dry edge refine them where needed. The wicking moves
   its front a quarter of a pixel a step at most, which sets the steps on
   xuan. How long the steps are, and so how a wait is cut, shows a little:
   with every limit halved three times over, granulation moves 0.6% on

@@ -296,6 +296,37 @@ def test_on_damp_paper_water_spreads_the_further_the_wetter():
     assert spread == sorted(spread) and spread[-1] > spread[1] > spread[0]
 
 
+@pytest.mark.parametrize(
+    "seed, coverage, spans",
+    [(31, 1.0, ((13, 17), (20, 24))), (7, 0.32, ((10, 12), (14, 18)))],
+)
+def test_a_round_wash_spreads_across_damp_paper(seed, coverage, spans):
+    # The paper study's 50 uL drop (gonzalez2019 dose and air). First lay the same
+    # amount of water on the whole patch or on a fraction of each pixel.
+    scale = 8
+    n = 32 * scale
+    y, x = (np.indices((n, n)) - (n - 1) / 2) / scale
+    radius = np.hypot(x, y)
+    patch = np.clip((11 - radius) * scale + 0.5, 0, 1)
+    drop = np.maximum(1 - (radius / 5) ** 2, 0)
+    sheet = Surface(n, n, papers.COLD_PRESSED, scale, seed, ROOM)
+    sheet.lay_water(0.15 / coverage, coverage * patch)
+    sheet.wait(900)
+    assert sheet.water_standing == 0
+    sheet.lay_water(50 * scale**2 / drop.sum(), drop)
+    # Spans enclose the refined runs at 0.1 and 2 s. The first wait catches
+    # the moving front before it meets the 22 mm rim. On partly wet paper
+    # it is still inside the rim at 2 s. Before the fix it grew four straight
+    # sides, filling about 90% of its box.
+    for seconds, (least, most) in zip((0.1, 1.9), spans, strict=True):
+        sheet.wait(seconds)
+        wet = sheet.standing >= 0.01
+        rows, cols = np.nonzero(wet)
+        size = np.array([np.ptp(rows) + 1, np.ptp(cols) + 1])
+        assert np.all(size >= least * scale) and np.all(size <= most * scale)
+        assert abs(wet.sum() / size.prod() - math.pi / 4) < 0.06
+
+
 def test_water_runs_down_a_tilted_board():
     flat = Surface(40, 80, papers.HOT_PRESSED, seed=1, air=DAMP)
     tilted = Surface(40, 80, papers.HOT_PRESSED, seed=1, air=DAMP, tilt=20.0)
