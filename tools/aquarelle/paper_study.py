@@ -141,11 +141,15 @@ def trial(args, prewet, pigmented):
     )
     folder = args.out / name
     if args.front_divisor:
-        folder = folder / f"first-30s-divisor-{args.front_divisor}"
+        condition = f"first-30s-divisor-{args.front_divisor}"
+        folder = folder / (
+            f"{condition}-{args.front_limit}" if args.front_limit else condition
+        )
     folder.mkdir(parents=True, exist_ok=True)
     # Prepare identical paper before varying how the flow follows the new drop.
+    keys = (args.front_limit,) if args.front_limit else LIMITS
     limits = (
-        {key: getattr(flow_settings, key) / args.front_divisor for key in LIMITS}
+        {key: getattr(flow_settings, key) / args.front_divisor for key in keys}
         if args.front_divisor
         else {}
     )
@@ -209,8 +213,13 @@ def main():
         choices=(1, 2, 4),
         help="Stop at 30 s. Divide step limits by this factor after dosing.",
     )
+    parser.add_argument(
+        "--front-limit", choices=LIMITS, help="Vary only this step limit."
+    )
     parser.add_argument("--no-images", action="store_true")
     args = parser.parse_args()
+    if args.front_limit and not args.front_divisor:
+        parser.error("--front-limit requires --front-divisor")
     numba.set_num_threads(min(2, numba.get_num_threads()))
     conditions = (False, True) if args.delay == 25 else (True,)
     for wet in conditions:

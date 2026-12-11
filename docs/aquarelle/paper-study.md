@@ -118,8 +118,17 @@ On the ordinary schedule at 8 px/mm the square also appeared with a second
 seed and with the tooth completely flat. The wet area reaches the straight
 sides before drying, so roughening the deposit cannot correct this case.
 Resolving the step sensitivity comes before fitting the damp front or
-drawing conclusions about fibre orientation. These runs do not isolate
-which step limit is responsible.
+drawing conclusions about fibre orientation.
+
+When the nine limits were halved one at a time, the largest change came
+from `MOVED_MOST`, which controls subdivision of a trial movement of standing
+water. Halving it alone gave 21.125 × 21.25 mm and 78.2% box fill at 30 s.
+Halving only the wicking limit left the stock 16 × 16 mm and 92.4% fill.
+With ordinary settings, splitting calls to `Surface.wait` into at most 0.25 s
+for the first 30 s gave 21.75 × 21.5 mm and 75.4% fill. A limit of 0.05 s
+gave the same extent and 75.6% fill. This isolates a way to reproduce the
+sensitivity through the painting API. It does not establish a correct rate
+of spread on artist paper.
 
 ## The missing Arches measurement
 
@@ -150,5 +159,6 @@ uv run python tools/aquarelle/paper_study.py results --scale 8 --delay 900 --med
 uv run python tools/aquarelle/paper_study.py results --scale 8 --delay 900 --medium paint --front-divisor 2
 ```
 
-Use `--front-divisor 1` or `4` for the other early-front runs.
+Use `--front-divisor 1` or `4` for the other early-front runs. Append
+`--front-limit MOVED_MOST` to vary that limit alone.
 `--paper` selects the controls and `--seed` varies the sheet.
