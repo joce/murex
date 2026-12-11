@@ -347,6 +347,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A round wash spreading on damp paper keeps a rounded front with ordinary
+  flow steps. Previously it could develop four straight sides and travel
+  substantially less far than with finer steps (murex-cjx.20).
 - A copy of a `Surface` (`copy.deepcopy`, `pickle`) goes on as the
   original does. Its `standing`, `wet` and `laid` were views kept as
   attributes, which a copy made apart from the arrays they viewed: the

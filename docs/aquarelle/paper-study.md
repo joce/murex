@@ -1,15 +1,15 @@
 # Where a watercolour wash spreads and where its pigment dries
 
-A round ultramarine wash dried 10 mm wide on dry cold-pressed paper and about
+In the original study, a round ultramarine wash dried 10 mm wide on dry cold-pressed paper and about
 21 mm wide when the same sheet was prewetted. The most conspicuous failure
 came between those cases. On damp paper the simulated wash grew four straight
 sides within seconds. Making the flow take smaller steps largely removed the
-square. This matters for calibration because the apparent spread can change
-substantially while every paper parameter stays fixed.
+square. The [repeat after the solver change](#after-correcting-the-square-front)
+shows how the water front and the Sargent reflection changed.
 
 ![The same round drop at release, after 30 seconds and dry on four starting surfaces](study/wash-stages.png)
 
-<!-- cspell:ignore prewet prewetted prewetting undosed González Gutiérrez -->
+<!-- cspell:ignore prewet prewetted prewetting undosed González Gutiérrez Ponte Fondamenta Nuove -->
 
 ## A drop and a clear-water control
 
@@ -129,6 +129,61 @@ for the first 30 s gave 21.75 × 21.5 mm and 75.4% fill. A limit of 0.05 s
 gave the same extent and 75.6% fill. This isolates a way to reproduce the
 sensitivity through the painting API. It does not establish a correct rate
 of spread on artist paper.
+
+## After correcting the square front
+
+The baseline below reproduces the original experiment on commit `d70ae8b`.
+The solver now considers water arriving at a pixel with little or no standing
+film when choosing how many sweeps to take within a step (`murex-cjx.20`).
+A pixel that first receives water during a directional sweep can pass it
+on in the next sweep. Previously a shallow film could arrive while each donor lost little,
+so the solver accepted too few sweeps and the front followed the grid.
+
+The same seed-31 deposit at 8 px/mm was measured at 0, 2, 5, 10 and 30 s
+with the ordinary, halved and quartered limits. Only the limits after dosing
+changed between the runs. Both the coloured front and the standing film
+(threshold 0.01 mm) gave the spans below. Box fill is for the standing film.
+
+| Step limits | Before, 2 s | After, 2 s | Before, 30 s | After, 30 s | After, 30 s box fill |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 14.25 × 14.25 mm | 21.75 × 21.50 mm | 16.00 × 16.00 mm | 21.75 × 21.50 mm | 75.6% |
+| Halved | 19.25 × 19.25 mm | 21.75 × 21.50 mm | 21.75 × 21.50 mm | 21.75 × 21.50 mm | 75.6% |
+| Quartered | 21.625 × 21.50 mm | 21.75 × 21.50 mm | 21.75 × 21.50 mm | 21.75 × 21.50 mm | 75.6% |
+
+At 30 s the ordinary and quartered added-water masks shared 99.99% of their
+combined area, up from 66.91%. Over the five sampling times the largest
+absolute water balance residual was below 3 × 10⁻¹⁴ µL across the three
+fixed runs. These are comparisons of numerical convergence. The physical
+data needed to fit a particular sheet are described below.
+
+![The same damp drop before and after the flow correction, with ordinary, halved and quartered step limits](study/damp-front-fix.png)
+
+A second test let a 24 µL round drop spread on uniformly damp hot-pressed
+paper with isotropic wicking. There was no nearby wet patch rim. With the
+fibres half full at the start, the standing front occupied 90.0% of its
+bounding box at 2 s before the change and 80.6% afterwards at 8 px/mm.
+A circle occupies 78.5%. The dry control kept the same water field to the bit.
+
+On 320 × 192 pixel sheets at 4 px/mm, a round brush stroke through drying
+took 42 water solves before and 60 after the change. A flat wash took 50
+and 81, and a wash on tilted rough paper took 421 and 423. Median wall times
+in six alternating, warmed runs on one thread were 1.37 and 1.55 s for the
+stroke, 1.06 and 1.26 s for the flat wash, and 3.14 and 2.89 s on the tilt.
+These timings depend on the machine and on how much of the sheet is wet.
+
+### The Sargent reflection
+
+The same hand-drawn wash outlines and brush paths were rendered on the same
+paper with seed 31 before and after the correction. The baseline reproduced
+the earlier 716 × 200 pixel painting exactly. The strongest local change
+was at the upper right where the blue-grey wash meets pale water. Other
+differences follow the lower edge of the dark reflection. Mean change over the
+whole passage was 0.22 ΔE76, and 0.28% of pixels changed by more than 2.3.
+Mean ΔE76 against the museum crop went from 10.60 to 10.61. Correcting the
+front had little effect on the resemblance in this passage. [Sargent's
+*Ponte Panada, Fondamenta Nuove, Venice*](https://www.nga.gov/artworks/184332-ponte-panada-fondamenta-nuove-venice)
+
+![The same reflection before and after the change, with the absolute RGB difference amplified twelve times](study/reflection-flow-detail.png)
 
 ## The missing Arches measurement
 

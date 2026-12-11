@@ -204,7 +204,11 @@ INERTIA_DEPTH = 0.25
 #:   to 60.2.)
 #: - The water's part of it is tried first; where the trial takes more
 #:   than MOVED_MOST of any pixel's water, it is cut into as many equal
-#:   sub-steps as would each take MOVED_MOST at the trial's pace.
+#:   sub-steps as would each take MOVED_MOST at the trial's pace. The trial
+#:   also counts how much of the first MOVED_DEPTH of standing
+#:   water a pixel receives. The mobility of a face uses its depth at the
+#:   start of the sweep: the front that has just reached a bare pixel
+#:   cannot pass its water on until another sweep (murex-cjx.20).
 #: - The bound. No step of the standing water, and no sub-step, takes more
 #:   than MOVED_BOUND of any pixel's water (of MOVED_DEPTH, if it held
 #:   less), or opens a face onto dry paper by more than OPENING: the rise
@@ -2529,10 +2533,8 @@ class _Work:
     def _flow(self, dt: float) -> None:
         """The standing water flows, and carries its pigment; what reaches
         the sheet's edge deep enough runs off it. The water's step is tried
-        first on its own: where the trial takes MOVED_MOST of any pixel's
-        water or less, it is the step; where it takes more, the step is cut
-        into as many sub-steps as would keep each to MOVED_MOST at the
-        trial's pace (``whole_ceil``). Each is held to the bounds
+        first on its own: its cuts follow both what any pixel gives and the
+        film arriving on open paper. Each is held to the bounds
         (:meth:`_held`)."""
         h = self.h
         before = self.gather(h)
@@ -2541,7 +2543,13 @@ class _Work:
         fx, fy, across = self._water(trial, dt, "")
         tried = self.gather(trial)
         lost = np.maximum(before - tried, 0.0) / np.maximum(before, MOVED_DEPTH)
-        cuts = max(whole_ceil(float(lost.max()) / MOVED_MOST), 1)
+        # A previously thin pixel can receive a whole film while every
+        # donor loses little. Its measured gain already reflects how
+        # readily the sheet lets water on. Count that gain up to the first
+        # MOVED_DEPTH of film. Both shares are then at most one.
+        filled = (np.minimum(tried, MOVED_DEPTH) - before) / MOVED_DEPTH
+        moved = max(float(lost.max()), float(filled.max()))
+        cuts = max(whole_ceil(moved / MOVED_MOST), 1)
         if cuts == 1:
             calm = self._held(dt, before, tried, fx, fy, across)
         else:
