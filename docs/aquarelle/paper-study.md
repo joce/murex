@@ -247,6 +247,73 @@ From the checkout, run `uv run python tools/aquarelle/ripple_study.py OUT`.
 This produces matte PNGs at lift and dry, a CSV of water, pigment and
 optical measurements, and a 10% control dipped from the original paint well.
 
+## The outer hairs
+
+In the next comparison (`murex-cjx.21`), both brushes carry 10% water
+from the same well. The baseline is `8964d6d`, the last brush in the
+previous section. We kept the path, pressure, speed, brush seed and
+starting paint fixed. The outer hairs can now catch on peaks beyond the
+usual outline and lose contact inside it. The size of that movement is
+an estimate. [Brush observations](references.md#eclecticlight2015)
+
+![The isolated pass before and after the change, at lift and dry on both sheets](study/bristle-edges.png)
+
+The same stroke with the original pigment amount in the smaller water
+charge makes individual breaks easier to see.
+
+![The 10% brush carrying the original pigment amount, with the other settings fixed](study/bristle-edges-concentrated.png)
+
+### How uneven is the edge?
+
+On the blank sheets we used the same eight-level visibility threshold
+as above. For each column from 8 to 20 mm along the sheet, take the lowest
+visible point. Compare its height with the midpoint of a line joining
+the heights 1 mm to either side. A straight slope gives zero. Report the
+mean absolute difference over 80 such comparisons and three paper seeds
+(7, 31 and 83). The width is the vertical span of the mark averaged over
+the same 96 columns. These measurements use the same well as the painting.
+
+| Paper at contact | Mean departure at lift, before → after | Mean departure when dry, before → after | Mean width when dry, before → after |
+| --- | ---: | ---: | ---: |
+| Dry | 0.045 → 0.281 mm | 0.045 → 0.281 mm | 2.42 → 2.37 mm |
+| Damp | 0.072 → 0.293 mm | 0.070 → 0.293 mm | 2.38 → 2.32 mm |
+
+The new breaks were already present at lift. The dried centre darkened
+by 32.76 and 32.78 levels respectively on dry paper, and 21.73 and 21.75
+on damp paper (mean RGB difference from bare paper in the 1.2 mm strip).
+The four 88% round-brush controls matched the baseline images exactly.
+
+Setting tooth depth to zero reduced the revised dry and damp results
+after drying to 0.035 and 0.020 mm. Keeping the tooth and replacing
+only the sizing with the cloudy sheet's sizing map gave 0.281 and
+0.282 mm. For this stroke, changing surface relief had the larger effect.
+Run `uv run python tools/aquarelle/ripple_study.py OUT --edges` for
+the three seeds, two moisture conditions and three paper settings.
+Use the same study script with each version of the brush.
+
+### In the painting
+
+The baseline reproduces the previous 10% painting byte for byte. All
+three passes over the grey ripple use the same loads in the two paintings.
+The second starts immediately after the first, the third about 350 s
+later. Overlap fills in some of the first pass's recesses.
+
+![Sargent and the two hand-painted reflections at matching water and pigment loads](study/sargent-bristle-edges.png)
+
+In the 716 × 200 px panels, we measured the main body of the ripple in
+columns 90 through 134. Here the background already carries pigment.
+We followed the continuous dark band at half the contrast between the
+middle of the mark and the water below it. With points five pixels to
+either side, the mean departure of the lower edge was 0.44 px before,
+0.89 px after and 1.71 px in Sargent. The result depends on where the edge
+is read. At 40% contrast it was 0.44, 0.47 and 1.64 px, at 60% it was
+0.90, 0.81 and 2.09 px. The change is clearest near the lighter margin.
+
+Sargent's mark has wider lobes. At half contrast its mean width was
+20.4 px, beside 12.3 and 12.2 px in the two studies. Mean colour error
+against the museum in the original 160 × 49 px crop rose slightly, from
+9.34 to 9.38 ΔE76. The edge change alone leaves a gap in width and tone.
+
 ## The missing Arches measurement
 
 The Arches study followed coloured splashes dropped from a height onto

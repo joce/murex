@@ -347,6 +347,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The outer clumps of a partly dry watercolour brush catch on raised
+  grain and miss hollows. The stroke can project past its usual outline
+  and recede inside it as the brush moves. An angled flat brush also
+  reaches both corners when swept diagonally, including when fully wet
+  (murex-cjx.21).
 - A fast, lightly pressed watercolour brush can leave a broken stroke on
   the peaks of the paper. A thirsty brush reaches paint held in the hollows
   of a wet wash and lifts a lighter trace (murex-cjx.16).

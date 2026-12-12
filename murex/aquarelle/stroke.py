@@ -99,6 +99,13 @@ def paint(
         return
     seconds = length / px / speed
     slices = _count("slices", seconds / every, MOST_SLICES)
+    # Resolve the spreading tips at their clump spacing (down to one
+    # pixel). Ease out this bound as the water holds the tuft together.
+    # Use the initial charge so the cut is fixed before the stroke.
+    parted = 1.0 - _bridged(brush.wetness)
+    if parted > 0.0:
+        spacing = max(bm.HAIR_PITCH[brush.brush.hair] * px, 1.0)
+        step = min(step, spacing / parted)
     steps = _count("steps", length / slices / step, MOST_STEPS // slices)
     run = _Contact(surface, brush, length, seed, speed)
     path_ = _Path(points, along, legs, lengths, pressures)
@@ -200,6 +207,12 @@ def _span(first: int, size: int, end: int) -> tuple[int, int]:
     return first, min(first + size, end)
 
 
+def _bridged(wetness: float) -> float:
+    """The fraction of the tuft held together by its water."""
+    share = min(max((wetness - bm.PARTED) / (bm.BRIDGED - bm.PARTED), 0.0), 1.0)
+    return share * share * (3.0 - 2.0 * share)
+
+
 class _Path:
     """A stroke's path in px (``points``, the distance ``along`` it at each,
     its ``legs`` and their ``lengths``) and its ``pressures``: how a step
@@ -276,6 +289,7 @@ class _Contact:
         self.outline, self.aspect, _, _ = bm.SHAPES[spec.shape]
         # (the lanes of its hair over the stroke, in px)
         pitch = bm.HAIR_PITCH[spec.hair] * px
+        self.splay = bm.SPLAY_PITCH * pitch
         half = 0.5 * spec.width * px
         rng = brush.hair_rng() if seed is None else np.random.default_rng(seed)
         pad = (self.aspect + 1.0) * half + 4.0
@@ -345,10 +359,13 @@ class _Contact:
         aspect = self.aspect
         if spec.shape == "flat":
             aspect *= bm.FLAT_SPREAD[0] + bm.FLAT_SPREAD[1] * pressure
-        grid, c_tab, h_tab, lmax, hmax = footprint.chord_table(
-            self.outline, aspect, phi
-        )
-        reach = (max(lmax, float(np.abs(c_tab).max()) + hmax)) * R + 2.0
+        grid, c_tab, h_tab, lmax, _ = footprint.chord_table(self.outline, aspect, phi)
+        edge = lmax * R
+        bridged = _bridged(self.b.wetness)
+        splay = min(self.splay, bm.SPLAY_SHARE * edge) * (1.0 - bridged)
+        # The furthest chord end, including a flat's corners on a
+        # diagonal, plus room for the tips to spread past the last chord.
+        reach = float(np.hypot(grid, np.abs(c_tab) + h_tab).max()) * R + splay + 2.0
         x0 = max(int(math.floor(min(p0[0], p1[0]) - reach)), 0)
         x1 = min(int(math.ceil(max(p0[0], p1[0]) + reach)) + 1, s.width)
         y0 = max(int(math.floor(min(p0[1], p1[1]) - reach)), 0)
@@ -362,8 +379,6 @@ class _Contact:
         # (its edge across, drawn smooth over a pixel: a pixel within half a
         # pixel of it lies under the footprint in proportion, with the chord
         # the footprint has half a pixel in from it)
-        edge = lmax * R
-        cover = np.clip(edge + 0.5 - np.abs(lat), 0.0, 1.0)
         lu = np.sign(lat) * np.minimum(np.abs(lat), max(edge - 0.5, 0.0)) / R
         cc = np.interp(lu, grid, c_tab)
         hh = np.interp(lu, grid, h_tab)
@@ -379,14 +394,31 @@ class _Contact:
             exposure = passes * np.clip(
                 np.minimum(hi, 0.5) - np.maximum(lo, -0.5), 0.0, 1.0
             )
+        # Window indices refer to pixel centres, half a pixel from the
+        # coordinates of the paper's corners.
+        self.centre = (0.5 * (p0[0] + p1[0] - 1.0), 0.5 * (p0[1] + p1[1] - 1.0))
+        cover = edge + 0.5 - np.abs(lat)
+        if splay > 0.0:
+            # The edge clumps bend out on a peak and lose contact in a
+            # hollow. Read their bearing at the same place along the
+            # stroke as their lane. A spread tip keeps the last chord.
+            rim = (exposure > 0.0) & (cover > -splay) & (cover < 1.0 + splay)
+            hair = self._hair(s0 + a[rim] - R * cc[rim], lat[rim])
+            peak = self._peak()
+            reach = self._depth(pressure, self.b.wetness, bridged)
+            # Only the part of the relief within reach can bend the
+            # tips. Take its middle as neutral, and a fully bearing
+            # clump (the low end of the lanes ramp) as level with it.
+            middle = peak - 0.5 * min(reach, peak)
+            tooth = s.relief((yy[rim], xx[rim])) - middle
+            clump = bm.LANES[0] - bm.LANES[1] - hair
+            cover[rim] += splay * np.clip(tooth / self.dry_ramp + clump, -1.0, 1.0)
+        np.clip(cover, 0.0, 1.0, out=cover)
         on = (exposure > 0.0) & (cover > 0.0)
         if not on.any():
             return
         rows, cols = yy[on], xx[on]
         e, cov = exposure[on], cover[on]
-        # Window indices refer to pixel centres, half a pixel from the
-        # coordinates of the paper's corners.
-        self.centre = (0.5 * (p0[0] + p1[0] - 1.0), 0.5 * (p0[1] + p1[1] - 1.0))
         # (where along the stroke and across it the pixel lies, for the hair)
         along = s0 + a[on] - R * cc[on]
         # (the paper as it is when the step begins; the step lasts ``lasts``
@@ -394,36 +426,47 @@ class _Contact:
         s._soak_to(rows, cols, when - lasts)
         self._exchange(rows, cols, e, cov, along, lat[on], pressure, lasts)
 
-    def _contact(self, rows, cols, along, lat, pressure: float, wetness: float):
-        """How much of each pixel the brush touches: where the paper's relief
-        comes within its reach of the tooth's peaks (:data:`DRY_REACH`), and
-        while its hair parts (below :data:`BRIDGED`), along the lanes of its
-        clumps. A wet brush reaches all of it: its water bridges the
-        hollows."""
-        bridged = np.clip((wetness - bm.PARTED) / (bm.BRIDGED - bm.PARTED), 0.0, 1.0)
-        bridged = bridged * bridged * (3.0 - 2.0 * bridged)
-        if bridged >= 1.0:
-            return np.ones(rows.size)
-        s = self.s
+    def _peak(self) -> float:
         # The peak the tuft rests on varies continuously as it moves. A
         # single window selected by rounding the centre jumps by a whole
         # pixel, showing the cut of a fast dry stroke on rough paper.
         x, y = self.centre
         cx, cy = math.floor(x), math.floor(y)
         u, v = x - cx, y - cy
-        peak = (
+        return (
             (1.0 - u) * (1.0 - v) * self.peak_at(cy, cx)
             + u * (1.0 - v) * self.peak_at(cy, cx + 1)
             + (1.0 - u) * v * self.peak_at(cy + 1, cx)
             + u * v * self.peak_at(cy + 1, cx + 1)
         )
+
+    def _depth(self, pressure, wetness, bridged):
         # The thin film on a parted tuft can reach past the tips until it
         # runs out. The hairs still touch when it is gone (an estimate).
         spent = max(1.0 - wetness / bm.PARTED, 0.0)
         tip = 1.0 - bm.TIP_FILM * spent * spent * (3.0 - 2.0 * spent)
-        reach = self.dry_reach * 2.0 * pressure * tip + bm.WET_REACH * bridged
-        height = s.relief((rows, cols)) - (peak - reach)
+        return self.dry_reach * 2.0 * pressure * tip + bm.WET_REACH * bridged
+
+    def _contact(self, rows, cols, along, lat, pressure: float, wetness: float):
+        """How much of each pixel the brush touches: where the paper's relief
+        comes within its reach of the tooth's peaks (:data:`DRY_REACH`), and
+        while its hair parts (below :data:`BRIDGED`), along the lanes of its
+        clumps. A wet brush reaches all of it: its water bridges the
+        hollows."""
+        bridged = _bridged(wetness)
+        if bridged >= 1.0:
+            return np.ones(rows.size)
+        reach = self._depth(pressure, wetness, bridged)
+        height = self.s.relief((rows, cols)) - (self._peak() - reach)
         peaks = np.clip(height / self.dry_ramp + 0.5, 0.0, 1.0)
+        hair = self._hair(along, lat)
+        # (the clumps lie in the hair's furrows, where the field is low)
+        lanes = np.clip((bm.LANES[0] - hair) / bm.LANES[1], 0.0, 1.0)
+        lanes = bridged + (1.0 - bridged) * lanes * lanes * (3.0 - 2.0 * lanes)
+        return peaks * lanes
+
+    def _hair(self, along, lat):
+        """The bearing of the clumps along the stroke and across it."""
         s0, x0, ds, dx = self.hair_at
         n_s, n_x = self.hair.shape
         fs = np.clip((along - s0) / ds, 0.0, n_s - 1.001)
@@ -431,16 +474,12 @@ class _Contact:
         i, j = fs.astype(int), fx.astype(int)
         u, v = fs - i, fx - j
         f = self.hair
-        hair = (
+        return (
             f[i, j] * (1 - u) * (1 - v)
             + f[i + 1, j] * u * (1 - v)
             + f[i, j + 1] * (1 - u) * v
             + f[i + 1, j + 1] * u * v
         )
-        # (the clumps lie in the hair's furrows, where the field is low)
-        lanes = np.clip((bm.LANES[0] - hair) / bm.LANES[1], 0.0, 1.0)
-        lanes = bridged + (1.0 - bridged) * lanes * lanes * (3.0 - 2.0 * lanes)
-        return peaks * lanes
 
     def _exchange(
         self, rows, cols, e, cov, along, lat, pressure: float, lasts: float
