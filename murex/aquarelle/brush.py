@@ -152,6 +152,10 @@ FLAT_SPREAD = (0.5, 1.0)
 #: stiff its hair is (0 soft, 1 stiff), by hair (estimates).
 HAIR_PITCH = {"sable": 0.4, "synthetic": 0.7}
 HAIR_STIFFNESS = {"sable": 0.3, "synthetic": 0.6}
+#: How far a parted clump can reach across the nominal edge, in hair
+#: spacings and as a share of the mark's half-width (estimates). The
+#: narrower limit applies, so even a fine point keeps its centre.
+SPLAY_PITCH, SPLAY_SHARE = 1.5, 0.35
 #: The largest brush, mm (a metre: past it what it holds is no number).
 LARGEST = 1000.0
 #: How much paint a full pass of a full brush lays, by its ``load``: this

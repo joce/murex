@@ -741,6 +741,49 @@ def test_a_quick_dry_stroke_leaves_colour_on_the_high_grain_and_skips_hollows(se
     assert smooth < dry < rough
 
 
+def test_an_angled_flat_keeps_both_corners_of_a_diagonal_pass():
+    # At 45 degrees to a diagonal path the flat's long side is vertical.
+    # Both ends should paint nearly a half-width from the middle. Taking
+    # the larger of the along and across extents cropped both of them.
+    surface = Surface(208, 208, papers.HOT_PRESSED.with_(depth=0), px_per_mm=8)
+    brush = Brush(shape="flat", width=20, angle=45)
+    held = HeldBrush(brush)
+    held.dip(palette.BURNT_SIENNA)
+    paint(surface, held, [(12.75, 12.75), (13.25, 13.25)], pressure=0.2, speed=100)
+    left = _deposit(surface)
+    offset = int(0.95 * brush.mark(0.2) * 8 / 2)
+    assert min(left[104 + offset, 104], left[103 - offset, 103]) > 0.1 * left.max()
+
+
+@pytest.mark.parametrize("seed", [7, 31, 83])
+def test_outer_clumps_reach_past_the_line_and_leave_recesses_on_the_tooth(seed):
+    # The Sargent ripple in the paper study, straightened so we
+    # know where the nominal edge lies. At lift, count real pigment on
+    # both sides of that line. The dimensions and bounds are estimates.
+    paper = papers.COLD_PRESSED.with_(grain=0.48, depth=1.14)
+    brush = Brush(width=4, length=14)
+    band = (slice(None), slice(56, 144))
+    width = 8 * brush.mark(0.65)
+    edge = 8 * 7 + 0.5 * width
+    for wetness in (0.1, 0.85):
+        surface = Surface(200, 112, paper, px_per_mm=8, seed=seed)
+        held = HeldBrush(brush)
+        held.dip(palette.BURNT_SIENNA, load=0.15 / wetness, wetness=wetness)
+        paint(surface, held, [(3, 7), (22, 7)], pressure=0.65, speed=105, seed=96)
+        left = _deposit(surface)[band]
+        painted = left > 0.05 * left.max()
+        y = np.arange(len(left))[:, None]
+        lower = np.where(painted, y + 1, 0).max(axis=0)
+        upper = np.where(painted, y, len(left)).min(axis=0)
+        if wetness == 0.1:
+            assert (lower > edge + 1).mean() > 0.1
+            assert (lower < edge - 1).mean() > 0.1
+            assert surface.tooth[band][painted & (y > edge)].mean() > 0.6
+            assert (lower - upper).mean() == pytest.approx(width, rel=0.15)
+        else:
+            assert np.max(abs(lower - edge)) < 1
+
+
 @pytest.mark.parametrize("paper", [papers.COLD_PRESSED, papers.ROUGH])
 def test_a_thirsty_brush_reaches_the_wash_across_the_hollows(paper):
     # A matched wash at the same time, controlling both the water dose
@@ -1569,13 +1612,15 @@ def test_the_slices_of_a_stroke_show_little_in_what_it_leaves(case):
         assert cut.water_laid - cut.water_taken == pytest.approx(given, rel=water)
 
 
-def test_a_dry_brush_crossing_rough_peaks_keeps_its_deposit_at_long_slices():
-    # One public stroke from the slice invariants. Choosing the nearest
-    # integer peak window changed the pigment it left by 0.42% as the
-    # slice moved; interpolating those heights gives 0.19%.
+@pytest.mark.parametrize(("seed", "cut"), [(2, 0.3), (53, 0.0025)])
+def test_a_dry_brush_crossing_rough_peaks_keeps_its_deposit(seed, cut):
+    # The rough stroke in the slice invariants. Selecting an integer
+    # peak window moved the pigment by 0.42% at long slices. Sweeping
+    # spread tips more than a clump spacing at a time moved it by 0.39%
+    # at short ones on another sheet.
     pigment = []
-    for every in (0.1, 0.3):
-        surface = Surface(144, 104, papers.ROUGH, seed=2, air=ROOM)
+    for every in (0.1, cut):
+        surface = Surface(144, 104, papers.ROUGH, seed=seed, air=ROOM)
         held = HeldBrush(brushes.ROUND_8)
         held.dip(palette.BURNT_SIENNA, load=0.15 / 0.08, wetness=0.08)
         paint(

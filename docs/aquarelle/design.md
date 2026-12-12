@@ -649,8 +649,18 @@ Where the design above left a choice, round 2 made it so
   Where the brush is partly dry, exchange through those clumps is faster.
   The difference in wetness between brush and sheet sets the direction.
   Standing water can reach a thirsty tuft across hollows and carry pigment
-  back into the brush. The [ripple study](paper-study.md#the-dry-brush-ripple)
-  follows the stroke from contact to dryness.
+  back into the brush.
+- **The outer hairs.** A clump at the edge of a partly dry brush can
+  touch a peak beyond the usual outline or miss a hollow inside it. Its
+  reach across the stroke depends on the same hair field and local relief
+  that control transfer under the brush. The limit is the smaller of
+  1.5 clump spacings and 35% of the half-width across the mark (estimates).
+  Water holding the hairs together reduces this spread to zero. A tip
+  beyond the outline has the exposure of the outermost sampled chord.
+  For a fully parted brush, steps are limited to one clump spacing or one
+  pixel, whichever is larger. This extra limit eases with the initial
+  water charge. The [ripple study](paper-study.md#the-outer-hairs)
+  follows the edge from contact to dryness.
 - **Time.** A stroke takes its length over the speed of the hand (50
   mm/s), cut in slices of at most 0.1 s, each in steps of at most 2 px
   (counts from ratios; a stroke that would need more than 100 000 slices
