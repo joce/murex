@@ -24,10 +24,12 @@ one of its own:
 - [`murex.huile`](docs/huile/README.md): oil paint on a canvas, a panel or
   glass. Brushes of every shape, painting knives, rags; wet-into-wet mixing,
   glazes over dried layers, impasto lit by a lamp.
-- `murex.aquarelle`, to come: wet media (ink, watercolour, markers).
+- [`murex.aquarelle`](docs/aquarelle/README.md) simulates watercolour and
+  ink on paper. See the [watercolour study](#watercolour-study) for a look
+  at what still needs work.
 
-Every picture below is a single script of marks: numpy only decides where
-they go.
+Each example below comes from a script that places the marks. Murex
+simulates what the tools and the medium do with them.
 
 <table>
 <tr>
@@ -102,12 +104,12 @@ next release, install from GitHub:
 pip install "murex[pil] @ git+https://github.com/joce/murex"
 ```
 
-The `pil` extra brings Pillow, which only reference images and
-`Canvas.to_pil()` need. The engines are compiled, and the result is cached:
-the first stroke of a medium after installing waits for the compiler (about
-a minute for huile, a quarter of that for fusain), once per install and per
-machine; after that a script starts in under a second. `import murex` alone
-loads no medium and compiles nothing.
+The `pil` extra brings Pillow for reference images, `Canvas.to_pil()` and
+the masks in the watercolour study. The engines are compiled, and the
+result is cached. The first stroke of a medium after installing waits
+for the compiler (about a minute for huile, a quarter of that for fusain),
+once per install and per machine. `import murex` alone loads no medium
+and compiles nothing.
 
 ## Drawing: `murex.fusain`
 
@@ -232,6 +234,25 @@ Brushes, knives, surfaces, loading a brush with several paints, dabbing and
 spatter, and how the engine works are in
 [`docs/huile/README.md`](docs/huile/README.md).
 
+## Watercolour study
+
+<!-- cspell:ignore ponte Fondamenta Nuove -->
+
+**Work in progress. We’re not satisfied with this result yet.** Look at
+the reflection under the gondola. In John Singer Sargent’s
+[*Ponte Panada, Fondamenta Nuove, Venice*](https://www.nga.gov/artworks/184332-ponte-panada-fondamenta-nuove-venice),
+some edges break up against the paper and others disappear into the next
+wash. In our study the ripples have hard, smooth outlines and the grain
+looks much the same across broad areas of colour.
+
+![Study after Sargent in murex.aquarelle, with a gondola passing a stone bridge in Venice](examples/aquarelle/output/ponte_panada.png)
+
+The [script](examples/aquarelle/ponte_panada.py) lays the first washes
+through hand-drawn masks, then makes 361 brush passes with curved paths
+and varying pressure. It reads no image. We’re keeping the study here so
+we can judge future changes to the brushwork and the way paper takes up
+paint against the same subject.
+
 ## What the media share
 
 Colour is spectral: a colour becomes a smooth reflectance spectrum over 24
@@ -269,11 +290,9 @@ The rest of what the media share is there to be used too:
 - `Paper` and `murex.papers`: papers, their tooth, colour and what they do
   with water (sizing, the water their fibres hold, the way the fibres run),
   sizes in millimetres; every property a per-pixel map. fusain draws on them.
-- `Surface`: what lies on a paper, with a clock. For now it holds water,
-  standing on the paper and in its fibres, which soaks in and evaporates in
-  the `Air` over it until the sheet is dry (`lay_water`, `wait`, `dry`): the
-  first step of the wet media to come, which will flow and carry pigment on
-  it.
+- `Surface` holds water and pigment on paper and in its fibres. Water
+  flows, soaks in and evaporates as time passes (`wait`, `dry`), leaving
+  pigment on the sheet.
 - `Reference`: a reference image, asked for its colour, value, direction and
   detail at the scale of the tool in hand, and for a stroke path that follows
   its forms.
@@ -287,15 +306,16 @@ points, tangents, u, knot = path.sample(0.5)  # every half pixel along it
 path.length  # in pixels: about 122.8
 ```
 
-The numbers are checked to the bit: both media test their pictures byte for
-byte, so a change that moves a result here is a breaking change, said so in
-the [changelog](CHANGELOG.md).
+Fusain and huile check their pictures byte for byte. A change to the shared
+calculations that alters a picture is a breaking change, recorded in the
+[changelog](CHANGELOG.md).
 
 ## The examples
 
-Each script under [`examples/fusain/`](examples/fusain) and
-[`examples/huile/`](examples/huile) writes its pictures to the `output/`
-folder beside it. Run them from the root of the repository:
+The scripts in [fusain](examples/fusain), [huile](examples/huile) and
+[aquarelle](examples/aquarelle) write pictures to the `output/` folder
+beside them. Run them from the root of the repository. The Sargent study
+needs Pillow, included in the development dependencies.
 
 ```bash
 python examples/fusain/quickstart.py      # the drawing above
@@ -303,6 +323,7 @@ python examples/fusain/lake.py            # the lake: 37,000 strokes, in about t
 python examples/huile/quickstart.py       # the painting above
 python examples/huile/demo.py             # huile's figures of brushes, knives, surfaces and the rest
 python examples/huile/bruegel_winter.py   # the winter village: 21,000 strokes, in about two minutes
+uv run python examples/aquarelle/ponte_panada.py  # the watercolour study above
 ```
 
 ## What comes next
@@ -310,8 +331,8 @@ python examples/huile/bruegel_winter.py   # the winter village: 21,000 strokes, 
 The media still live apart: a fusain `Sheet` and a huile `Canvas` are
 separate states. The aim is the most realistic simulation of any medium, and
 of media together, charcoal under oil and coloured pencil over ink; that
-needs one surface that every medium reads and writes. It is to be designed
-with `murex.aquarelle`, the first medium written for it.
+needs one surface that every medium reads and writes. The first to use
+that surface is `murex.aquarelle`.
 
 ## Development
 

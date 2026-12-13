@@ -1,6 +1,6 @@
 # murex.aquarelle
 
-<!-- cspell:ignore dryingshift eclecticlight flinn wonderpens -->
+<!-- cspell:ignore dryingshift eclecticlight flinn wonderpens ponte -->
 
 The wet media, on the surface every medium shares (`murex.Surface`). Its
 design is `design.md`; what it is judged against, `references.md`. Built so
@@ -37,6 +37,28 @@ paper, drops on xuan, and three paints seen wet and dry;
 `examples/aquarelle/inks.py` lays sumi, India ink and two dyes mixed on xuan
 and on cold-pressed paper, and scrubs clear water over dried India ink,
 acrylic and sumi.
+
+## A study after Sargent
+
+**We’re still dissatisfied with the brushwork and washes.** Compare the
+gondola and its reflection with [Sargent’s original at the National Gallery
+of Art](https://www.nga.gov/artworks/184332-ponte-panada-fondamenta-nuove-venice).
+The long strokes on the hull follow the curve, but the bristle tracks stay
+too parallel. The ripples below it keep a smooth edge even where we want
+the paint to catch unevenly on the paper or soften into a damp wash.
+
+![Ponte Panada in Venice, a watercolour study in progress](../../examples/aquarelle/output/ponte_panada.png)
+
+The [example](../../examples/aquarelle/ponte_panada.py) uses Pillow to
+draw wash masks and `CatmullRom` to sample brush paths. Pressure varies
+along each path. Clear water, pigment and lifting strokes all act on the
+same sheet. Run the script from the repository root with the development
+dependencies installed. It saves the dry painting in
+`examples/aquarelle/output/`.
+
+```bash
+uv run python examples/aquarelle/ponte_panada.py
+```
 
 ## What is there
 
