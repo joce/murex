@@ -21,7 +21,6 @@ run compiles the kernels, which is not timed.
 from __future__ import annotations
 
 import argparse
-import resource
 import subprocess
 import sys
 import time
@@ -130,6 +129,47 @@ def _counting() -> list[int]:
     return count
 
 
+def _peak_memory_mb() -> float:
+    """Peak resident memory over the life of this wash's process."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        # Windows PROCESS_MEMORY_COUNTERS. SIZE_T follows the pointer width,
+        # so the peak working set in bytes can exceed 4 GiB on 64-bit builds.
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        current = kernel.GetCurrentProcess
+        current.argtypes = []
+        current.restype = wintypes.HANDLE
+        read = kernel.K32GetProcessMemoryInfo
+        read.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        read.restype = wintypes.BOOL
+        counters = Counters()
+        counters.cb = ctypes.sizeof(counters)
+        if not read(current(), ctypes.byref(counters), counters.cb):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return counters.PeakWorkingSetSize / (1024 * 1024)
+    import resource
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS reports bytes, Linux reports KiB.
+    return peak / (1024 * 1024 if sys.platform == "darwin" else 1024)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("names", nargs="*", help="run the washes whose names start so")
@@ -153,8 +193,10 @@ def main() -> None:
             and (not args.names or any(name.startswith(n) for n in args.names))
         )
     }
+    if not args.only:
+        # Write the heading before any child prints its result, even in a pipe.
+        print(f"{numba.get_num_threads()} threads; {W} x {H} px at 4 px/mm", flush=True)
     if args.memory and not args.only:
-        print(f"{numba.get_num_threads()} threads; {W} x {H} px at 4 px/mm")
         # (a process's peak is its whole life's: each wash in one of its own)
         for name in chosen:
             more = ["--threads", str(args.threads)] if args.threads else []
@@ -177,8 +219,6 @@ def main() -> None:
     lay_wash(warm, palette.ULTRAMARINE, depth=0.15, load=0.5)
     warm.dry()
     count = _counting()
-    if not args.only:
-        print(f"{numba.get_num_threads()} threads; {W} x {H} px at 4 px/mm")
     for name, make in chosen.items():
         best = None
         for _ in range(args.n):
@@ -192,10 +232,7 @@ def main() -> None:
                 best = (cpu, wall, count[0], surface.time - start)
         assert best is not None
         cpu, wall, steps, dried = best
-        memory = ""
-        if args.memory:
-            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
-            memory = f"   peak {peak:6.0f} MB"
+        memory = f"   peak {_peak_memory_mb():6.0f} MB" if args.memory else ""
         print(
             f"{name:44s} wall {wall:7.1f} s   cpu {cpu:7.1f} s   "
             f"{steps:5d} steps   dry after {dried:6.0f} s{memory}"
