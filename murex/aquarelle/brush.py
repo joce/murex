@@ -21,6 +21,8 @@ Where it touches a pixel, for as long as it passes over it:
 - its water and the paper's mix where both are wet (:data:`MIX`): a loaded
   brush touched into a wet wash leaves its colour there, a clean one picks
   some up.
+- moving through a pool, the hairs draw suspended colour forward through
+  the middle of the stroke and back along the flanks (:data:`DRAG`).
 - its hair loosens what lies settled under the water, and what of a dried
   wash the water has softened (:data:`SCRUB`): it lifts.
 - once it has given up most of its water its hair parts in clumps and it
@@ -97,6 +99,13 @@ SQUEEZE = 0.5
 #: Where the brush's water and the water standing on the paper are both
 #: there, they mix: MIX mm of each change places a pass (an estimate).
 MIX = 0.1
+#: In a pool the moving tuft draws water along its centre and back around
+#: its flanks. Estimate the centre speed at full pressure as half the hand
+#: speed (linear shear from the paper to the hair). Ease in from a film
+#: twice a normal brush load deep to POOL. Photos 03 and 10 in the register
+#: show merging colours, but give neither a speed nor a depth.
+DRAG = 0.5
+DRAG_FROM = 0.1
 #: The share of what lies settled under the water (and of what is soft of a
 #: dried wash) its hair loosens into the water in a pass, at full pressure
 #: (an estimate: handprint-key's staining test, five firm wipes with a wet

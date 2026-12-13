@@ -624,11 +624,36 @@ Where the design above left a choice, round 2 made it so
   the paper's than a film a micrometre thick (`_flow.FILM`, an estimate:
   the size of a fine pigment's grains), however thin the water left
   standing as it soaks away.
+- **A moving brush stirs a pool.** A pixel in the middle of the stroke
+  sees water travel along the stroke. Water turns at the front and
+  returns along the flanks. We estimate this motion from the pressure,
+  the part of the footprint that crossed each pixel and the depth of
+  standing water. The effect rises smoothly from 0.1 to 0.2 mm. A linear
+  velocity profile between the paper and the hairs gives a mean speed
+  of half the hand speed at full pressure. These are estimates. Photos
+  [03 and 10](references.md#10-sargent-man-and-pool-drybrush-wet-in-wetjpg)
+  show how the colours merge. They give no velocities.
+
+  Across the brush, contact falls off as a parabola. For the circulation,
+  square that profile so its slope vanishes at the edge. Along each chord
+  integrate a parabolic profile over the distance actually swept. At each
+  corner the stream function is the signed distance from the centre line
+  times the smallest product of travel and depth among its four neighbours.
+  It vanishes wherever one neighbour is missing or dry. The difference
+  between a face's two corners sets how much water crosses it. Summed
+  around a pixel these differences cancel. The depth stays put while
+  parcels of water exchange places, carrying all their suspended pigments.
+  Split large transfers so at most half the water changes places at once
+  (an accuracy estimate). A stationary touch has no such circulation.
 - **A step lasts its time.** What the brush does over a step (gives,
   takes back, mixes, loosens) comes at even rates over the step's time
   (`Surface._touch_over`), not at once at its start: the time is cut in
-  16 parts (`_flow.FED_STEPS`); in each, the part of the water it gives
-  comes on and the part it takes goes, the water left soaks in by the
+  16 parts (`_flow.FED_STEPS`). In a pool, two parts suffice for short
+  contacts (up to 25 ms) where exchange, net transfer and the upper
+  bound on soaking total less than a quarter of the water at every
+  contact pixel. These limits are estimates. The upper bound is what
+  initially empty fibres could drink. In each part the water it gives
+  arrives, the part it takes goes and the water left soaks in by the
   flow's own soak (`_flow._soak_at`, Lucas-Washburn), and what the waters
   carry passes into the fibres with the water that goes in, settles at
   its speed, and changes places with the brush's (`_flow.fed_matter_pixels`).
@@ -661,7 +686,12 @@ Where the design above left a choice, round 2 made it so
   pixel, whichever is larger. This extra limit eases with the initial
   water charge. The [ripple study](paper-study.md#the-outer-hairs)
   follows the edge from contact to dryness.
-- **Time.** A stroke takes its length over the speed of the hand (50
+- **Time.** Inside a pool, while every contact is on fully open paper,
+  the next flow step uses the pace measured at the last implicit step.
+  An instantaneous speed measured on the small hump under the hairs
+  overestimates how far it will travel as it levels. The trial still
+  checks the actual movement and opening of new faces. A stroke takes
+  its length over the speed of the hand (50
   mm/s), cut in slices of at most 0.1 s, each in steps of at most 2 px
   (counts from ratios; a stroke that would need more than 100 000 slices
   or a million steps is refused). A step is cut at each point of the path

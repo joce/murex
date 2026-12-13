@@ -15,7 +15,8 @@ measures it). A pixel's share of a full pass under the brush (its
 shared chord tables, :mod:`murex.footprint`), so that the passes of a
 straight stroke's steps add up to one at every pixel it crosses however it
 is cut; and what the brush gives or takes over a step is the exact solution
-of the exchange for the brush as it is midway through the step.
+of the exchange for the brush as it is midway through the step. In a pool
+the outer hairs exchange less, and the moving tuft stirs the suspension.
 """
 
 from __future__ import annotations
@@ -424,7 +425,27 @@ class _Contact:
         # (the paper as it is when the step begins; the step lasts ``lasts``
         # s, to ``when``, the brush's water coming over it)
         s._soak_to(rows, cols, when - lasts)
-        self._exchange(rows, cols, e, cov, along, lat[on], pressure, lasts)
+        lateral = lat[on]
+        drag = None
+        if passes is None:
+            h = s._standing[rows, cols]
+            if h.max() > bm.DRAG_FROM:
+                # Distance the tuft travels over each pixel. Taper the
+                # stream function to zero with zero slope at either flank.
+                depth = np.clip((h - bm.DRAG_FROM) / (bm.POOL - bm.DRAG_FROM), 0, 1)
+                mobile = depth * depth * (3.0 - 2.0 * depth)
+                centre = np.maximum(1.0 - (lateral / edge) ** 2, 0.0)
+                # Along a chord the hairs bear most at its middle. Integrate
+                # 1 - x² between the two cuts on the chord (-1 to 1).
+                chord = hi[on] - lo[on]
+                mid = e - 1.0 + 2.0 * np.maximum(-lo[on], 0.0) / chord
+                travel = chord * e * np.maximum(1.0 - mid**2 - e**2 / 3.0, 0.0)
+                drag = (lateral, bm.DRAG * pressure * travel * centre**2 * cov * mobile)
+                # The return flow at the flanks meets fewer hairs. In
+                # standing water taper exchange with the same parabolic
+                # profile, instead of a full pass even at a grazing chord.
+                e = e * (1.0 - mobile * (1.0 - centre))
+        self._exchange(rows, cols, e, cov, along, lateral, pressure, lasts, drag)
 
     def _peak(self) -> float:
         # The peak the tuft rests on varies continuously as it moves. A
@@ -482,7 +503,7 @@ class _Contact:
         )
 
     def _exchange(
-        self, rows, cols, e, cov, along, lat, pressure: float, lasts: float
+        self, rows, cols, e, cov, along, lat, pressure: float, lasts: float, drag
     ) -> None:
         """What the brush gives and takes over a step of ``lasts`` s at the
         pixels it passes over (``e`` of a full pass each, ``cov`` of each
@@ -568,6 +589,7 @@ class _Contact:
             wets=wets,
             mix=mix,
             over=lasts,
+            drag=drag,
         )
         laid = float(np.sum(give)) * area
         if carries is not None:

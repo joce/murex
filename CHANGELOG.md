@@ -347,6 +347,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A moving watercolour brush now pulls suspended colour along the stroke
+  and mixes it back around the sides. Short strokes in a deep wash spend
+  less time on brush exchange and on restarting the flow (#92).
 - The aquarelle benchmark now runs on Windows, including `--memory`, which
   reports the peak working set for each wash. On macOS the benchmark now
   converts peak memory from bytes to the same units as on Linux.

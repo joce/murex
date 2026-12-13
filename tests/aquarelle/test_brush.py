@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pytest
 
-from murex import Air, Surface, papers
+from murex import Air, Surface, _flow, papers
 from murex import matter as mt
 from murex import spectral as sp
 from murex import surface as sf
@@ -375,6 +375,119 @@ def test_a_brushed_stroke_dries_darker_at_its_rim(paper):
 
 
 # -- 3. wet-in-wet -------------------------------------------------------------
+
+
+def _crossing(paper, reverse=False, step=2.0, offset=(0, 0), every=0.1):
+    """Cross a stripe of blue with burnt sienna in one continuous pool.
+
+    #92 and reference photos 03 and 10. Dimensions, timing, loads and
+    regression margins here are test estimates, not measurements of the
+    paintings. Leave paper beyond the entire tuft and evaporation window.
+    """
+    dx, dy = offset
+    sheet = Surface(144 + dx, 104 + dy, paper, 4, seed=31)
+    if dx or dy:
+        sheet.tooth[dy:, dx:] = Surface(144, 104, paper, 4, seed=31).tooth
+    y, x = np.indices(sheet.standing.shape) + 0.5
+    x, y = x - dx - 72, y - dy - 52
+    pool = (abs(x) < 44) & (abs(y) < 24)
+    blue = abs(x) < 4
+    lay_wash(sheet, palette.PHTHALO_BLUE, 0.2, 0.6, pool & blue)
+    sheet.lay_water(0.2, pool & ~blue)
+    brush = HeldBrush(brushes.ROUND_12)
+    brush.dip(palette.BURNT_SIENNA, 0.32)
+    books = _Books(sheet, brush)
+    path = [(a + dx / 4, 13 + dy / 4) for a in (10, 26)]
+    paint(
+        sheet,
+        brush,
+        path[::-1] if reverse else path,
+        0.5,
+        speed=60,
+        step=step,
+        every=every,
+    )
+    sheet.wait(0.1)
+    assert max(books.left()) < 1e-9
+    assert _lowest(sheet) >= -1e-12
+    return sheet
+
+
+@pytest.mark.parametrize("paper", [papers.HOT_PRESSED, papers.ROUGH])
+def test_a_moving_brush_draws_the_original_wash_along_and_mingles_it(paper):
+    # Split the suspended paint by absorption per volume at the first
+    # spectral band. Counting total darkness would also count fresh paint.
+    blue, brown = (
+        p.classes()[:, 0].sum() for p in (palette.PHTHALO_BLUE, palette.BURNT_SIENNA)
+    )
+    for sign in (-1, 1):
+        sheet = _crossing(paper, reverse=sign < 0)
+        layers = sheet.layers
+        assert layers is not None
+        ink = sum(
+            (layers.sheet(f"suspended{c}")[48:56] for c in layers.wet_classes()),
+            np.zeros((8, 144, mt.WET_PACK)),
+        )
+        volume = ink[..., mt.IV]
+        old = (ink[..., 0] - brown * volume) / (blue - brown)
+        along = sign * (np.arange(144) + 0.5 - 72) / 4
+        assert (old * along).sum() > 0.2 * old.sum()
+        # Both pigments travel together beyond the original 1 mm half-width.
+        together = np.minimum(old, volume - old)
+        assert together[:, along > 1].sum() > 0.1 * old.sum()
+
+
+def test_the_wet_crossing_moves_by_whole_pixels_and_converges_with_finer_steps(
+    monkeypatch,
+):
+    # As in test_flow, force both paths through the flow kernels.
+    paper = papers.ROUGH
+    first = _crossing(paper)
+    with monkeypatch.context() as patch:
+        patch.setattr(sf, "PARALLEL_FROM", 0)
+        moved = _crossing(paper, offset=(23, 9))
+    np.testing.assert_array_equal(first.standing, moved.standing[9:, 23:])
+    np.testing.assert_array_equal(first.wet, moved.wet[9:, 23:])
+    a, b = first.layers, moved.layers
+    assert a is not None and b is not None
+    for name in ["soaked", *(f"{w}{c}" for c in a.wet_classes() for w in WET)]:
+        np.testing.assert_array_equal(a.sheet(name), b.sheet(name)[9:, 23:])
+    p = _deposit(first)
+    half, quarter = (_deposit(_crossing(paper, step=k)) for k in (1.0, 0.5))
+    assert np.abs(quarter - half).sum() < np.abs(half - p).sum() < 0.01 * p.sum()
+
+
+@pytest.mark.parametrize("paper", [papers.HOT_PRESSED, papers.ROUGH])
+def test_the_wet_crossing_converges_as_the_brush_and_flow_steps_shorten(
+    paper, monkeypatch
+):
+    # The limits in tools/aquarelle/invariants.py and both limits on
+    # paint. Also compare short contacts with a full integration. The
+    # tolerance is an estimate for this stripe, as in _crossing.
+    limits = (
+        "STEP",
+        "STEP_DAMP",
+        "COURANT",
+        "MOVED",
+        "MOVED_MOST",
+        "MOVED_DEPTH",
+        "WICK_COURANT",
+        "MOVED_BOUND",
+        "OPENING",
+    )
+    whole = _deposit(_crossing(paper))
+    with monkeypatch.context() as patch:
+        patch.setattr(Surface, "_feed_parts", lambda *args: _flow.FED_STEPS)
+        full = _deposit(_crossing(paper))
+    assert 0 < np.abs(full - whole).sum() < 0.002 * full.sum()
+    last, difference = whole, math.inf
+    for factor in (0.5, 0.25):
+        for name in limits:
+            monkeypatch.setattr(sf, name, 0.5 * getattr(sf, name))
+        finer = _deposit(_crossing(paper, step=2 * factor, every=0.1 * factor))
+        change = np.abs(finer - last).sum()
+        assert change < difference
+        last, difference = finer, change
 
 
 def _bloom(paper, depth: float, wetness: float, delay: float) -> float:
