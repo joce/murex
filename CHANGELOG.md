@@ -347,6 +347,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The aquarelle benchmark now runs on Windows, including `--memory`, which
+  reports the peak working set for each wash. On macOS the benchmark now
+  converts peak memory from bytes to the same units as on Linux.
 - The outer clumps of a partly dry watercolour brush catch on raised
   grain and miss hollows. The stroke can project past its usual outline
   and recede inside it as the brush moves. An angled flat brush also

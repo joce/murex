@@ -261,10 +261,11 @@ Use the first two while developing. Before reporting a change to aquarelle or
 the shared surface, run the full tool and include its table of values, bounds
 and sources. Reviewers run it once.
 
-On Linux, `uv run python tools/aquarelle/benchmark.py --memory` measures wall
-and processor time to dry washes and a brush stroke on a quarter sheet, plus
-peak memory. The benchmark imports `resource` even without `--memory`, so it
-cannot run on native Windows.
+`uv run python tools/aquarelle/benchmark.py` measures wall and processor time
+to dry washes and a brush stroke on a quarter sheet. Add `--memory` to run
+each case in a separate process and report peak resident memory, including
+warm-up. This uses the peak working set on Windows and `ru_maxrss` on Unix.
+For a quick check, run `uv run python tools/aquarelle/benchmark.py two --memory`.
 
 ### What the invariant table checks
 
