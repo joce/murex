@@ -336,6 +336,10 @@ that surface is `murex.aquarelle`.
 
 ## Development
 
+Find current work in [GitHub Issues](https://github.com/joce/murex/issues).
+The [issue history](docs/issue-history.md) links earlier IDs to their
+GitHub tickets and records work closed before the move.
+
 ```bash
 git lfs install                # once per machine, before cloning: the images are in Git LFS
 uv sync --group dev --frozen   # install the package and the development tools
