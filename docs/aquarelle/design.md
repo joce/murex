@@ -979,6 +979,37 @@ fibres' water in the books; watercolour's fingerprints of
 - The binder's index is the skin's (`matter.skin_index`), so an ink's
   colour is solved under its own skin, as a watercolour's under gum's.
 
+### Liquid-ink pens (step 4)
+
+`write` follows the same path, pressure curve and clock as a wet brush.
+A solid tip sweeps a strip along each straight piece. Intersecting that
+strip with each pixel gives the area, even for a technical line narrower
+than a pixel. The reservoir loses only the ink that lands on the sheet.
+If the charge runs out during a step the line ends partway through it.
+
+The fibres take in water as the tip passes. For tips laying more liquid
+than a brush's last smooth pass, until no water stands on the sheet,
+limit evaporation steps to an eighth of the usual maximum
+(a numerical estimate). For a bent rollerball line on rough paper,
+halving the flow limits twice then changes the dry pigment by 0.60%
+and 0.42% in succession, down from 0.88% and 0.90%. Shorter pen
+steps alone did not resolve the last thin film. This costs time across
+the whole wet area if a line is drawn into a wash.
+
+For a dip pen the tines move apart with pressure. If the available
+volume cannot cover the strip to the nominal depth, leave a gap between
+the tines. Once their combined width is down to the closed nib's width,
+both tracks fade together. At low speed a free feed can lay up to twice
+the nominal depth. A metered tip lays at most one film. The brush pen
+feeds a real wet brush after each step, keeping colour picked up in the
+tuft out of the cartridge. Gel uses large opaque particles and very little
+water. Silver models only the diffuse colour.
+
+The sizes, feed rates, charges, depth limits and colours in `pens.py`
+are estimates. The reference scans of nib widths and feathering give
+the direction to check. See `tests/aquarelle/test_pens.py` for the
+measurements, including the water and colour left in each tool.
+
 ## Crossing media
 
 These cases are why the surface is shared. Each reads something another

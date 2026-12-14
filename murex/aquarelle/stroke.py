@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import lru_cache
+from typing import Protocol
 
 import numpy as np
 
@@ -77,7 +78,25 @@ def paint(
     brush's own generator (:class:`HeldBrush`), a stroke after another.
     Raises ValueError for a stroke cut
     into more than :data:`MOST_SLICES` slices or :data:`MOST_STEPS` steps."""
-    brush = _held(brush)
+    _trace(surface, _held(brush), path, pressure, speed, every, step, seed)
+
+
+class _Tip(Protocol):
+    def sweep(self, p0, p1, way, s0, pressure, passes, when, lasts, /) -> None: ...
+
+
+def _trace(
+    surface: Surface,
+    tool: HeldBrush | _Tip,
+    path,
+    pressure,
+    speed: float,
+    every: float,
+    step: float,
+    seed: int | None,
+    refill: Callable[[float], None] | None = None,
+) -> None:
+    """Cut the path and advance the same clock for hair and solid tips."""
     px = surface.px_per_mm
     given = _points(path)
     if not np.diff(given, axis=0).any():
@@ -103,12 +122,17 @@ def paint(
     # Resolve the spreading tips at their clump spacing (down to one
     # pixel). Ease out this bound as the water holds the tuft together.
     # Use the initial charge so the cut is fixed before the stroke.
-    parted = 1.0 - _bridged(brush.wetness)
-    if parted > 0.0:
-        spacing = max(bm.HAIR_PITCH[brush.brush.hair] * px, 1.0)
-        step = min(step, spacing / parted)
+    if isinstance(tool, HeldBrush):
+        parted = 1.0 - _bridged(tool.wetness)
+        if parted > 0.0:
+            spacing = max(bm.HAIR_PITCH[tool.brush.hair] * px, 1.0)
+            step = min(step, spacing / parted)
     steps = _count("steps", length / slices / step, MOST_STEPS // slices)
-    run = _Contact(surface, brush, length, seed, speed)
+    run = (
+        _Contact(surface, tool, length, seed, speed)
+        if isinstance(tool, HeldBrush)
+        else tool
+    )
     path_ = _Path(points, along, legs, lengths, pressures)
     lasts = seconds / slices / steps
     with surface._stroke():
@@ -121,6 +145,8 @@ def paint(
                 # long it lasts: the brush touches the paper over it)
                 t = seconds / slices * (j + 1) / steps
                 path_.step(run, a, b, t, lasts)
+                if refill is not None:
+                    refill(lasts)
             surface.wait(seconds / slices)
 
 
@@ -226,7 +252,7 @@ class _Path:
         # (the points where one leg ends and the next begins)
         self.inner = along[1:-1]
 
-    def step(self, run: _Contact, a: float, b: float, t: float, lasts: float):
+    def step(self, run: _Tip, a: float, b: float, t: float, lasts: float):
         """Sweep the step from ``a`` to ``b`` px along the path, which ends
         ``t`` s into its slice and lasts ``lasts`` s: cut at each point of
         the path within it, each piece swept along its own leg, at its own
@@ -249,7 +275,7 @@ class _Path:
             when = t - lasts * (b - u1) / (b - a)
             self._piece(run, u0, u1, when, lasts * share)
 
-    def _piece(self, run: _Contact, a: float, b: float, t: float, lasts: float):
+    def _piece(self, run: _Tip, a: float, b: float, t: float, lasts: float):
         along, lengths = self.along, self.lengths
         mid = 0.5 * (a + b)
         # (the piece goes the way of the leg of the path it is on)

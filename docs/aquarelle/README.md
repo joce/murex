@@ -7,7 +7,7 @@ design is `design.md`; what it is judged against, `references.md`. Built so
 far (`murex-cjx.3`): the fluid engine on the shared surface (round 1), and
 watercolour, laid with a wet brush in strokes that take time, or as washes
 under a mask (round 2); then inks with a brush (`murex-cjx.4`): India ink,
-sumi, dye inks and acrylic inks.
+sumi, dye inks and acrylic inks. Liquid-ink pens use the same surface.
 
 ```python
 from murex import Air, Surface, papers
@@ -37,6 +37,34 @@ paper, drops on xuan, and three paints seen wet and dry;
 `examples/aquarelle/inks.py` lays sumi, India ink and two dyes mixed on xuan
 and on cold-pressed paper, and scrubs clear water over dried India ink,
 acrylic and sumi.
+
+## Writing with liquid ink
+
+Use one `HeldPen` across strokes. Its charge lasts until the ink runs
+out. Dip it again to refill or to change colour. Paths are in mm and
+speed in mm/s. These sample settings are estimates.
+
+```python
+from murex import Surface, papers
+from murex.aquarelle import HeldPen, pens, write
+
+page = Surface(640, 240, paper=papers.HOT_PRESSED, px_per_mm=8, seed=1)
+nib = HeldPen(pens.DIP_PEN)
+for y, speed in [(6, 30), (14, 130)]:
+    write(page, nib, [(5, y), (70, y)], pressure=[0.1, 1.0, 0.1], speed=speed)
+    nib.dip()
+write(page, HeldPen(pens.FOUNTAIN_PEN), [(5, 22), (70, 22)])
+page.dry()
+page.save("lines.png")
+```
+
+The tines spread under pressure. Speed up and the nib can leave two
+tracks. The fountain pen feeds steadily, so the line darkens when the
+hand slows down. The rollerball also carries liquid dye that feathers on
+absorbent paper. For a fine waterproof line use `pens.FINELINER` or
+`pens.TECHNICAL_PEN`. For a changing width use `pens.BRUSH_PEN`, a tuft
+fed from a cartridge. `pens.GEL_PEN` draws white over dry darks. Pass
+`ink=pens.SILVER_GEL` for diffuse silver without a metallic sparkle.
 
 ## A study after Sargent
 
@@ -416,7 +444,7 @@ shared with fusain's sheets).
 
 ## What is left for the next round
 
-Alcohol as a second fluid (markers), gouache, pens, masking and salt:
+Alcohol as a second fluid (markers), gouache, masking and salt:
 each comes as the design's build order has it. How soluble each
 paint is once dry, and how deep a scrub reaches into its grains, want a
 measurement.

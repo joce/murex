@@ -17,14 +17,15 @@ flows, settles, granulates, stains and dries on the surface itself
     surface.dry()
     surface.save("wash.png")
 
-It imports only the shared modules: ``docs/aquarelle/design.md`` says what
-comes next (the wet brush, inks, pens, markers, gouache).
+Use :func:`write` with a :class:`HeldPen` for liquid ink. The pen keeps
+its charge from stroke to stroke. See :mod:`murex.aquarelle.pens`.
 """
 
-from . import brushes, palette
+from . import brushes, palette, pens
 from .brush import Brush, HeldBrush
 from .ink import Ink
 from .paint import ColourBeyondReach, Watercolour
+from .pen import HeldPen, Pen, write
 from .stroke import paint, touch
 from .wash import lay_wash, matter_of
 
@@ -32,12 +33,16 @@ __all__ = [
     "Brush",
     "ColourBeyondReach",
     "HeldBrush",
+    "HeldPen",
     "Ink",
+    "Pen",
     "Watercolour",
     "brushes",
     "lay_wash",
     "matter_of",
     "paint",
     "palette",
+    "pens",
     "touch",
+    "write",
 ]

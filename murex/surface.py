@@ -600,6 +600,9 @@ class Surface:
         # from: forgotten when water is laid, or the air or the board's
         # tilt is changed, which it was sized under)
         self._flowed: tuple[float, float, float, bool] | None = None
+        # A tool laying a thin line may need finer steps as the film
+        # vanishes. Keep its fraction of STEP until no water stands.
+        self._step_share = 1.0
         # (how far the steps have kept to their bounds: the most any took of
         # a pixel's water, and opened a face onto dry paper; how many went
         # past a bound at the shortest sub-step; how many sub-steps of the
@@ -2500,7 +2503,7 @@ class _Work:
         if moving > 0.0:
             longest = min(longest, WICK_COURANT / moving)
         if rate > 0.0:
-            longest = min(longest, STEP if standing else STEP_DAMP)
+            longest = min(longest, STEP * self.s._step_share if standing else STEP_DAMP)
         self.standing = standing
         return longest
 
@@ -2533,6 +2536,8 @@ class _Work:
         # the heavy pigment slides into the hollows; where a pixel dried,
         # what it held becomes a stratum and a stain
         after = (self.gather(h), self.gather(w))
+        if self.s._step_share < 1.0 and not after[0].any():
+            self.s._step_share = 1.0
         # A wash can wick under a dry face without unpinning its edge.
         # Where water first arrived through the fibres, estimate the share
         # reaching the face by the paper's Lucas-Washburn coefficient
