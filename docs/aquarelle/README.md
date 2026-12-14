@@ -2,13 +2,10 @@
 
 <!-- cspell:ignore dryingshift eclecticlight flinn wonderpens ponte -->
 
-The wet media, on the surface every medium shares (`murex.Surface`). Its
-design is `design.md`; what it is judged against, `references.md`. Built so
-far (`murex-cjx.3`): the fluid engine on the shared surface (round 1), and
-watercolour, laid with a wet brush in strokes that take time, or as washes
-under a mask (round 2); then inks with a brush (`murex-cjx.4`): India ink,
-sumi, dye inks and acrylic inks. Liquid-ink pens, felt-tip markers and
-gouache use the same surface.
+Watercolour, gouache, India ink, sumi, dyes, acrylic inks, liquid-ink
+pens and felt-tip markers share a `murex.Surface` with a dry drawing.
+The [design](design.md) describes how water and pigment move. The
+[references](references.md) give the measurements behind the model.
 
 ```python
 from murex import Air, Surface, papers
@@ -171,6 +168,49 @@ in microlitres and layer mm² (`crystal.water`, `crystal.pigment`).
 The tools touch once. A deep wash can flow back into a fresh mark.
 Use them while a thin film still stands. Alcohol carries loose colour
 toward the rim and leaves a dry watercolour alone.
+
+## Drawing and painting together
+
+Use `Sheet.on(page)` to draw on a wash, or start with a drawing and
+paint on its `surface`. The dry tools take **pixels**. The wet tools
+take **millimetres**. Here the brush crosses the red line halfway up
+the page at 14 mm, or 56 px.
+
+```python
+from murex import Surface, papers
+from murex.aquarelle import HeldBrush, brushes, paint
+from murex.fusain import Sheet, pastels, pencils
+
+page = Surface(112, 80, papers.HOT_PRESSED, seed=1)
+drawing = Sheet.on(page)
+red = pencils.watercolour("#c51040")
+drawing.stroke([(56, 26), (56, 54)], red, width=8, pressure=0.8)
+brush = HeldBrush(brushes.ROUND_8, seed=3)
+brush.rinse()
+paint(page, brush, [(9, 10), (19, 10)])
+page.wait(0.5)
+page.dry()
+drawing.stroke([(51, 37), (64, 36)], pastels.soft("#fff3d0"), width=2)
+page.save("pencil-and-wash.png")
+```
+
+- Try `pencils.SOLUBLE_GRAPHITE` or `pencils.inktense("#c51040")`.
+  The ink washed out sets on drying. The brush can still work the rest
+  out of the pencil line. Ordinary graphite stays in the drawing except
+  for some loose dust the hairs carry away. A drying wash or ink binds
+  loose graphite underneath.
+- Draw with `crayons.CANDLE` or `crayons.wax("#fff0a5")` to reserve
+  the paper. A continuous film keeps water out. The gaps in a broken
+  mark on rough paper take the wash. Peeling masking fluid leaves wax
+  in place.
+- Press a groove with `drawing.indent(path)` for a light line under
+  broad pencil strokes and a dark line under watercolour. A cut with
+  `drawing.erase(path, tools.KNIFE)` from `murex.fusain` also takes a
+  wash more readily. Make the cut after drying for a pale line instead.
+  A held knife (`Smudger(tools.KNIFE)`) keeps the scrapings.
+
+The [mixed-media model](design.md#drawing-and-painting-as-built-88)
+describes what is estimated and how to count pigment on tools.
 
 ## A study after Sargent
 
@@ -549,6 +589,5 @@ shared with fusain's sheets).
 
 ## What is left for the next round
 
-The next step is painting over dry media and drawing on a dry wash.
 How soluble each paint is once dry, and how deep a scrub reaches into
 its grains, still need measurement.

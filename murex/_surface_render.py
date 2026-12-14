@@ -62,10 +62,18 @@ def reflectance(s: Surface) -> np.ndarray:
             active |= layers.spirit.slot >= 0
     tiles = np.argwhere(active)
     ground = s.maps.reflectance
+    above = None
     if s.drawing is not None:
         ground = s.drawing.view(s)._dry_reflectance()
         if tiles.size == 0:
             return ground
+        above = s.drawing.above
+        if above is not None and above.any():
+            # A fresh film lies on top. On drying it sets the order at
+            # each pixel where colour remains (Drawing.seal).
+            above = above & (s.standing == 0.0) & (s.wet == 0.0)
+            stock = s.drawing.ground
+            ground[above] = stock if stock.ndim == 1 else stock[above]
     if tiles.size == 0:
         return ground.astype(np.float32, copy=True, order="C")
     shape = s._standing.shape
@@ -78,7 +86,10 @@ def reflectance(s: Surface) -> np.ndarray:
         R = gather(padded, batch).astype(np.float64)
         _batch(s, layers, batch, R, gather(cap, batch))
         scatter(padded, batch, R.astype(np.float32))
-    return padded[: s.height, : s.width].copy()
+    picture = padded[: s.height, : s.width].copy()
+    if s.drawing is not None and above is not None and above.any():
+        picture[above] = s.drawing.view(s)._dry_reflectance(picture)[above]
+    return picture
 
 
 def _paper(R: np.ndarray, full: np.ndarray) -> None:

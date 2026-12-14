@@ -12,7 +12,7 @@ import numpy as np
 
 from .. import spectral as sp
 from .. import spline, write_png
-from .._drawing import Drawing
+from .._drawing import Drawing, tagged
 from ..paper import PX_PER_MM, Paper
 from ..spline import Profile
 from ..surface import Surface
@@ -201,7 +201,7 @@ class Sheet:
     @tooth.setter
     def tooth(self, value: np.ndarray) -> None:
         self.surface.tooth = value
-        self.surface._paper_reads = None
+        self.surface._paper_changed()
 
     @property
     def ink(self) -> np.ndarray | None:
@@ -470,24 +470,27 @@ class Sheet:
         on it."""
         return self.surface.reflectance()
 
-    def _dry_reflectance(self) -> np.ndarray:
+    def _dry_reflectance(self, base: np.ndarray | None = None) -> np.ndarray:
         out = np.empty((self.height, self.width, N), np.float32)
         for rows in self._row_chunks():
-            out[rows] = self._reflectance_rows(rows)
+            out[rows] = self._reflectance_rows(rows, base)
         return out
 
     def _row_chunks(self) -> Iterator[slice]:
         for y in range(0, self.height, ROWS):
             yield slice(y, min(y + ROWS, self.height))
 
-    def _reflectance_rows(self, rows: slice) -> np.ndarray:
+    def _reflectance_rows(
+        self, rows: slice, base: np.ndarray | None = None
+    ) -> np.ndarray:
         layers = (self.held[rows], self.under[rows], self.loose[rows])
         films = self.films[rows]
         # (whether a film lies on the dust underneath, and on top, in these
         # rows: none, in most drawings of dry media)
         filmed = [bool(self.film[rows][..., which].any()) for which in (0, 1)]
         out = np.empty((*layers[0].shape[:2], N))
-        ground = self.ground if self.ground.ndim == 1 else self.ground[rows]
+        stock = self.ground if base is None else base
+        ground = stock if stock.ndim == 1 else stock[rows]
         out[:] = ground
         stained = self._stain(out, rows, ground)
         marked = layers[0][..., IV] > 0
@@ -677,6 +680,12 @@ class Sheet:
         if len(points) == 1:
             square = (0.0, 0.0)  # (a dot is the outline of the tip)
         paper, pigment = self.paper, known.pigment
+        if known.soluble:
+            self._drawing.tag()
+        mark = None
+        if self.surface.layers is not None:
+            reach = float(shapes[:, 2].max())
+            mark = self._over(xs, ys, max(reach, stick.width) if stick else reach)
         laid = float(
             eng.lay_stroke(
                 self.tooth,
@@ -707,6 +716,8 @@ class Sheet:
                         known.sheen,
                         known.melts,
                         float(known.flat_side),
+                        known.soluble if not known.permanent else 0.0,
+                        known.soluble if known.permanent else 0.0,
                     ],
                     dtype=np.float64,
                 ),
@@ -716,9 +727,38 @@ class Sheet:
                 self._seed(seed),
             )
         )
+        self._marked(mark)
         if stick is not None:
             stick.worn = max(stick.worn + laid, 0.0)
         return laid
+
+    def _amount(self, at):
+        volume = self.held[at][..., IV] + self.under[at][..., IV]
+        volume += self.loose[at][..., IV] + self.films[at][..., IV].sum(axis=-1)
+        if self.ink is not None:
+            volume += self.ink[at][..., IV]
+        return volume
+
+    def _over(self, xs, ys, reach):
+        """The old drawing in the window where a tip can touch a wash."""
+        if self.surface.layers is None:
+            return None
+
+        def span(a):
+            return slice(
+                max(0, math.floor(a.min() - reach)), max(0, math.ceil(a.max() + reach))
+            )
+
+        at = span(ys), span(xs)
+        return at, self._amount(at)
+
+    def _marked(self, mark) -> None:
+        self.surface._paper_changed()
+        if mark is not None:
+            at, old = mark
+            if self._drawing.above is None:
+                self._drawing.above = np.zeros(self.cover.shape, bool)
+            self._drawing.above[at] |= self._amount(at) > old
 
     def _roll(
         self, path, pen: Pen | HeldPen, pressure: Profile, width, tilt, ends, seed
@@ -746,7 +786,8 @@ class Sheet:
         rim = pen._rim if isinstance(pen, HeldPen) else np.full(1, np.nan)
         pen = pen.pen if isinstance(pen, HeldPen) else pen
         paper = self.paper
-        return float(
+        mark = self._over(xs, ys, pen.width)
+        laid = float(
             eng.roll_stroke(
                 self.tooth,
                 self.crush,
@@ -777,6 +818,8 @@ class Sheet:
                 self._seed(seed),
             )
         )
+        self._marked(mark)
+        return laid
 
     # ------------------------------------------------------------------
     def render(
@@ -956,6 +999,7 @@ class Sheet:
                 [paper.depth, paper.bite, paper.give, paper.hold], dtype=np.float64
             ),
         )
+        self.surface._paper_changed()
 
     def smudge(
         self,
@@ -1220,6 +1264,9 @@ class Sheet:
         xs, ys, bearing, steps = eng.as_kernel_arrays(
             points, np.clip(bearing, 0.0, 1.0), spacing
         )
+        if self.held.shape[2] == eng.TAGGED or smudger._carried.shape[1] == eng.TAGGED:
+            self._drawing.tag()
+            smudger._carried = tagged(smudger._carried)
         before = smudger.load
         # (only the share of what it has lifted, and of what is deep in it,
         # that is on the face that touches meets the paper, with that share
@@ -1234,6 +1281,13 @@ class Sheet:
         if ink is None or inked is None:  # (no pen has drawn here)
             ink = np.zeros((0, 0, eng.INK), np.float32)
             inked = np.zeros((0, 0), np.float32)
+        track = self.surface.layers is not None and tool.scrape > 0.0
+        if track:
+            if ink.size:
+                ink = np.pad(ink, ((0, 0), (0, 0), (0, 1)))
+            else:
+                ink = np.zeros((self.height, self.width, 1), np.float32)
+        mark = self._over(xs, ys, width)
         depth = self.paper.depth
         # (how far down a tooth of the paper's depth the face reaches: as a
         # tip's, all of a level paper)
@@ -1282,6 +1336,12 @@ class Sheet:
             spacing if spacing >= 0.5 * pace else pace,
             self._seed(seed),
         )
+        if track:
+            if self.ink is not None and ink.shape[-1] > eng.INK:
+                self.ink[:] = ink[..., : eng.INK]
+            room = tool.holds * face * math.pi * (0.5 * width + 0.5) ** 2
+            self.surface._scrape(ink[..., -1], smudger._carried[0], room)
+        self._marked(mark)
         if aside is not None:
             whole, touching = aside
             smudger._carried[:] = whole + (smudger._carried - touching)

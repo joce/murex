@@ -8,6 +8,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Watercolour pencils, soluble graphite and Inktense (#88) release
+  colour under a wet brush. On the shared paper, wax reserves highlights,
+  grooves collect colour and scraped paper takes a deeper stain. A wash
+  sets loose graphite. Coloured pencil and pastel show over a dried
+  wash and a knife cuts through it.
 - `fusain.Sheet.on(surface)` (#87) opens a drawing on a shared
   `murex.Surface`. Every sheet exposes its `surface`. Its copy includes
   the paper, drawing and any wet layers.

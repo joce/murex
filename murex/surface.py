@@ -39,7 +39,7 @@ from typing import Any
 
 import numpy as np
 
-from . import _flow
+from . import _drawing, _flow
 from . import matter as mt
 from . import spectral as sp
 from ._drawing import Drawing
@@ -634,7 +634,9 @@ class Surface:
         self._laid_share = np.zeros(padded)
         # A resist seals the face and the fibres. Allocate it only when
         # needed, at the size of the sheet (no padding).
-        self._resist: np.ndarray | None = None
+        self._mask: np.ndarray | None = None
+        self._closed: np.ndarray | None = None
+        self._changed = False
         # Where the fibres first got wet from the side, the share of that
         # wetness kept from the face by the sizing (see _Work.step).
         self._sheltered = np.zeros(padded, np.float32)
@@ -990,7 +992,26 @@ class Surface:
         sheet."""
         tooth = self.tooth if box is None else self.tooth[box]
         scale = RELIEF * self.paper.grain * self.paper.depth
-        return tooth.astype(np.float64) * scale
+        height = tooth.astype(np.float64) * scale
+        drawing = self.drawing
+        if drawing is not None:
+            at = ... if box is None else box
+            # A crushed tooth is lower. Use the stylus floor in depths of
+            # unit tooth, the same convention as the drawing's relief.
+            height *= 1.0 - drawing.crush[at].astype(np.float64)
+            floor = scale - RELIEF * self.paper.grain * drawing.dent[at].astype(
+                np.float64
+            )
+            height = np.minimum(height, floor)
+        return height
+
+    def _sizing(self, rows, cols):
+        """A blade exposes absorbent fibres in proportion to the cut
+        (estimate). Keep the original paper maps immutable."""
+        sizing = self.maps.sizing[rows, cols].astype(np.float64)
+        if self.drawing is not None:
+            sizing *= 1.0 - self.drawing.rough[rows, cols]
+        return sizing
 
     # -- seeing it -----------------------------------------------------------
 
@@ -1066,6 +1087,11 @@ class Surface:
         carried = _check_matter(matter)
         self._check_give(rows, cols, take, give)
         layers = self.layers
+        released = self._from_drawing(rows, cols, over, scrub, give)
+        if released is not None:
+            layers = self._ensure_layers()
+            layers.suspended_of(mt.FINE)
+            self._pigment_laid += float(released[:, mt.IV].sum())
         lays = (give is not None and give.any()) or (mix is not None and mix.any())
         if carried is not None and lays:
             layers = self._ensure_layers()
@@ -1087,7 +1113,18 @@ class Surface:
             if drag is None or (self._laid_share[rows, cols] < 1.0).any():
                 self._flowed = None
             return self._touch_over(
-                layers, rows, cols, scrub, take, give, carried, wets, mix, over, drag
+                layers,
+                rows,
+                cols,
+                scrub,
+                take,
+                give,
+                carried,
+                wets,
+                mix,
+                over,
+                drag,
+                released,
             )
         if scrub is not None and layers is not None:
             self._loosen(layers, rows, cols, scrub)
@@ -1103,6 +1140,16 @@ class Surface:
         self._book(rows, cols, books[0], books[1])
         self._flowed = None
         return water / self.px_per_mm**2, taken / self.px_per_mm**2
+
+    def _from_drawing(self, rows, cols, over, scrub, give):
+        """The brush works dry material into the same suspension as a
+        reactivated glaze, even on the first pass with clear water."""
+        if self.drawing is None or over is None or scrub is None:
+            return None
+        wet = self._standing[rows, cols] > 0.0
+        if give is not None:
+            wet |= give > 0.0
+        return self.drawing.release(rows, cols, scrub * wet)
 
     def _check_give(self, rows, cols, take, give) -> None:
         """Refuse what a tool would lay that the sheet cannot hold, before
@@ -1191,8 +1238,33 @@ class Surface:
         books[0] += new - h
         books[1] += pigment
 
+    def _released(self, layers, rows, cols, over, scrub, give, released):
+        """All the colour coming off the paper over one contact."""
+        loosened = np.zeros((rows.size, len(mt.CLASSES), mt.WET_PACK))
+        if layers is not None:
+            # The other half of the softening follows the exchange.
+            self._soften_under(layers, rows, cols, self._standing[rows, cols], over / 2)
+            if scrub is not None:
+                self._loosen(layers, rows, cols, scrub, into=loosened)
+            _redissolve(layers, rows, cols, give, loosened)
+            if released is not None:
+                loosened[:, mt.FINE] += released
+        return loosened
+
     def _touch_over(
-        self, layers, rows, cols, scrub, take, give, carried, wets, mix, over, drag
+        self,
+        layers,
+        rows,
+        cols,
+        scrub,
+        take,
+        give,
+        carried,
+        wets,
+        mix,
+        over,
+        drag,
+        released=None,
     ) -> tuple[float, np.ndarray]:
         """:meth:`_touch` over ``over`` s: a step of a stroke. What the tool
         does it does at even rates over the touch, all at once: ``give`` mm
@@ -1214,14 +1286,7 @@ class Surface:
         take = np.zeros(n) if take is None else take
         mix = np.zeros(n) if mix is None else mix
         books = np.zeros((2, n))
-        loosened = np.zeros((n, len(mt.CLASSES), mt.WET_PACK))
-        if layers is not None:
-            # (the top stratum softens over the touch's first half, as the
-            # tool works it, and its second, below)
-            self._soften_under(layers, rows, cols, self._standing[rows, cols], over / 2)
-            if scrub is not None:
-                self._loosen(layers, rows, cols, scrub, into=loosened)
-            _redissolve(layers, rows, cols, give, loosened)
+        loosened = self._released(layers, rows, cols, over, scrub, give, released)
         st = self._statics()
         st.cover(tiles_of(rows, cols))
         lasts = np.full(n, float(over))
@@ -1477,12 +1542,63 @@ class Surface:
                 net = ledger.arrays["net"][: ledger.used]
                 self._settle(net[..., 0], net[..., 1])
 
+    @property
+    def _resist(self) -> np.ndarray | None:
+        """Closed faces, recomputed once after drawing, never per stroke
+        of a dry tip or per time step."""
+        if self._changed:
+            self._closed = self._mask
+            if self.drawing is not None:
+                wax = self.drawing.wax()
+                if wax.any():
+                    self._closed = wax if self._mask is None else wax | self._mask
+            self._changed = False
+        return self._closed
+
+    def _scrape(self, cut, load, capacity) -> None:
+        """A blade removes the same fraction of the dried wash and its
+        stain as of the paper surface. Leave baked glazes below the cut.
+        Count what actually came off after rounding, in pixel units."""
+        layers = self.layers
+        if layers is None:
+            return
+        rows, cols = np.nonzero((cut > 0) & (self.standing == 0) & (self.wet == 0))
+        where = layers.held.at(rows, cols)
+        painted = where[0] >= 0
+        if not painted.any():
+            return
+        at = tuple(x[painted] for x in where)
+        share = cut[rows[painted], cols[painted]].astype(np.float64)
+        pigment = [layers.stain, *layers.strata.levels()]
+        offered = sum(float(np.sum(a[at][:, mt.IV] * share)) for a in pigment)
+        if offered <= 0.0:
+            return
+        # The dry load stores K, S, volume and sheen. It takes matte
+        # flakes, in the space left after lifting any drawing or pen ink.
+        share *= np.clip((capacity - load[_drawing.IV]) / offered, 0.0, 1.0)
+        keep = 1.0 - share[:, None]
+        for a in pigment:
+            before = a[at].astype(np.float64)
+            a[at] = before * keep
+            taken = (before - a[at]).sum(axis=0)
+            load[: mt.IS + 1] += taken[: mt.IS + 1]
+            load[_drawing.IV] += taken[mt.IV]
+            self._pigment_taken += taken[mt.IV]
+        for parts in layers.parts:
+            for a in parts.levels():
+                a[at] = a[at] * keep
+        layers.count[tuple(x[share == 1.0] for x in at)] = 0
+
+    def _paper_changed(self) -> None:
+        self._changed = True
+        self._paper_reads = None
+        self._flowed = None
+
     def _reserve(self, where: np.ndarray) -> None:
         """Change the closed faces. Rebuild the wick coefficients when
         next needed, including faces of adjacent tiles."""
-        self._resist = where if where.any() else None
-        self._paper_reads = None
-        self._flowed = None
+        self._mask = where if where.any() else None
+        self._paper_changed()
 
     def _statics(self) -> _Statics:
         """What the flow reads of the paper, worked out once."""
@@ -2020,6 +2136,8 @@ class _Statics:
         # step going down the sheet. Ordinary papers need neither.
         self.diagonal: dict[int, np.ndarray] = {}
         self.relief = np.zeros(shape)
+        self.closed = None if s._resist is None else np.zeros(shape, bool)
+        self.cut = None if s.drawing is None else np.zeros(shape, bool)
         self._lying = np.zeros(shape)
         self._cos: float | None = None
         self.ready = np.zeros((shape[0] // TILE, shape[1] // TILE), bool)
@@ -2071,12 +2189,21 @@ class _Statics:
             put(out, values)
 
         put(self.cap, read(maps.capacity), 1.0)
+        if self.closed is not None and s._resist is not None:
+            put(self.closed, s._resist[r, c], False)
+        if self.cut is not None and s.drawing is not None:
+            put(self.cut, s.drawing.rough[r, c] > 0.0, False)
         sizing = read(maps.sizing)
         porosity = read(maps.porosity)
         # (Lucas-Washburn: the square of the coefficient, slowed by the
         # sizing; into the sheet the water fills its pores as it goes)
         lw = WICKING**2 * SIZED**sizing
-        put(self.soak_rate, porosity**2 * lw)
+        # Scraping breaks the size at the face. Water that enters still
+        # wicks along sized fibres deeper in the sheet (estimate). Using
+        # the exposed face for a whole lateral bond would also make the
+        # result depend on which end of that bond was cut.
+        entry = lw if s.drawing is None else WICKING**2 * SIZED ** s._sizing(r, c)
+        put(self.soak_rate, porosity**2 * entry)
         angle = read(maps.fibre_angle)
         ratio = np.sqrt(read(maps.fibre_ratio))
         cos, sin = np.cos(angle), np.sin(angle)
@@ -2103,10 +2230,7 @@ class _Statics:
                     wick(self.diagonal[dc], full * part, 1, dc)
         wick(self.wick_x, full * along_x, 0, 1)
         wick(self.wick_y, full * along_y, 1, 0)
-        relief = s.tooth[r, c].astype(np.float64) * (
-            RELIEF * s.paper.grain * s.paper.depth
-        )
-        put(self.relief, relief)
+        put(self.relief, s.relief((r, c)))
         if self._cos is not None:
             scatter(self._lying, tiles, self._cos * gather(self.relief, tiles))
 
@@ -2492,6 +2616,18 @@ class _Work:
     def scatter(self, a: np.ndarray, values: np.ndarray) -> None:
         scatter(a, self.tiles, values)
 
+    def _marks(self, reach, h) -> None:
+        if self.statics.closed is not None:
+            # Only visit the wax and masking fluid in active tiles.
+            values = self.gather(reach)
+            values[self.gather(self.statics.closed)] = 2
+            self.scatter(reach, values)
+        # Resolve the thin film that feeds the exposed fibres along
+        # a cut. Halve the evaporation step until it is gone (estimate).
+        cut = self.statics.cut
+        if cut is not None and (self.gather(cut) & (self.gather(h) > 0)).any():
+            self.s._step_share = min(self.s._step_share, 0.5)
+
     def longest(self, rate: float) -> float:
         """How long the next step may be."""
         area, k = self.area, self.k
@@ -2508,8 +2644,7 @@ class _Work:
             go = self.run.margin * (2 if self.run.fast else 1)
             k.reach_rows(h, w, area.lines, go, along)
             k.reach_columns(along, area.chunks, go, reach)
-            if self.s._resist is not None:
-                reach[: self.s.height, : self.s.width][self.s._resist] = 2
+            self._marks(reach, h)
             self._openness()
             last = self.run.last
             if last is None:
@@ -2657,7 +2792,7 @@ class _Work:
             k, y, x = np.nonzero(wicked)
             rows = self.tiles[k, 0] * TILE + y
             cols = self.tiles[k, 1] * TILE + x
-            sizing = self.s.maps.sizing[rows, cols].astype(np.float64)
+            sizing = self.s._sizing(rows, cols)
             self.s._sheltered[rows, cols] = 1.0 - SIZED ** (sizing / 2)
         if (
             self.layers is not None
@@ -2678,7 +2813,7 @@ class _Work:
             self.s._soft[rows, cols] = 0.0
             self.s._washed[rows, cols] = 0.0
             if self.layers is not None:
-                _dry_out(self.layers, rows, cols, self.classes)
+                _dry_out(self.layers, rows, cols, self.classes, self.s.drawing)
         if rate > 0.0:
             return True
         return not (
@@ -3283,7 +3418,11 @@ BATCH = 1 << 13
 
 
 def _dry_out(
-    layers: _Layers, rows: np.ndarray, cols: np.ndarray, classes: list[int]
+    layers: _Layers,
+    rows: np.ndarray,
+    cols: np.ndarray,
+    classes: list[int],
+    drawing: Drawing | None = None,
 ) -> None:
     """Where the pixels at ``rows`` and ``cols`` have dried: what settled
     there becomes a new stratum on top (the bottom one baked into what it is
@@ -3292,10 +3431,12 @@ def _dry_out(
     for first in range(0, rows.size, BATCH):
         r, c = rows[first : first + BATCH], cols[first : first + BATCH]
         layers.hold(tiles_of(r, c))
-        _dry_batch(layers, r, c, classes)
+        _dry_batch(layers, r, c, classes, drawing)
 
 
-def _dry_batch(layers: _Layers, rows, cols, classes: list[int]) -> None:
+def _dry_batch(
+    layers: _Layers, rows, cols, classes: list[int], drawing: Drawing | None = None
+) -> None:
     at = layers.wet.at(rows, cols)
     held = layers.held.at(rows, cols)
     new = np.zeros((rows.size, len(mt.CLASSES), mt.SHARED_PACK))
@@ -3305,13 +3446,18 @@ def _dry_batch(layers: _Layers, rows, cols, classes: list[int]) -> None:
             assert kept is not None
             new[:, c] += kept[at][:, : mt.SHARED_PACK]
             kept[at] = 0.0
+    deposited = new[:, :, mt.IV].sum(axis=1)
+    has = deposited > 0.0
     for fibres in layers.fibre_packs():
         soaked = fibres[at][:, : mt.SHARED_PACK]
+        if drawing is not None:
+            deposited += soaked[:, mt.IV]
         fibres[at] = 0.0
         stain = layers.stain[held]
         stain[:, : mt.SHARED_PACK] += soaked.astype(np.float32)
         layers.stain[held] = stain
-    has = new[:, :, mt.IV].sum(axis=1) > 0.0
+    if drawing is not None:
+        drawing.seal(rows, cols, deposited)
     if not has.any():
         return
     _add_strata(layers, tuple(a[has] for a in held), new[has])

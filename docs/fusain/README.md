@@ -485,6 +485,12 @@ pixel coordinates by `page.px_per_mm` to place a wet stroke in mm.
 The dry renderer keeps the drawing's light, tooth and gloss. With a
 wash present both views use the surface renderer.
 
+For [drawing and painting together](../aquarelle/README.md#drawing-and-painting-together),
+try `pencils.watercolour(color)`, `pencils.SOLUBLE_GRAPHITE` or
+`pencils.inktense(color)` with a wet brush. Draw with `crayons.CANDLE`
+to keep water out. After the wash dries you can work on top with
+coloured pencils and pastel, or cut through it with `tools.KNIFE`.
+
 ## Speed on a processor with AVX-512
 
 There numba compiles some loops of a stroke and a rub 512 bits wide, which

@@ -228,9 +228,9 @@ shortens steps by a factor of K. `--step` sets the cap in pixels.
 
 ## Wet media
 
-[Issue #80](https://github.com/joce/murex/issues/80) tracks one surface
-that every medium will read and write, including planned gouache, pens and
-felt-tip markers. Use the [accepted design](aquarelle/design.md) for the
+[Issue #80](https://github.com/joce/murex/issues/80) covers wet media
+and the surface they share with dry drawings. Use the
+[accepted design](aquarelle/design.md) for the
 model and the [aquarelle README](aquarelle/README.md) for what is implemented.
 
 ### Evidence and measurements

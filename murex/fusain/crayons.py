@@ -19,6 +19,16 @@ from .medium import Medium
 OPACITY = 0.65
 STRENGTH = 2.5
 
+# Clear candle wax for reserving paper under a wash (estimates).
+CANDLE = Medium(
+    Pigment("#ffffff", opacity=0.001, name="clear wax"),
+    softness=0.6,
+    binding=1.0,
+    wax=1.0,
+    flat_side=True,
+    name="candle",
+)
+
 
 def wax(color: ColorLike, name: str | None = None) -> Medium:
     """A wax crayon of that colour: how a full layer of it looks on white
