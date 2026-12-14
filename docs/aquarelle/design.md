@@ -397,6 +397,14 @@ Where the model above left a choice, round 1 made it so
   empty: the front 5% short of das2019's coefficient at 4 px/mm, 3% at
   8), soaking in (the sqrt law, closed form), settling and lifting (the
   exact solution of the two rates).
+- **Wicking under a wash**: where the fibres filled, the water still
+  standing over them can keep them full as they feed the front. Hold
+  their fullness in the implicit solve until the standing supply runs
+  out. The next sweep counts what the previous one drew against the
+  same supply. Only the soaking step moves water from the surface into
+  the fibres, with the pigment it carries. Without that boundary
+  condition a longer step drew from further under the wash and let
+  more of the surface paint escape past its edge on Xuan.
 - **How long a step is**: no longer than 10 s while water stands, 20 s
   once it is all in the fibres; while water stands, sized from the step
   before (kept from one wait to the next, forgotten when water is laid or
