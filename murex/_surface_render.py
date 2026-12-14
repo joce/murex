@@ -1,9 +1,8 @@
 """How a :class:`murex.Surface` is seen: one renderer for everything on it,
 from the paper up (``docs/aquarelle/design.md``, "Rendering").
 
-- the paper's reflectance, under the stain in its fibres (and what its
-  fibres took of a pixel still wet), as a Kubelka-Munk layer, which
-  scatters less as far as the fibres are full of water;
+- the paper, which scatters less light as water fills its pores, under
+  a Kubelka-Munk layer of stain and any wet matter in the fibres;
 - what is buried, baked into a film's reflectance from above and below and
   its transmittance, so that it is seen exactly as it was;
 - each stratum, from the bottom up, by Kubelka-Munk;
@@ -11,7 +10,7 @@ from the paper up (``docs/aquarelle/design.md``, "Rendering").
   scattering is lowered where water fills the gaps between its grains (its
   ``S_WET``, from refractive indices and sizes:
   :func:`murex.matter.wet_scattering`);
-- on top, where pigment covers the paper, the surface it is seen through
+- on top, the surface the paper and the pigment are seen through
   (the Saunderson correction, :func:`murex.matter.seen`): the water's where
   water fills it, which mirrors the lamp away and holds light in; the
   skin of gum it dries to where it meets the air, which holds more in
@@ -21,7 +20,7 @@ from the paper up (``docs/aquarelle/design.md``, "Rendering").
   the share).
 """
 
-# cspell:ignore dryingshift IMIR
+# cspell:ignore argwhere dryingshift IMIR karppinen lekner saunderson
 
 from __future__ import annotations
 
@@ -43,27 +42,28 @@ N = sp.N_BANDS
 #: Tiles rendered at a time (bounds the memory a render takes).
 BATCH = 256
 
+#: Normal reflection at a cellulose interface in water relative to air
+#: (karppinen2008, Table 1). Estimate that the same ratio applies to
+#: scattering by the wet share of the fibres.
+WET_FIBRE = 0.006 / 0.047
+
 
 def reflectance(s: Surface) -> np.ndarray:
     """See :meth:`murex.Surface.reflectance`."""
-    from .surface import gather, scatter
+    from .surface import _tiles_view, gather, scatter
 
-    out = np.empty((s.height, s.width, N), np.float32)
-    out[...] = s.maps.reflectance
+    # Clear water can lie outside both pigment pools, even before a wait.
+    active = _tiles_view(s._standing).any(axis=(1, 3))
+    active |= _tiles_view(s._wet).any(axis=(1, 3))
     layers = s.layers
-    if layers is None:
-        return out
-    # (the tiles where anything is held: strata, or the wet layer)
-    tiles = [
-        pool.tiles[: pool.used][pool.tiles[: pool.used, 0] >= 0]
-        for pool in (layers.held, layers.wet)
-    ]
-    tiles = np.unique(np.concatenate(tiles), axis=0)
+    if layers is not None:
+        active |= (layers.held.slot >= 0) | (layers.wet.slot >= 0)
+    tiles = np.argwhere(active)
     if tiles.size == 0:
-        return out
+        return s.maps.reflectance.astype(np.float32, copy=True, order="C")
     shape = s._standing.shape
     padded = np.zeros((*shape, N), np.float32)
-    padded[: s.height, : s.width] = out
+    padded[: s.height, : s.width] = s.maps.reflectance
     cap = np.ones(shape, np.float64)
     cap[: s.height, : s.width] = s.maps.capacity
     for first in range(0, len(tiles), BATCH):
@@ -74,12 +74,31 @@ def reflectance(s: Surface) -> np.ndarray:
     return padded[: s.height, : s.width].copy()
 
 
+def _paper(R: np.ndarray, full: np.ndarray) -> None:
+    """Lower the paper's scattering where water fills the fibres."""
+    if full.any():
+        # Estimate the dry paper as a scattering layer on black. At zero
+        # absorption sp.km_film gives R = S / (1 + S). Scale S by the share
+        # of scattering left and eliminate S, even for a white band (R=1).
+        lost = (1.0 - WET_FIBRE) * full[..., None]
+        R *= (1.0 - lost) / (1.0 - R * lost)
+
+
 def _batch(s: Surface, layers, tiles, R, cap) -> None:
     """Lay what is held over the tiles ``tiles`` on their reflectance ``R``,
     in place."""
-    from .surface import FILL_DEPTH, STRATA, gather
+    from .surface import FILL_DEPTH, GLOSS_DEPTH, STRATA, gather
 
     shape = R.shape[:3]
+    wet_w = gather(s._wet, tiles)
+    h = gather(s._standing, tiles)
+    full = np.clip(wet_w / cap, 0.0, 1.0)
+    film = np.clip(h / GLOSS_DEPTH, 0.0, 1.0)
+    _paper(R, full)
+    if layers is None:
+        f = film[..., None]
+        R[...] = mt.seen(R, f * mt.WET_K1, f * mt.WET_K2, f * mt.WET_WHITE)
+        return
 
     def part(pool, a):
         """The pool's array ``a`` over the tiles (zeros where none)."""
@@ -93,13 +112,10 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
 
     has_wet = layers.wet.slot[tiles[:, 0], tiles[:, 1]] >= 0
 
-    wet_w = gather(s._wet, tiles)
-    h = gather(s._standing, tiles)
     # the stain, in the fibres: wet as far as they are full
     stain = part(layers.held, layers.stain)[..., : mt.SHARED_PACK].astype(np.float64)
     for fibres in layers.fibre_packs():
         stain = stain + wet_part(fibres)[..., : mt.SHARED_PACK]
-    full = np.clip(wet_w / cap, 0.0, 1.0)
     sigma = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
     _lay(R, stain, stain[..., mt.IV] > 0.0, sigma)
     # what is buried
@@ -153,10 +169,12 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
             volume += np.where(on, stratum[..., mt.IV], 0.0)
     kept = layers.buried_skin
     if kept is None:
-        _surface(R, over, volume, bare)
+        _surface(R, over, volume, bare, film=film)
         return
     skin = part(layers.held, kept).astype(np.float64)
-    _surface(R, over, volume, bare, (skin[..., 0], skin[..., 1], 1.0 - skin[..., 2]))
+    _surface(
+        R, over, volume, bare, (skin[..., 0], skin[..., 1], 1.0 - skin[..., 2]), film
+    )
 
 
 def _skins(
@@ -192,6 +210,7 @@ def _surface(
     volume: np.ndarray,
     bare: np.ndarray,
     buried: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+    film: np.ndarray | None = None,
 ) -> None:
     """Where pigment covers the paper (``volume`` of it, wet or dry, and
     what is ``buried``: its ``skin``, ``index`` and ``open_`` as
@@ -214,16 +233,23 @@ def _surface(
         skin += open_ * buried[0]
         index += open_ * buried[1]
         covered = covered + (1.0 - covered) * (1.0 - buried[2])
-    on = covered > 0.0
+    # Standing water also covers the gaps between the pigment grains.
+    # Count its surface only once (lekner1988, saunderson1942).
+    water = covered * (1.0 - bare)
+    if film is not None:
+        # Estimate independent gaps on the way in and back out. Light
+        # intercepted on either leg already meets the wash's surface.
+        water += (1.0 - covered) ** 2 * film
+    on = (covered > 0.0) | (water > 0.0)
     if not on.any():
         return
     covered = covered[on]
-    filled = 1.0 - bare[on]
+    water = water[on]
     dry = bare[on] * np.minimum(skin[on] / np.maximum(covered, 1e-300), 1.0)
     n = np.where(skin[on] > 0.0, index[on] / np.maximum(skin[on], 1e-300), 1.0)
-    k1 = covered * (filled * mt.WET_K1 + dry * mt.turned_away(n))
-    k2 = covered * (filled * mt.WET_K2 + dry * mt.held_in(n))
-    white = covered * (filled * mt.WET_WHITE + dry * mt._dry_white(covered))
+    k1 = water * mt.WET_K1 + covered * (dry * mt.turned_away(n))
+    k2 = water * mt.WET_K2 + covered * (dry * mt.held_in(n))
+    white = water * mt.WET_WHITE + covered * (dry * mt._dry_white(covered))
     R[on] = mt.seen(R[on], k1[:, None], k2[:, None], white[:, None])
 
 
