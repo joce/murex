@@ -4,7 +4,7 @@ Lucas-Washburn says, and evaporates, the edge of the wet area faster; what it
 carries is conserved. It repeats to the bit on any number of threads, moved
 by whole pixels, and measures the same in millimetres at every scale."""
 
-# cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift aweights ddof eigvalsh
+# cspell:ignore IALC IBODY IGRAIN IMIR IPASS ISET dryingshift aweights ddof eigvalsh
 
 import copy
 import itertools
@@ -89,10 +89,11 @@ def _wash(surface: Surface, depth=0.15, radius=6.0, centre=None, load=0.5, kind=
 
 def test_the_kernels_are_compiled_for_murex_s_bands_and_pack():
     assert _flow.N == sp.N_BANDS == _flow.compiled_bands()
-    assert mt.WET_PACK == sp.N_BANDS + 9 and mt.STRATUM_PACK == sp.N_BANDS + 12
+    assert mt.WET_PACK == sp.N_BANDS + 10 and mt.STRATUM_PACK == sp.N_BANDS + 13
+    assert mt.IBODY == _flow.IBODY == mt.IRUN + 1
     # (a stratum takes the whole of the wet layer's pack as it is, so that
     # water taking it up again finds its particles as they were)
-    assert mt.SHARED_PACK == mt.WET_PACK == mt.IRUN + 1 == mt.IALC
+    assert mt.SHARED_PACK == mt.WET_PACK == mt.IBODY + 1 == mt.IALC
     # (the tile the kernels were compiled with is the surface's)
     assert _flow.compiled_tile() == sf.TILE and sf.TILE % _flow.CHUNK == 0
 

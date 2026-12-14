@@ -63,7 +63,7 @@ of at most :data:`CHUNK` columns that run over the same rows, all in one
 column of tiles. Tiles are (tile row, tile column, place in the pool).
 """
 
-# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX openstax
+# cspell:ignore IALC IBODY IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX openstax
 
 from __future__ import annotations
 
@@ -104,11 +104,11 @@ N = 24
 #: are (GRAIN, their diameter, um), and the share of it that the water in
 #: the fibres carries along as it wicks (RUN, paper chromatography's
 #: retardation factor: what the fibres do not hold back; 0 for a
-#: watercolour's grains). Every part is extensive: summed over the matter
-#: there.
+#: watercolour's grains). BODY is the share held in a thickening binder.
+#: Every part is extensive, summed over the matter there.
 IS, ISW, IV, ISOL, IMIR, ISET, IPASS = N, N + 1, N + 2, N + 3, N + 4, N + 5, N + 6
-IGRAIN, IRUN = N + 7, N + 8
-WET_PACK = N + 9
+IGRAIN, IRUN, IBODY = N + 7, N + 8, N + 9
+WET_PACK = N + 10
 #: A stratum (and the stain in the fibres) packs the whole of the wet
 #: layer's pack, so that water taking it up again finds its particles as
 #: they were, then what later tools ask of it: the volume soluble in
@@ -2348,13 +2348,38 @@ def _pack_at(M, slot, r, c):
 
 
 @plain
-def _lay_open(h, op, laid, paper, rows, cols, n, ramp):
+def _mobility(h, pools, slot, depth, r, c):
+    """Estimate mobility as the square of the free water fraction.
+    A deep bead can still break through and the fibres can still wick.
+    Both suspended and settled binder hold water at the face."""
+    if h <= 0.0:
+        return 1.0
+    bound = 0.0
+    for a in pools:
+        bound += _pack_at(a, slot, r, c)[IBODY]
+    return max(0.0, 1.0 - depth * bound / h) ** 2
+
+
+@plain
+def thicken(h, op, tiles, pools, slot, depth):
+    """Restrict open faces wherever the film holds concentrated paste."""
+    for tile in tiles:
+        y0, x0 = tile[0] * TILE, tile[1] * TILE
+        for r in range(y0, y0 + TILE):
+            for c in range(x0, x0 + TILE):
+                if op[r, c] > 0.0:
+                    op[r, c] *= _mobility(h[r, c], pools, slot, depth, r, c)
+
+
+@plain
+def _lay_open(h, op, laid, paper, rows, cols, n, ramp, paste, slot):
     """Water standing on a region's pixels wets the paper under it as far
     as it stands deep against a drip's front (``ramp[2]``), and the paper
     lets water on as :func:`openness` says (``ramp[:2]``; ``paper``: the
     water in its fibres, what they hold, the share kept below the face,
     the step's reach)."""
     w, cap, sheltered, reach = paper
+    depth, pools = paste
     span = ramp[1] - ramp[0]
     for i in range(n):
         r, c = rows[i], cols[i]
@@ -2367,6 +2392,8 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp):
             op[r, c] = _open_at(
                 w[r, c], cap[r, c], sheltered[r, c], laid[r, c], ramp[0], span
             )
+            if depth > 0.0 and op[r, c] > 0.0:
+                op[r, c] *= _mobility(h[r, c], pools, slot, depth, r, c)
 
 
 @plain
@@ -2434,6 +2461,7 @@ def fast_water(
     pieces,
     rooms,
     faces,
+    paste,
     out,
 ):
     """The step of the water over a region where it moves fast, taken again
@@ -2445,7 +2473,9 @@ def fast_water(
     share kept below the face, the step's reach), ``area`` (the step's map
     of tiles), ``still_`` (where the trial moved no water), ``Ms`` (``n_classes``
     pools of the matter suspended
-    in the water, ``slot`` their map). The region: its ``n`` pixels
+    in the water, ``slot`` their map). ``paste`` gives the water depth bound
+    per coat and the suspended and settled pools when it is positive.
+    The region: its ``n`` pixels
     (``rows``, ``cols``, with room for more; each one's place among them
     plus one in ``inside``, 0 outside it), the faces of its edge (``edges``:
     the region's pixel, the row and column of the one outside) and the water
@@ -2532,7 +2562,7 @@ def fast_water(
             )
         run_water += _region_edges(runs, size, sx, sy)
         _add_faces(fx, fy, sx, sy, runs)
-        _lay_open(h, op, laid, paper, rows, cols, n, params[8:11])
+        _lay_open(h, op, laid, paper, rows, cols, n, params[8:11], paste, slot)
         grown, blocked = _grow(
             h, (b, drop), op, pin, area, still_, inside, rows, cols, n, size
         )

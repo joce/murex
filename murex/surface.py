@@ -27,7 +27,7 @@ The numbers here come from the references in ``docs/aquarelle/references.md``,
 each named by its key; the rest are estimates, and say so.
 """
 
-# cspell:ignore dryingshift openstax IGRAIN ISET ISOL
+# cspell:ignore dryingshift openstax eclecticlight alsatian IGRAIN ISET ISOL IBODY
 
 from __future__ import annotations
 
@@ -284,6 +284,10 @@ OPENING_BELOW = 0.1
 FAST_AROUND = 2
 FINEST = 2.0**-20
 MOVED_DEPTH = 0.05
+#: Water per unit layer of solids at which a paste stops levelling,
+#: in mm. Estimate a full brush's film (eclecticlight2015). Flat,
+#: sharp-edged fields in 25-alsatian-textile-design-flat-gouache.jpg.
+PASTE_DEPTH = 0.05
 FAST_PACE = 2.0
 FAST_AIM = 0.8
 #: How far a fast region may grow in a step: to four times its pixels and
@@ -1789,6 +1793,7 @@ class _Layers:
         # evaporates, but a later touch can still dissolve the dye.
         self.spirit: _Pool | None = None
         self.washable = False
+        self.thickens = False
         self._strata = _Levels(self.held, "strata", mt.STRATUM_PACK)
         self._parts = [_Levels(self.held, f"part{c}", mt.WET_PACK) for c in _PARTS]
         self.buried_volume = 0.0
@@ -1897,13 +1902,12 @@ class _Layers:
             for what in ("suspended", "settled"):
                 self.wet.array(f"{what}{c}", (mt.WET_PACK,), np.float64)
             self.wet.array("soaked", (mt.WET_PACK,), np.float64)
-        if (
-            not self._runs[c]
-            and comes is not None
-            and (np.asarray(comes)[..., mt.IRUN] > 0.0).any()
-        ):
-            self._runs[c] = True
-            self.wet.array(f"running{c}", (mt.WET_PACK,), np.float64)
+        if comes is not None:
+            if not self._runs[c] and (np.asarray(comes)[..., mt.IRUN] > 0.0).any():
+                self._runs[c] = True
+                self.wet.array(f"running{c}", (mt.WET_PACK,), np.float64)
+            if not self.thickens and (np.asarray(comes)[..., mt.IBODY] > 0.0).any():
+                self.thickens = True
         return self.wet.arrays[f"suspended{c}"]
 
     def wet_classes(self) -> list[int]:
@@ -2478,17 +2482,7 @@ class _Work:
             go = self.run.margin * (2 if self.run.fast else 1)
             k.reach_rows(h, w, area.lines, go, along)
             k.reach_columns(along, area.chunks, go, reach)
-            k.openness(
-                w,
-                self.statics.cap,
-                self.s._sheltered,
-                self.laid,
-                reach,
-                OPEN_FROM,
-                OPEN_FULL,
-                self.tiles,
-                self.op,
-            )
+            self._openness()
             last = self.run.last
             if last is None:
                 # (the first step: as far as the water would move at the
@@ -2569,6 +2563,30 @@ class _Work:
             longest = min(longest, STEP * self.s._step_share if standing else STEP_DAMP)
         self.standing = standing
         return longest
+
+    def _paste(self) -> tuple[np.ndarray, ...]:
+        """All pools carrying binder, with the same slots as the water."""
+        return tuple(self._matter(c)[i] for i in (0, 1) for c in self.classes)
+
+    def _openness(self):
+        """Compute on fresh paper openness so a second cut never applies
+        the previous cut's thickening twice."""
+        self.k.openness(
+            self.w,
+            self.statics.cap,
+            self.s._sheltered,
+            self.laid,
+            self.room("reach", dtype=np.uint8),
+            OPEN_FROM,
+            OPEN_FULL,
+            self.tiles,
+            self.op,
+        )
+        layers = self.layers
+        if layers is not None and layers.thickens:
+            _flow.thicken(
+                self.h, self.op, self.tiles, self._paste(), layers.wet.slot, PASTE_DEPTH
+            )
 
     def step(self, dt: float, rate: float) -> bool:
         """One step of ``dt`` seconds. Returns whether anything changed."""
@@ -2729,6 +2747,8 @@ class _Work:
             total_x = self.room("all x", cols=1)
             total_y = self.room("all y", rows=1)
             for i in range(cuts):
+                if i and self.layers is not None and self.layers.thickens:
+                    self._openness()
                 start = self.gather(h)
                 self.scatter(trial, start)
                 fx, fy, across = self._water(trial, dt / cuts, " cut")
@@ -2983,6 +3003,11 @@ class _Work:
         bound = s._bound
         out = np.zeros(9)
         grown = []
+        paste = (
+            (PASTE_DEPTH, self._paste())
+            if layers is not None and layers.thickens
+            else (0.0, pools)
+        )
         for part in range(count):
             mine = np.flatnonzero(label == part)
             local[mine] = np.arange(mine.size)
@@ -3014,6 +3039,7 @@ class _Work:
                 max(pieces, 2),
                 (self.room("sub start"), self.room("sub"), self.room("sub across")),
                 (sx, sy, fx, fy),
+                paste,
                 out,
             )
             m = int(out[7])

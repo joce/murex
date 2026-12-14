@@ -1,6 +1,5 @@
 """Matter in water: what a wet medium lays on the surface, and the physics the
-flow reads of it, shared by every wet medium (watercolour now; inks, gouache
-and markers to come).
+flow reads of it, shared by watercolour, inks, gouache and markers.
 
 What a wet medium carries is matter in three **classes of particle**
 (``docs/aquarelle/design.md``, "The wet layer"): dissolved (a dye, and the
@@ -23,7 +22,7 @@ entries in ``docs/aquarelle/references.md``; estimates say so.
 """
 
 # cspell:ignore bohren BHMIE dryingshift openstax twomey
-# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX
+# cspell:ignore IALC IBODY IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX
 
 from __future__ import annotations
 
@@ -91,7 +90,7 @@ IS, ISW, IV, ISOL, IMIR, ISET, IPASS = (
     _flow.ISET,
     _flow.IPASS,
 )
-IGRAIN, IRUN = _flow.IGRAIN, _flow.IRUN
+IGRAIN, IRUN, IBODY = _flow.IGRAIN, _flow.IRUN, _flow.IBODY
 WET_PACK = _flow.WET_PACK
 IALC, IWAX, ILOOSE = _flow.IALC, _flow.IWAX, _flow.ILOOSE
 STRATUM_PACK = _flow.STRATUM_PACK
@@ -461,6 +460,7 @@ def pack(
     passes: float = 1.0,
     grain: float = 0.0,
     runs: float = 0.0,
+    thickens: float = 0.0,
 ) -> np.ndarray:
     """A pack of matter (:data:`WET_PACK`): ``volume`` of a pigment of
     absorption ``K`` (per band) and scattering ``S`` per unit volume, which
@@ -471,7 +471,8 @@ def pack(
     ``passes`` of which go into the fibres with the water, which are
     ``grain`` um across, and ``runs`` of which the water in the fibres
     carries along as it wicks (paper chromatography's retardation factor;
-    0, it stays where it went in)."""
+    0, it stays where it went in). The fraction ``thickens`` contributes
+    to the body of the mixture as its solids concentrate."""
     out = np.zeros(WET_PACK)
     out[:N] = np.asarray(K, dtype=np.float64) * volume
     out[IS] = S * volume
@@ -483,4 +484,5 @@ def pack(
     out[IPASS] = passes * volume
     out[IGRAIN] = grain * volume
     out[IRUN] = runs * volume
+    out[IBODY] = thickens * volume
     return out

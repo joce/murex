@@ -8,6 +8,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `murex.aquarelle.Gouache` and six paints in `gouache` (#85). Mix a
+  watercolour with chalk, lay a thick, flat coat or thin it with water,
+  and lift it again with a wet brush.
 - fusain's sheet takes a paper colour for each pixel: `Sheet.ground` is
   the paper's spectrum, or (H, W, N_BANDS) spectra, under what lies on the
   paper and the ink in it (murex-kx9).
@@ -207,6 +210,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+<!-- cspell:ignore IBODY -->
+
+- Gouache adds a 34th field to the wet pack, the volume in thickening
+  binder (`matter.IBODY`). The strata now hold 37 fields. Use the named
+  offsets for the three fields after the wet pack.
 - The wet layer's and the strata's pack has a 33rd part, `IRUN` (how much
   of the matter the water in the fibres carries): every wet layer and
   stratum is 1/32 larger in memory, watercolour's too. Watercolour's
