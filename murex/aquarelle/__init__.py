@@ -19,9 +19,10 @@ flows, settles, granulates, stains and dries on the surface itself
 
 Use :func:`write` with a :class:`HeldPen` for liquid ink. The pen keeps
 its charge from stroke to stroke. See :mod:`murex.aquarelle.pens`.
+See :mod:`murex.aquarelle.tools` to mask, spray or lift a wash.
 """
 
-from . import brushes, gouache, markers, palette, pens
+from . import brushes, gouache, markers, palette, pens, tools
 from .brush import Brush, HeldBrush
 from .gouache import Gouache
 from .ink import Ink
@@ -47,6 +48,7 @@ __all__ = [
     "paint",
     "palette",
     "pens",
+    "tools",
     "touch",
     "write",
 ]

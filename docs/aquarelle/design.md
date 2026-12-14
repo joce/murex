@@ -1044,9 +1044,31 @@ Only tiles reached by solvent or just across a wet edge need storage.
 
 The rates, capillary diffusivities, tip sizes and exchange fractions
 are estimates. This thin-film approximation uses effective rates for
-levelling and wicking. It does not resolve bulk alcohol rivulets or
-the radial currents from dropping alcohol in a water wash. The reference
-photographs in entries 15 and 24 establish the effects to check.
+levelling and wicking. It does not resolve bulk alcohol rivulets. The
+reference photographs in entries 15 and 24 establish the effects to check.
+
+### Tools as built (#86)
+
+- Masking fluid reserves whole pixels, including their fibres. The
+  boundary is sharp, as in `05-masking-fluid-effects.png`. Closed faces
+  stop the fast flow of a bead, wicking along oblique fibres and both
+  solvents. Tools keep what would have landed on the reserve. Peeling
+  opens those pixels and leaves any earlier paint in place.
+- A spray adds overlapping drops of clear water. Tissue and sponge take
+  back a fraction of the film with loose grains. Salt does this along a
+  few radial channels reaching out from a crystal. The estimate combines
+  uptake and lifting the crystal in one contact. A thirsty brush already
+  exchanges its load with the wash as it moves.
+- A drop of alcohol gives an outward impulse where water stands. Model
+  the transient current as a surface flow carrying suspension and an
+  equal return of clear water below. Across each face the film on the
+  shallower side limits the exchange. The pigment stays on the sheet,
+  and the solvent then spreads and evaporates on its own clock.
+
+The register gives no salt or alcohol swatches. The contact shapes,
+fractions taken and speed of the current are estimates. After a blot,
+halve the maximum evaporation step until no water stands to resolve the
+thin film at the edge.
 
 ## Crossing media
 

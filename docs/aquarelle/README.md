@@ -134,6 +134,44 @@ and cerulean watercolour 37–38% (half the absolute change in pigment
 after drying flat, divided by the amount laid, three seeds). A clean
 wet brush softens the dry coat and picks up pigment and binder together.
 
+## Reserving, wetting and lifting
+
+Use `murex.aquarelle.tools` on the same surface. A mask is an array the
+size of the sheet. Apply masking fluid to dry paper or dry paint. Every
+positive pixel stays sealed to washes, brush strokes, pens, wicking and
+alcohol until peeled. An ordinary `where` mask only selects where to lay
+one wash.
+
+```python
+import numpy as np
+from murex import Surface, papers
+from murex.aquarelle import HeldBrush, brushes, lay_wash, paint, palette, tools
+
+page = Surface(240, 120, papers.HOT_PRESSED, seed=1)
+y, x = (np.indices(page.wet.shape) + 0.5) / page.px_per_mm
+tools.mask(page, (x - 8)**2 + (y - 15)**2 < 9)
+lay_wash(page, palette.PHTHALO_BLUE, depth=0.025, load=0.46)
+page.wait(1)
+crystal = tools.salt(page, (20, 15), radius=3, seed=7)
+tools.alcohol_drop(page, (32, 15), radius=3)
+tools.sponge(page, (44, 15), seed=1)
+brush = HeldBrush(brushes.ROUND_8, seed=3)
+brush.rinse(wetness=0.1)
+paint(page, brush, [(54, 9), (54, 21)])
+page.dry()
+tools.peel(page)
+page.save("reserves.png")
+```
+
+Points and radii are in mm. Try `tools.spray(page, (30, 15), seed=4)`
+before painting for scattered wet spots. Repeat a seed for the same
+drops, sponge pores or salt channels. `tools.tissue(page, x < 6)` blots
+a strip. Salt, sponge and tissue return the water and pigment removed,
+in microlitres and layer mm² (`crystal.water`, `crystal.pigment`).
+The tools touch once. A deep wash can flow back into a fresh mark.
+Use them while a thin film still stands. Alcohol carries loose colour
+toward the rim and leaves a dry watercolour alone.
+
 ## A study after Sargent
 
 **We’re still dissatisfied with the brushwork and washes.** Compare the
@@ -511,7 +549,6 @@ shared with fusain's sheets).
 
 ## What is left for the next round
 
-Masking and salt:
-each comes as the design's build order has it. How soluble each
-paint is once dry, and how deep a scrub reaches into its grains, want a
-measurement.
+The next step is painting over dry media and drawing on a dry wash.
+How soluble each paint is once dry, and how deep a scrub reaches into
+its grains, still need measurement.
