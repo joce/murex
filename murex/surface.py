@@ -2482,18 +2482,7 @@ class _Work:
             go = self.run.margin * (2 if self.run.fast else 1)
             k.reach_rows(h, w, area.lines, go, along)
             k.reach_columns(along, area.chunks, go, reach)
-            k.openness(
-                w,
-                self.statics.cap,
-                self.s._sheltered,
-                self.laid,
-                reach,
-                OPEN_FROM,
-                OPEN_FULL,
-                self.tiles,
-                self.op,
-            )
-            self._thicken()
+            self._openness()
             last = self.run.last
             if last is None:
                 # (the first step: as far as the water would move at the
@@ -2575,25 +2564,29 @@ class _Work:
         self.standing = standing
         return longest
 
-    def _thicken(self):
-        """Reduce the conductance of a face where a concentrated binder
-        holds the film. Use the wetter paste's neighbour only as far as
-        the thicker side lets it flow. A deep bead can still break through.
-        Estimate the mobility as the square of the free water fraction.
-        Dilution restores it. The water in the paper remains free to wick."""
+    def _paste(self) -> tuple[np.ndarray, ...]:
+        """All pools carrying binder, with the same slots as the water."""
+        return tuple(self._matter(c)[i] for i in (0, 1) for c in self.classes)
+
+    def _openness(self):
+        """Compute on fresh paper openness so a second cut never applies
+        the previous cut's thickening twice."""
+        self.k.openness(
+            self.w,
+            self.statics.cap,
+            self.s._sheltered,
+            self.laid,
+            self.room("reach", dtype=np.uint8),
+            OPEN_FROM,
+            OPEN_FULL,
+            self.tiles,
+            self.op,
+        )
         layers = self.layers
-        if layers is None or not layers.thickens:
-            return
-        index = layers.wet.slot[self.tiles[:, 0], self.tiles[:, 1]]
-        h = self.gather(self.h)
-        bound = np.zeros_like(h)
-        for a in (*layers.suspended, *layers.settled):
-            if a is not None:
-                bound += a[index, :, :, mt.IBODY]
-        fraction = np.divide(PASTE_DEPTH * bound, h, out=np.zeros_like(h), where=h > 0)
-        op = self.gather(self.op)
-        op[op > 0] *= np.maximum(0.0, 1.0 - fraction[op > 0]) ** 2
-        self.scatter(self.op, op)
+        if layers is not None and layers.thickens:
+            _flow.thicken(
+                self.h, self.op, self.tiles, self._paste(), layers.wet.slot, PASTE_DEPTH
+            )
 
     def step(self, dt: float, rate: float) -> bool:
         """One step of ``dt`` seconds. Returns whether anything changed."""
@@ -2754,6 +2747,8 @@ class _Work:
             total_x = self.room("all x", cols=1)
             total_y = self.room("all y", rows=1)
             for i in range(cuts):
+                if i and self.layers is not None and self.layers.thickens:
+                    self._openness()
                 start = self.gather(h)
                 self.scatter(trial, start)
                 fx, fy, across = self._water(trial, dt / cuts, " cut")
@@ -3008,6 +3003,11 @@ class _Work:
         bound = s._bound
         out = np.zeros(9)
         grown = []
+        paste = (
+            (PASTE_DEPTH, self._paste())
+            if layers is not None and layers.thickens
+            else (0.0, pools)
+        )
         for part in range(count):
             mine = np.flatnonzero(label == part)
             local[mine] = np.arange(mine.size)
@@ -3039,6 +3039,7 @@ class _Work:
                 max(pieces, 2),
                 (self.room("sub start"), self.room("sub"), self.room("sub across")),
                 (sx, sy, fx, fy),
+                paste,
                 out,
             )
             m = int(out[7])

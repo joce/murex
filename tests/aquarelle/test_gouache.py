@@ -12,6 +12,7 @@ import pytest
 
 from murex import Air, Surface, papers
 from murex import matter as mt
+from murex import surface as sf
 from murex.aquarelle import (
     Gouache,
     HeldBrush,
@@ -122,9 +123,40 @@ def test_a_clean_wet_brush_lifts_the_dry_coat_and_carries_its_binder(paper):
     _books(s)
 
 
+def test_fast_drips_keep_the_binder_after_each_local_solve(monkeypatch):
+    original = sf._Work._fast
+    samples = []
+
+    def checked(work, *args):
+        calm = original(work, *args)
+        h = work.gather(work.h)
+        op = work.gather(work.op)
+        tiles = work.tiles
+        slot = work.layers.wet.slot[tiles[:, 0], tiles[:, 1]]
+        loose, settled, _ = work._matter(mt.FINE)
+        body = loose[slot, :, :, mt.IBODY] + settled[slot, :, :, mt.IBODY]
+        # On fully wetted paper the only reduction is from the paste.
+        at = (~calm) & (work.gather(work.laid) >= sf.OPEN_FULL)
+        at &= (h > 0) & (body > 0) & (op >= 0)
+        free = np.maximum(0, 1 - sf.PASTE_DEPTH * body[at] / h[at])
+        np.testing.assert_allclose(op[at], free**2, atol=1e-12)
+        samples.append(free.size)
+        return calm
+
+    monkeypatch.setattr(sf._Work, "_fast", checked)
+    s = Surface(40, 100, papers.ROUGH, px_per_mm=2, seed=1, air=ROOM, tilt=30)
+    band = np.zeros((100, 40))
+    band[10:90, 10:30] = 1
+    lay_wash(s, gouache.CERULEAN, depth=0.2, load=1, where=band)
+    s.wait(1)
+    assert sum(samples) > 0 and s._bound[3] > 1
+    _books(s)
+
+
 def test_mixing_counts_only_the_thickening_share():
     ordinary = palette.CERULEAN
     blue = Gouache(ordinary, chalk=0, solids=1)
+    assert blue.settling == blue.heavy == blue.staining == 0
     assert np.array_equal(blue.K, ordinary.K) and blue.S == ordinary.S
     mix = matter_of([blue, (ordinary, 3)], load=2, depth=0.1)
     assert mix[:, mt.IBODY].sum() == pytest.approx(mix[:, mt.IV].sum() / 4)
