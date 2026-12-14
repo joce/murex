@@ -460,6 +460,31 @@ unless the sheet is given a spectrum for each pixel: a rag paper whose
 fibres are of several colours (`examples/fusain/conte.py`). What lies on it,
 and the ink in it, are seen over the colour of their own pixel.
 
+## Drawing on a shared surface
+
+`Sheet(width, height, paper, seed)` creates its own `murex.Surface`.
+Use `Sheet.on(page)` to draw on a surface you already have. All views
+use the same paper, drawing, random stream and clock. You can keep the
+surface and open another view later. The first view allocates the dry
+layers. The ballpoint stain still waits for the first pen.
+
+```python
+from murex import Surface, papers
+from murex.fusain import Sheet, pencils
+
+page = Surface(320, 200, papers.COLD_PRESSED, seed=1)
+drawing = Sheet.on(page)
+drawing.stroke([(20, 100), (160, 50), (300, 100)], pencils.HB)
+page.save("drawing.png")
+study = drawing.copy()  # an independent surface, including any wash
+```
+
+Fusain paths and tip widths are in pixels, as before. The paper grain
+uses the surface scale, by default four pixels per millimetre. Divide
+pixel coordinates by `page.px_per_mm` to place a wet stroke in mm.
+The dry renderer keeps the drawing's light, tooth and gloss. With a
+wash present both views use the surface renderer.
+
 ## Speed on a processor with AVX-512
 
 There numba compiles some loops of a stroke and a rub 512 bits wide, which

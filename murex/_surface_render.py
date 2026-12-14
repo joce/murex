@@ -61,11 +61,16 @@ def reflectance(s: Surface) -> np.ndarray:
         if layers.spirit is not None:
             active |= layers.spirit.slot >= 0
     tiles = np.argwhere(active)
+    ground = s.maps.reflectance
+    if s.drawing is not None:
+        ground = s.drawing.view(s)._dry_reflectance()
+        if tiles.size == 0:
+            return ground
     if tiles.size == 0:
-        return s.maps.reflectance.astype(np.float32, copy=True, order="C")
+        return ground.astype(np.float32, copy=True, order="C")
     shape = s._standing.shape
     padded = np.zeros((*shape, N), np.float32)
-    padded[: s.height, : s.width] = s.maps.reflectance
+    padded[: s.height, : s.width] = ground
     cap = np.ones(shape, np.float64)
     cap[: s.height, : s.width] = s.maps.capacity
     for first in range(0, len(tiles), BATCH):
@@ -312,7 +317,11 @@ def _facing(towards: np.ndarray, slopes) -> np.ndarray:
 
 
 def render(
-    s: Surface, lighting: bool, light: Sequence[float] | None, gloss: float
+    s: Surface,
+    lighting: bool,
+    light: Sequence[float] | None,
+    gloss: float,
+    scale: float = 1.0,
 ) -> np.ndarray:
     """See :meth:`murex.Surface.render`."""
     from .surface import AMBIENT, DEFAULT_LIGHT, GLOSS_DEPTH, WATER_SHININESS
@@ -324,6 +333,8 @@ def render(
             raise ValueError(f"gloss must be finite and >= 0, got {gloss!r}")
         dx = 1.0 / s.px_per_mm
         relief = s.relief()
+        if scale != 1.0:
+            relief *= scale
         lit = _facing(lamp, _slopes(relief, dx)) / lamp[2]
         lin *= (AMBIENT + (1.0 - AMBIENT) * lit)[..., None]
         if gloss > 0 and s.standing.any():

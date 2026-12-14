@@ -12,7 +12,7 @@ COLOUR = {"spectral", "_spectral_tables", "pigment"}
 SHARED = COLOUR | {"_rounding", "spline", "noise", "filters", "reference", "png"}
 SHARED |= {"paper", "papers", "surface"}  # (the supports, and the surface)
 # (what water carries, its flow, and how a surface is seen)
-SHARED |= {"matter", "_flow", "_solvent", "_surface_render"}
+SHARED |= {"matter", "_drawing", "_flow", "_solvent", "_surface_render"}
 # (the shape of a tool and the hair of a brush, which huile's brushes and
 # aquarelle's share)
 SHARED |= {"footprint", "hair"}

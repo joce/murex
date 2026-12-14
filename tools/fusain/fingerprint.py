@@ -96,7 +96,14 @@ class Trace:
         """Hash all that ``thing`` (a sheet, a smudger, a stick) holds: every
         array and every number among its attributes, whatever they are
         called, and the state of its random generator."""
-        for key, value in sorted(vars(thing).items()):
+        fields = vars(thing)
+        if isinstance(thing, Sheet):
+            # Same keys and every dry array as before the layers moved
+            # onto Surface. Include late allocations such as ballpoint ink.
+            drawing = thing.surface.drawing
+            assert drawing is not None
+            fields = {**fields, "tooth": thing.surface.tooth, **vars(drawing)}
+        for key, value in sorted(fields.items()):
             if isinstance(value, np.ndarray):
                 self.marks[f"{name}.{key}"] = digest(value)
             elif isinstance(value, (int, float)):
