@@ -4,7 +4,7 @@ Lucas-Washburn says, and evaporates, the edge of the wet area faster; what it
 carries is conserved. It repeats to the bit on any number of threads, moved
 by whole pixels, and measures the same in millimetres at every scale."""
 
-# cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift
+# cspell:ignore IALC IGRAIN IMIR IPASS ISET dryingshift aweights ddof eigvalsh
 
 import copy
 import itertools
@@ -580,6 +580,40 @@ def test_water_wicks_further_along_the_fibres():
     surface.wait(0.4)
     x1, y1 = spread()
     assert math.sqrt((x1 - x0) / (y1 - y0)) == pytest.approx(math.sqrt(1.3), rel=0.08)
+
+
+def test_a_drop_wicks_along_either_diagonal():
+    # walji2016 for the direction and ratio. Drop, times, seed and numerical
+    # tolerances are test estimates (#94). Positive y points down the sheet.
+    y, x = np.indices((112, 112), dtype=float) - 55.5
+    disc = np.clip(8.5 - np.hypot(x, y), 0, 1)
+
+    def drop(angle, ratio=papers.XUAN.fibre_ratio):
+        paper = papers.XUAN.with_(depth=0.0, fibre_angle=angle, fibre_ratio=ratio)
+        surface = Surface(112, 112, paper, px_per_mm=4, seed=31)
+        surface.lay_water(0.12, disc)
+        surface.wait(12.0)
+        assert surface.water_on_sheet + surface.water_evaporated == pytest.approx(
+            surface.water_laid, rel=1e-12
+        )
+        return surface.wet
+
+    def moments(w):
+        return np.cov([x.ravel(), y.ravel()], aweights=w.ravel(), ddof=0)
+
+    across, down = moments(drop(0)), moments(drop(90))
+    assert across[0, 0] > across[1, 1] and down[0, 0] < down[1, 1]
+    isotropic = drop(0, 1)
+    for angle in (45, -45, 90):
+        np.testing.assert_allclose(drop(angle, 1), isotropic, atol=1e-12, rtol=0)
+    right, left = moments(drop(45)), moments(drop(-45))
+    # A covariance well clear of rounding error relative to the drop's variance.
+    control = moments(isotropic)
+    floor = abs(control[0, 1]) + 0.01 * control[0, 0]
+    assert right[0, 1] > floor and left[0, 1] < -floor
+    np.testing.assert_allclose(
+        np.linalg.eigvalsh(right), np.linalg.eigvalsh(left), rtol=1e-10
+    )
 
 
 def test_the_wet_edge_dries_faster_than_the_middle():

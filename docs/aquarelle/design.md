@@ -862,8 +862,8 @@ carries what it holds:
 
 - While the fibres are wet, what went into them is held in their water, a
   pack per class (over the pool's tiles, as the wet layer is), and moves
-  with the wicking's fluxes, implicit and upwind, along the rows and then
-  the columns, as `carry_rows` moves what stands (conserving, positive, at
+  with the wicking's fluxes, implicit and upwind, along the rows, columns
+  and any diagonals, as `carry_rows` moves what stands (conserving, positive, at
   any length of step; the shift and thread invariants hold as they do for
   the wet layer).
 - Not all of it moves: a part of each kind of matter clings to the fibres
@@ -920,8 +920,18 @@ fibres' water in the books; watercolour's fingerprints of
 `tools/aquarelle/invariants.py` and its tests unchanged.
 
 **As built** (`murex/aquarelle/ink.py`; `murex/_flow.py`'s
-`wick_faces_rows`, `fibre_rows` and their columns; `murex/surface.py`):
+`wick_faces_rows`, `fibre_rows`, their columns and `fibre_diagonals`, and
+`murex/surface.py`)
 
+- For fibres at an angle, the sign of the mixed term of the diffusion
+  tensor selects a diagonal. A step of one pixel across and one down
+  contributes its weight to both axial terms and to the mixed term.
+  Going the other way across reverses the mixed term. Subtract the
+  diagonal weight from the two axial terms so the spread stays the same
+  along each axis. For extreme ratios that would make one weight negative,
+  add just enough equal diffusion in both directions to keep it at zero.
+  This preserves the fibre direction but reduces the contrast. The paper
+  presets need no such adjustment.
 - The wicking's sweeps conserve the water along a line and move none
   across its ends, so what crossed each face is worked out from the
   fibres' water before and after a sweep, pixel by pixel along the line:
