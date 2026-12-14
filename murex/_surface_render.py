@@ -58,6 +58,8 @@ def reflectance(s: Surface) -> np.ndarray:
     layers = s.layers
     if layers is not None:
         active |= (layers.held.slot >= 0) | (layers.wet.slot >= 0)
+        if layers.spirit is not None:
+            active |= layers.spirit.slot >= 0
     tiles = np.argwhere(active)
     if tiles.size == 0:
         return s.maps.reflectance.astype(np.float32, copy=True, order="C")
@@ -84,21 +86,35 @@ def _paper(R: np.ndarray, full: np.ndarray) -> None:
         R *= (1.0 - lost) / (1.0 - R * lost)
 
 
+def _solvents(s, layers, tiles, part):
+    from .surface import gather
+
+    wet, film = gather(s._wet, tiles), gather(s._standing, tiles)
+    spirit = None if layers is None else layers.spirit
+    if spirit is None:
+        return wet, film, None
+    # Estimate the same optical wetting for either clear solvent.
+    wet += part(spirit, spirit.arrays["alcohol_wet"])
+    film += part(spirit, spirit.arrays["alcohol"])
+    return wet, film, part(spirit, spirit.arrays["alcohol_dye"])
+
+
+def _stain(layers, part, dye):
+    """Permanent stain and the dyes that can still run in either solvent."""
+    stain = part(layers.held, layers.stain)[..., : mt.SHARED_PACK].astype(np.float64)
+    if dye is not None:
+        stain += dye[..., : mt.SHARED_PACK]
+    for fibres in layers.fibre_packs():
+        stain = stain + part(layers.wet, fibres)[..., : mt.SHARED_PACK]
+    return stain
+
+
 def _batch(s: Surface, layers, tiles, R, cap) -> None:
     """Lay what is held over the tiles ``tiles`` on their reflectance ``R``,
     in place."""
-    from .surface import FILL_DEPTH, GLOSS_DEPTH, STRATA, gather
+    from .surface import FILL_DEPTH, GLOSS_DEPTH, STRATA
 
     shape = R.shape[:3]
-    wet_w = gather(s._wet, tiles)
-    h = gather(s._standing, tiles)
-    full = np.clip(wet_w / cap, 0.0, 1.0)
-    film = np.clip(h / GLOSS_DEPTH, 0.0, 1.0)
-    _paper(R, full)
-    if layers is None:
-        f = film[..., None]
-        R[...] = mt.seen(R, f * mt.WET_K1, f * mt.WET_K2, f * mt.WET_WHITE)
-        return
 
     def part(pool, a):
         """The pool's array ``a`` over the tiles (zeros where none)."""
@@ -107,15 +123,22 @@ def _batch(s: Surface, layers, tiles, R, cap) -> None:
         out[places >= 0] = a[places[places >= 0]]
         return out
 
+    wet_w, h, dye = _solvents(s, layers, tiles, part)
+    full = np.clip(wet_w / cap, 0.0, 1.0)
+    film = np.clip(h / GLOSS_DEPTH, 0.0, 1.0)
+    _paper(R, full)
+    if layers is None:
+        f = film[..., None]
+        R[...] = mt.seen(R, f * mt.WET_K1, f * mt.WET_K2, f * mt.WET_WHITE)
+        return
+
     def wet_part(a):
         return part(layers.wet, a).astype(np.float64)
 
     has_wet = layers.wet.slot[tiles[:, 0], tiles[:, 1]] >= 0
 
     # the stain, in the fibres: wet as far as they are full
-    stain = part(layers.held, layers.stain)[..., : mt.SHARED_PACK].astype(np.float64)
-    for fibres in layers.fibre_packs():
-        stain = stain + wet_part(fibres)[..., : mt.SHARED_PACK]
+    stain = _stain(layers, part, dye)
     sigma = full * stain[..., mt.ISW] + (1.0 - full) * stain[..., mt.IS]
     _lay(R, stain, stain[..., mt.IV] > 0.0, sigma)
     # what is buried

@@ -66,6 +66,38 @@ absorbent paper. For a fine waterproof line use `pens.FINELINER` or
 fed from a cartridge. `pens.GEL_PEN` draws white over dry darks. Pass
 `ink=pens.SILVER_GEL` for diffuse silver without a metallic sparkle.
 
+## Felt-tip markers
+
+The same `write` command takes `markers.WATER_BASED`, `markers.ALCOHOL`
+and `markers.BLENDER` in a `HeldPen`. Pass a dye ink to change colour.
+Try the following on hot-pressed paper. The example sizes, times and
+strengths are estimates.
+
+```python
+from murex import Surface, papers
+from murex.aquarelle import HeldPen, markers, palette, write
+
+page = Surface(320, 152, papers.HOT_PRESSED, seed=1)
+blue = HeldPen(markers.WATER_BASED, ink=palette.DYE_BLUE, load=0.45)
+red = HeldPen(markers.ALCOHOL, load=0.45)
+write(page, blue, [(5, 10), (75, 10)])
+write(page, blue, [(25, 5), (25, 15)])   # while wet
+write(page, red, [(5, 26), (75, 26)])
+page.dry()
+write(page, blue, [(55, 5), (55, 15)])   # over the dry line
+write(page, HeldPen(markers.BLENDER), [(40, 20), (40, 32)])
+page.dry()
+page.save("markers.png")
+```
+
+The dry crossing makes a dark band. Pass a wet brush across the dried
+blue to move the dye again. Water leaves the red in place. Clear
+alcohol pushes it to either side. The film, the alcohol in the fibres
+and the alcohol-soluble stain live on the surface only where needed.
+`page.alcohol` and `page.alcohol_wet` give snapshots in mm.
+`page.alcohol_on_sheet`, `page.alcohol_laid`, `page.alcohol_taken` and
+`page.alcohol_evaporated` are volumes in microlitres.
+
 ## A study after Sargent
 
 **We’re still dissatisfied with the brushwork and washes.** Compare the
@@ -444,7 +476,7 @@ shared with fusain's sheets).
 
 ## What is left for the next round
 
-Alcohol as a second fluid (markers), gouache, masking and salt:
+Gouache, masking and salt:
 each comes as the design's build order has it. How soluble each
 paint is once dry, and how deep a scrub reaches into its grains, want a
 measurement.

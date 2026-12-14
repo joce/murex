@@ -650,6 +650,9 @@ class Surface:
         self._pigment_laid = 0.0
         self._pigment_run_off = 0.0
         self._pigment_taken = 0.0
+        self._alcohol_laid = 0.0
+        self._alcohol_taken = 0.0
+        self._alcohol_evaporated = 0.0
         self._paper_reads: _Statics | None = None
         # (the time, s, of the wait to come that each pixel has soaked
         # already, or None: _soak_to)
@@ -760,24 +763,25 @@ class Surface:
         heavy in the hollows of the tooth), goes into the fibres with the
         water (the fine), and where a pixel dries becomes a stratum and a
         stain. Cut into steps as long as the water's movement allows (see
-        :data:`STEP`)."""
+        :data:`STEP`). Alcohol spreads and dries over the same interval."""
         seconds = float(seconds)
         if not (math.isfinite(seconds) and seconds >= 0.0):
             raise ValueError(f"seconds must be 0 or more, got {seconds!r}")
         _Run(self).until(seconds)
+        self._dry_alcohol(seconds)
         self.time += seconds
         # (what a stroke brought on was of this wait alone)
         self._ahead = None
 
     def dry(self) -> float:
-        """Wait until no water is left (none deeper than :data:`DRY`).
+        """Wait for both solvents to dry (water no deeper than :data:`DRY`).
         Returns the seconds waited. Raises ValueError if the air is
         saturated and water is left, which would then never dry."""
-        if float(np.max(self.standing + self.wet)) <= DRY:
-            return 0.0
-        if self.air.rate <= 0.0:
+        water = float(np.max(self.standing + self.wet)) > DRY
+        if water and self.air.rate <= 0.0:
             raise ValueError("the air is saturated: the water on the sheet never dries")
-        seconds = _Run(self).until(math.inf)
+        seconds = _Run(self).until(math.inf) if water else 0.0
+        seconds = max(seconds, self._dry_alcohol(math.inf))
         self.time += seconds
         self._ahead = None
         return seconds
@@ -850,6 +854,55 @@ class Surface:
         it is what was laid, to rounding."""
         return self.water_standing + self.water_held
 
+    # -- the second solvent, in mm and microlitres ---------------------------
+
+    def _dry_alcohol(self, seconds: float) -> float:
+        if self.layers is None or self.layers.spirit is None:
+            return 0.0
+        from ._solvent import advance
+
+        return advance(self, self.layers.spirit, seconds)
+
+    @property
+    def alcohol(self) -> np.ndarray:
+        """A snapshot of the depth of alcohol on the surface, in mm."""
+        if self.layers is None or self.layers.spirit is None:
+            return np.zeros((self.height, self.width))
+        return self.layers.sheet("alcohol")
+
+    @property
+    def alcohol_wet(self) -> np.ndarray:
+        """A snapshot of alcohol held in the fibres, in mm."""
+        if self.layers is None or self.layers.spirit is None:
+            return np.zeros((self.height, self.width))
+        return self.layers.sheet("alcohol_wet")
+
+    @property
+    def alcohol_on_sheet(self) -> float:
+        """Alcohol on the sheet, including its fibres, in uL."""
+        if self.layers is None or self.layers.spirit is None:
+            return 0.0
+        fields = self.layers.spirit.arrays
+        return (
+            float(fields["alcohol"].sum() + fields["alcohol_wet"].sum())
+            / self.px_per_mm**2
+        )
+
+    @property
+    def alcohol_laid(self) -> float:
+        """Alcohol put on the sheet, in uL."""
+        return self._alcohol_laid / self.px_per_mm**2
+
+    @property
+    def alcohol_taken(self) -> float:
+        """Alcohol taken back into tools, in uL."""
+        return self._alcohol_taken / self.px_per_mm**2
+
+    @property
+    def alcohol_evaporated(self) -> float:
+        """Alcohol lost to the air, in uL."""
+        return self._alcohol_evaporated / self.px_per_mm**2
+
     # -- totals of pigment, in units of a layer times mm2 --------------------
 
     @property
@@ -881,7 +934,10 @@ class Surface:
         with the water of a pixel still wet."""
         if self.layers is None:
             return 0.0
-        return self._pigment_in([*self.layers.fibre_packs(), self.layers.stain])
+        packs = [*self.layers.fibre_packs(), self.layers.stain]
+        if self.layers.spirit is not None:
+            packs.append(self.layers.spirit.arrays["alcohol_dye"])
+        return self._pigment_in(packs)
 
     @property
     def pigment_strata(self) -> float:
@@ -1144,13 +1200,14 @@ class Surface:
         take = np.zeros(n) if take is None else take
         mix = np.zeros(n) if mix is None else mix
         books = np.zeros((2, n))
+        loosened = np.zeros((n, len(mt.CLASSES), mt.WET_PACK))
         if layers is not None:
             # (the top stratum softens over the touch's first half, as the
             # tool works it, and its second, below)
             self._soften_under(layers, rows, cols, self._standing[rows, cols], over / 2)
-        loosened = np.zeros((n, len(mt.CLASSES), mt.WET_PACK))
-        if scrub is not None and layers is not None:
-            self._loosen(layers, rows, cols, scrub, into=loosened)
+            if scrub is not None:
+                self._loosen(layers, rows, cols, scrub, into=loosened)
+            _redissolve(layers, rows, cols, give, loosened)
         st = self._statics()
         st.cover(tiles_of(rows, cols))
         lasts = np.full(n, float(over))
@@ -1728,6 +1785,10 @@ class _Layers:
         rows, cols = _whole(height) // TILE, _whole(width) // TILE
         self.wet = _Pool(rows, cols, reuse=True)
         self.held = _Pool(rows, cols, reuse=False)
+        # A soluble stain separate from the permanent one. Its solvent
+        # evaporates, but a later touch can still dissolve the dye.
+        self.spirit: _Pool | None = None
+        self.washable = False
         self._strata = _Levels(self.held, "strata", mt.STRATUM_PACK)
         self._parts = [_Levels(self.held, f"part{c}", mt.WET_PACK) for c in _PARTS]
         self.buried_volume = 0.0
@@ -1899,6 +1960,8 @@ class _Layers:
             out[..., 2, :] = 1.0
             return out
         pool = self.held if name in self.held.arrays else self.wet
+        if self.spirit is not None and name in self.spirit.arrays:
+            pool = self.spirit
         a = pool.arrays[name]
         rows, cols = pool.slot.shape
         out = np.zeros((rows * TILE, cols * TILE, *a.shape[3:]), a.dtype)
@@ -2513,7 +2576,7 @@ class _Work:
         before = (self.gather(h), self.gather(w))
         started_wet = (before[0] > 0) | (before[1] > 0)
         was_wet = started_wet
-        self._soak(dt)
+        self._soak(dt, before[0])
         if self.standing and (self.gather(h) > 0.0).any():
             self._flow(dt)
             self._stir()
@@ -2589,9 +2652,14 @@ class _Work:
         assert suspended is not None and settled is not None and soaked is not None
         return suspended, settled, soaked
 
-    def _soak(self, dt: float) -> None:
+    def _soak(self, dt: float, standing: np.ndarray) -> None:
         """Soaking in; what goes into the fibres with the water, and what
         settles on the paper and lifts from it."""
+        if self.layers is not None and self.layers.washable:
+            k, y, x = np.nonzero(standing > DRY)
+            _redissolve(
+                self.layers, self.tiles[k, 0] * TILE + y, self.tiles[k, 1] * TILE + x
+            )
         n = len(self.tiles)
         taken, gained = np.empty((n, TILE, TILE)), np.empty((n, TILE, TILE))
         spent = np.empty((n, TILE, TILE))
@@ -3193,6 +3261,57 @@ def _dry_batch(layers: _Layers, rows, cols, classes: list[int]) -> None:
     if not has.any():
         return
     _add_strata(layers, tuple(a[has] for a in held), new[has])
+
+
+def _redissolve(layers: _Layers, rows, cols, give=None, into=None):
+    """A fresh film of water dissolves exposed washable dye immediately
+    (estimate, platinum-faq). Only a wholly soluble dye with no shielding
+    grain comes off this way. The stain in the fibres stays there."""
+    if not layers.washable:
+        return
+    held = layers.held.at(rows, cols)
+    on = held[0] >= 0
+    if not on.any():
+        return
+    held = tuple(a[on] for a in held)
+    count = layers.count[held].astype(np.intp)
+    top = (*held, np.maximum(count - 1, 0))
+    old = layers.strata[top]
+    here = (
+        (count > 0)
+        & (old[:, mt.IV] > 0)
+        & (old[:, mt.ISOL] == old[:, mt.IV])
+        & (old[:, mt.IGRAIN] == 0)
+        & (old[:, mt.IS] == 0)
+    )
+    if not here.any():
+        return
+    top = tuple(a[here] for a in top)
+    whole = old[here]
+    parts = layers.parts_at(top)
+    # When a tool feeds water gradually, release the dye over that
+    # contact too. Use a film filling the grains as the e-folding depth
+    # (estimate). Repeated doses multiply the fractions remaining.
+    keep = (
+        np.zeros((len(whole), 1))
+        if give is None
+        else np.exp(-give[on][here, None] / FILL_DEPTH)
+    )
+    left = (whole * keep).astype(np.float32)
+    rest = (parts * keep[:, None]).astype(np.float32)
+    layers.strata[top] = left
+    layers.set_parts(top, rest)
+    layers.count[top[:3]] -= (left[:, mt.IV] == 0).astype(np.uint8)
+    whole = whole[:, : mt.WET_PACK].astype(np.float64) - left[:, : mt.WET_PACK]
+    parts -= rest
+    dissolved = np.minimum(whole, parts[:, 0])
+    indices = np.flatnonzero(on)[here]
+    at = layers.wet.at(rows[indices], cols[indices])
+    for c, portion in ((mt.DISSOLVED, dissolved), (mt.FINE, whole - dissolved)):
+        if into is not None:
+            into[indices, c] += portion
+        elif portion.any():
+            layers.suspended_of(c, portion)[at] += portion
 
 
 def _reaches(stratum: np.ndarray, above: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
