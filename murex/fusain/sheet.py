@@ -1286,7 +1286,7 @@ class Sheet:
             if ink.size:
                 ink = np.pad(ink, ((0, 0), (0, 0), (0, 1)))
             else:
-                ink = np.zeros((*self.cover.shape, 1), np.float32)
+                ink = np.zeros((self.height, self.width, 1), np.float32)
         mark = self._over(xs, ys, width)
         depth = self.paper.depth
         # (how far down a tooth of the paper's depth the face reaches: as a
@@ -1337,7 +1337,7 @@ class Sheet:
             self._seed(seed),
         )
         if track:
-            if self.ink is not None and ink.shape[2] > eng.INK:
+            if self.ink is not None and ink.shape[-1] > eng.INK:
                 self.ink[:] = ink[..., : eng.INK]
             room = tool.holds * face * math.pi * (0.5 * width + 0.5) ** 2
             self.surface._scrape(ink[..., -1], smudger._carried[0], room)
