@@ -375,18 +375,19 @@ def soak_fed_pixels(h, w, cap, rate, rows, cols, dts, fed, taken, path):
     """:func:`soak` at the pixels ``rows``, ``cols``, each for its time
     ``dts``, as ``fed`` mm of water comes onto it and ``taken`` mm is taken
     from it (no more than stands) at even rates over that time (a tool's
-    touch): the time cut in FED_STEPS, in each the water coming and taken,
-    then soaking in as :func:`_soak_at` has it. ``path`` (n, FED_STEPS, 4),
+    touch): the time cut in parts, in each the water coming and taken,
+    then soaking in as :func:`_soak_at` has it. ``path`` (n, parts, 4),
     per pixel and part: the share of what stood that was taken, the share
     of what was left that soaked in, the depth left, and what was taken,
     mm (for :func:`fed_matter_pixels`)."""
     for i in range(rows.shape[0]):
         r, c = rows[i], cols[i]
         t, supply, drawn = dts[i], fed[i], taken[i]
-        part = supply / FED_STEPS
-        draw = drawn / FED_STEPS
-        d = t / FED_STEPS
-        for k in range(FED_STEPS):
+        parts = path.shape[1]
+        part = supply / parts
+        draw = drawn / parts
+        d = t / parts
+        for k in range(parts):
             stand = h[r, c] + part
             gone = min(draw, stand)
             left = stand - gone
@@ -419,10 +420,11 @@ def fed_matter_pixels(
     ``tool`` (what the tool took less what its water left), (n,
     WET_PACK)."""
     for i in range(P.shape[0]):
-        d = dts[i] / FED_STEPS
-        m = mix[i] / FED_STEPS
-        comes = fed[i] / FED_STEPS
-        for k in range(FED_STEPS):
+        parts = path.shape[1]
+        d = dts[i] / parts
+        m = mix[i] / parts
+        comes = fed[i] / parts
+        for k in range(parts):
             _fed_part(
                 P,
                 settled,
@@ -430,6 +432,7 @@ def fed_matter_pixels(
                 tool,
                 i,
                 path[i, k],
+                parts,
                 d,
                 m,
                 comes,
@@ -442,7 +445,20 @@ def fed_matter_pixels(
 
 @plain
 def _fed_part(
-    P, settled, into, tool, i, step, d, m, comes, carried, loosened, adsorb, dry_below
+    P,
+    settled,
+    into,
+    tool,
+    i,
+    step,
+    count,
+    d,
+    m,
+    comes,
+    carried,
+    loosened,
+    adsorb,
+    dry_below,
 ):
     """One part of :func:`fed_matter_pixels` at the pixel ``i``, its water
     as ``step`` has it."""
@@ -450,7 +466,7 @@ def _fed_part(
     share, soaked, stand = step[0], step[1], step[2]
     # (what comes with the part's water, and what the tool loosens)
     for p in range(parts):
-        P[i, p] += carried[p] * comes + loosened[i, p] / FED_STEPS
+        P[i, p] += carried[p] * comes + loosened[i, p] / count
         taken = P[i, p] * share
         P[i, p] -= taken
         tool[i, p] += taken
@@ -481,6 +497,75 @@ def _fed_part(
         back = carried[p] * volume
         P[i, p] += back - out
         tool[i, p] += out - back
+
+
+@plain
+def circulation(rows, cols, depth, lateral, travel):
+    """Water swept by a moving tool, restricted to its contact pixels.
+
+    Put a stream function at each corner surrounded by four contacts.
+    Lateral distance times travel gives forward motion down the middle
+    and a return where travel falls off to either side. Use the shallowest
+    of the four moving films. An edge of the sheet, a dry gap or a missing
+    neighbour closes the circuit there. Opposite differences at the ends
+    of each face give its signed transfer. Their sum around a pixel is
+    zero, so the standing depth does not change.
+    """
+    n = rows.size
+    r0, c0 = rows.min() - 1, cols.min() - 1
+    index = np.full((rows.max() - r0 + 2, cols.max() - c0 + 2), -1, np.int64)
+    psi = np.zeros(index.shape)
+    for i in range(n):
+        r, c = rows[i] - r0, cols[i] - c0
+        index[r, c] = i
+    film = depth * travel
+    for i in range(n):
+        r, c = rows[i] - r0, cols[i] - c0
+        a, b, d = index[r - 1, c - 1], index[r - 1, c], index[r, c - 1]
+        if min(a, b, d) >= 0:
+            across = (lateral[a] + lateral[b] + lateral[d] + lateral[i]) / 4.0
+            psi[r, c] = across * min(film[a], film[b], film[d], film[i])
+
+    # Each face sends one parcel. Index it by its donor and use exactly
+    # the same volume for the receiving pixel.
+    source = np.empty(2 * n, np.int64)
+    target = np.empty(2 * n, np.int64)
+    share = np.empty(2 * n)
+    out = np.zeros(n)
+    count = 0
+    for i in range(n):
+        r, c = rows[i] - r0, cols[i] - c0
+        right = psi[r + 1, c + 1] - psi[r, c + 1]
+        down = psi[r + 1, c] - psi[r + 1, c + 1]
+        for j, q in ((index[r, c + 1], right), (index[r + 1, c], down)):
+            if q == 0.0:
+                continue
+            donor, receiver = (i, j) if q > 0.0 else (j, i)
+            source[count], target[count] = donor, receiver
+            share[count] = abs(q) / depth[donor]
+            out[donor] += share[count]
+            count += 1
+    # Remap at most half a pixel's volume at once (accuracy estimate).
+    cuts = max(whole_ceil(2.0 * out.max()), 1)
+    return source[:count], target[:count], share[:count] / cuts, out / cuts, cuts
+
+
+@plain
+def circulate(held, source, target, share, out, cuts):
+    """Exchange the parcels of :func:`circulation` with their suspension.
+    Read each parcel before it is replaced, including at a turn. Neither
+    the sediment nor what went into the fibres goes along with it."""
+    if source.size == 0:
+        return
+    previous = np.empty_like(held)
+    for _ in range(cuts):
+        for i in range(held.shape[0]):
+            for p in range(held.shape[1]):
+                previous[i, p] = held[i, p]
+                held[i, p] *= 1.0 - out[i]
+        for j in range(source.size):
+            for p in range(held.shape[1]):
+                held[target[j], p] += share[j] * previous[source[j], p]
 
 
 @plain

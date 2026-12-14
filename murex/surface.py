@@ -184,7 +184,7 @@ INERTIA_DEPTH = 0.25
 #:   once it has all gone into the fibres, s.
 #: - While water stands, it is sized from the step before (the last that
 #:   moved standing water, kept from one wait to the next, forgotten when
-#:   water is laid or the air or the tilt changes): at most twice as long,
+#:   a fresh wash is laid or the air or the tilt changes): at most twice as long,
 #:   and as long as would have taken MOVED of any pixel's water at its
 #:   pace (of MOVED_DEPTH mm, if it held less: a film draining down a
 #:   tilted board, a third of a wash deep or less, would otherwise hold
@@ -966,6 +966,7 @@ class Surface:
         wets: np.ndarray | None = None,
         mix: np.ndarray | None = None,
         over: float | None = None,
+        drag: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> tuple[float, np.ndarray]:
         """What a tool does where it touches the sheet, at the pixels ``rows``
         and ``cols`` (each once), in this order. It loosens the share
@@ -982,8 +983,10 @@ class Surface:
         lasts that long (a step of a stroke), and the tool does all it does
         at even rates over it, ``mix`` mm of its water changing places with
         the paper's while water stands there (:meth:`_touch_over`): what it
-        took is then net of what its water left. (For the tools of the
-        media: ``murex.aquarelle``'s brush.)"""
+        took is then net of what its water left. A moving tool can also
+        stir the suspension. Its ``drag`` gives the signed lateral offset
+        and forward travel at each pixel, both in pixels, for the
+        closed currents in :func:`_flow.circulation`."""
         carried = _check_matter(matter)
         self._check_give(rows, cols, take, give)
         layers = self.layers
@@ -1000,8 +1003,15 @@ class Surface:
             layers.place(tiles.astype(np.int64))
             layers.hold(tiles.astype(np.int64))
         if over is not None:
+            # Keep the measured implicit pace inside an open pool. A
+            # restart from the instantaneous slope at every slice greatly
+            # overestimates how far a small hump under the brush travels.
+            # A new front still restarts. _Work._flow checks the actual
+            # movement and face opening against the same bounds either way.
+            if drag is None or (self._laid_share[rows, cols] < 1.0).any():
+                self._flowed = None
             return self._touch_over(
-                layers, rows, cols, scrub, take, give, carried, wets, mix, over
+                layers, rows, cols, scrub, take, give, carried, wets, mix, over, drag
             )
         if scrub is not None and layers is not None:
             self._loosen(layers, rows, cols, scrub)
@@ -1106,7 +1116,7 @@ class Surface:
         books[1] += pigment
 
     def _touch_over(
-        self, layers, rows, cols, scrub, take, give, carried, wets, mix, over
+        self, layers, rows, cols, scrub, take, give, carried, wets, mix, over, drag
     ) -> tuple[float, np.ndarray]:
         """:meth:`_touch` over ``over`` s: a step of a stroke. What the tool
         does it does at even rates over the touch, all at once: ``give`` mm
@@ -1129,9 +1139,6 @@ class Surface:
         mix = np.zeros(n) if mix is None else mix
         books = np.zeros((2, n))
         if layers is not None:
-            tiles = tiles_of(rows, cols)
-            layers.place(tiles.astype(np.int64))
-            layers.hold(tiles.astype(np.int64))
             # (the top stratum softens over the touch's first half, as the
             # tool works it, and its second, below)
             self._soften_under(layers, rows, cols, self._standing[rows, cols], over / 2)
@@ -1141,7 +1148,8 @@ class Surface:
         st = self._statics()
         st.cover(tiles_of(rows, cols))
         lasts = np.full(n, float(over))
-        path = np.empty((n, _flow.FED_STEPS, 4))
+        parts = self._feed_parts(rows, cols, give, take, mix, over, drag)
+        path = np.empty((n, parts, 4))
         before = self._wet[rows, cols]
         _flow.soak_fed_pixels(
             self._standing,
@@ -1174,6 +1182,7 @@ class Surface:
         books[0] += give - took
         matter = np.zeros((len(mt.CLASSES), mt.WET_PACK))
         if layers is not None:
+            current = None if drag is None else _flow.circulation(rows, cols, h1, *drag)
             for c in range(len(mt.CLASSES)):
                 if loosened[:, c, mt.IV].any() or (
                     carried is not None and carried[c].any()
@@ -1204,6 +1213,8 @@ class Surface:
                     ADSORB[c],
                     DRY,
                 )
+                if current is not None:
+                    _flow.circulate(held, *current)
                 M[at] = held
                 D[at] = D[at] + settled
                 if into.any():
@@ -1215,8 +1226,20 @@ class Surface:
             # half of the touch)
             self._soften_under(layers, rows, cols, h1, over / 2)
         self._book(rows, cols, books[0], books[1])
-        self._flowed = None
         return float(np.sum(took)) / self.px_per_mm**2, matter / self.px_per_mm**2
+
+    def _feed_parts(self, rows, cols, give, take, mix, over, drag):
+        """The short contact of a moving tool in a pool. Two halves
+        suffice when the film cannot run dry and changes little. Bound
+        uptake by what initially empty fibres would drink (Lucas-Washburn).
+        The time and turnover limits are accuracy estimates for #92."""
+        if drag is None:
+            return _flow.FED_STEPS
+        uptake = np.sqrt(self._statics().soak_rate[rows, cols] * over)
+        h = self._standing[rows, cols]
+        if over <= 0.025 and np.all(uptake + take + give + mix < 0.25 * h):
+            return 2
+        return _flow.FED_STEPS
 
     def _soften_under(self, layers: _Layers, rows, cols, h, dt: float) -> None:
         """The top stratum at the pixels, under ``h`` mm of water, softens

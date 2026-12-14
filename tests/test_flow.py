@@ -52,6 +52,22 @@ def _matter(load: float = 1.0, kind: int = 0) -> np.ndarray:
     return out
 
 
+def test_a_closed_current_preserves_uniform_colour_and_cannot_cross_a_gap():
+    # A clipped diagonal pass with a missing corner, a dry channel and a
+    # deep enough sweep to need several cuts. All values are test estimates.
+    r, c = np.indices((5, 8)).reshape(2, -1)[:, 1:]
+    depth = np.where(c == 3, 0.0, 0.1 + 0.01 * (r + c))
+    current = _flow.circulation(r, c, depth, (r - c) * 0.7, np.full(r.size, 3.0))
+    assert current[-1] > 1
+    held = np.column_stack((depth, depth * (c < 3), depth * (c == 6)))
+    before = held.copy()
+    _flow.circulate(held, *current)
+    np.testing.assert_allclose(held[:, :2], before[:, :2], atol=1e-14, rtol=0)
+    assert held.min() >= 0 and not held[c <= 3, 2].any()
+    assert (held[:, 2] != before[:, 2]).any()
+    np.testing.assert_allclose(held.sum(axis=0), before.sum(axis=0), atol=1e-13, rtol=0)
+
+
 def _state(surface: Surface) -> list[np.ndarray]:
     """Everything a surface holds that the flow changes, over the whole
     sheet (the layers are held over tiles of it)."""

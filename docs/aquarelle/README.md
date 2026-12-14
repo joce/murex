@@ -84,8 +84,11 @@ uv run python examples/aquarelle/ponte_panada.py
   when it is thirstier, towards the two being as wet, the more the harder
   it is pressed; what it gives carries its paint, what it takes the
   pigment in the water it takes. Its water and the water standing on the
-  paper mix. Its hair loosens what lies settled under the water, and what
-  of a dried wash the water has softened: it lifts. Near the end of its
+  paper mix. In a deep wash the moving hairs draw suspended paint along
+  the middle of the stroke. Water returns along the flanks, where the
+  hairs exchange less colour. See the [crossing and reflection
+  study](wet-stroke.md). Its hair loosens what lies settled under the
+  water and what the water has softened in a dried wash. Near the end of its
   charge its hair parts into clumps, and it touches only the peaks of the
   tooth, along the lanes of its hair (the shared hair field): dry brush.
   The lanes are drawn afresh for each stroke from the brush's own
