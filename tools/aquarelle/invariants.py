@@ -441,6 +441,8 @@ def _held(s: Surface, moved: tuple[int, int] = (0, 0)) -> dict[str, np.ndarray]:
     sheet (but its first ``moved`` rows and columns), copied."""
     dy, dx = moved
     out = {"standing": s.standing[dy:, dx:].copy(), "wet": s.wet[dy:, dx:].copy()}
+    if hasattr(s, "_sheltered"):  # also run against checkouts before #93
+        out["sheltered"] = s._sheltered[dy : s.height, dx : s.width].copy()
     layers = s.layers
     if layers is not None:
         names = ["strata", "stain", "count"]

@@ -94,6 +94,43 @@ def test_a_wash_on_dry_paper_stops_with_a_hard_edge_and_on_damp_spreads():
     assert width[0] < width[1] and width[0] < width[2]
 
 
+def _island(seed: int) -> tuple[Surface, np.ndarray]:
+    # #93, the palazzo study's 6 by 15 mm shirt. A smaller wash around it
+    # (24 mm square at 2 px/mm) and the seeds are test estimates.
+    sheet = Surface(48, 48, px_per_mm=2, seed=seed, air=ROOM)
+    island = np.zeros((48, 48), bool)
+    island[9:39, 18:30] = True
+    return sheet, island
+
+
+@pytest.mark.parametrize("seed", [1, 31])
+def test_a_tilted_wash_wicks_under_white_paper_without_flooding_it(seed):
+    sheet, island = _island(seed)
+    # Depth, tilt and wait from #93. Burnt sienna and load are estimates.
+    lay_wash(sheet, palette.BURNT_SIENNA, 0.22, 0.6, ~island)
+    sheet.tilt = 5
+    sheet.wait(3)
+    assert sheet.wet[island].any()
+    assert not sheet.standing[island].any()
+    sheet.tilt = 0
+    sheet.dry()
+    pigment = _pigment(sheet)
+    assert pigment[~island].any()
+    assert not pigment[island].any()
+
+
+def test_a_deep_bead_can_break_over_the_white_paper():
+    sheet, island = _island(31)
+    sheet.lay_water(0.22, ~island)
+    sheet.tilt = 5
+    sheet.wait(3)
+    # Add more than PIN_FULL (iapws_water, estimated contact angle).
+    # Depth, load and short wait to catch the advancing bead are estimates.
+    lay_wash(sheet, palette.BURNT_SIENNA, 1.8, 0.6, ~island)
+    sheet.wait(0.02)
+    assert sheet.standing[island].any()
+
+
 # -- 2. edge darkening -------------------------------------------------------
 
 
