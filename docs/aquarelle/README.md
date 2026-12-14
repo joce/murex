@@ -7,7 +7,8 @@ design is `design.md`; what it is judged against, `references.md`. Built so
 far (`murex-cjx.3`): the fluid engine on the shared surface (round 1), and
 watercolour, laid with a wet brush in strokes that take time, or as washes
 under a mask (round 2); then inks with a brush (`murex-cjx.4`): India ink,
-sumi, dye inks and acrylic inks. Liquid-ink pens use the same surface.
+sumi, dye inks and acrylic inks. Liquid-ink pens, felt-tip markers and
+gouache use the same surface.
 
 ```python
 from murex import Air, Surface, papers
@@ -97,6 +98,41 @@ and the alcohol-soluble stain live on the surface only where needed.
 `page.alcohol` and `page.alcohol_wet` give snapshots in mm.
 `page.alcohol_on_sheet`, `page.alcohol_laid`, `page.alcohol_taken` and
 `page.alcohol_evaporated` are volumes in microlitres.
+
+## Gouache
+
+Paint with `gouache.WHITE`, `ULTRAMARINE`, `PHTHALO_BLUE`, `CERULEAN`,
+`CADMIUM_YELLOW` or `VIRIDIAN`. Use `Gouache(palette.CERULEAN, chalk=0.25)`
+to vary the volume fraction of chalk. A high load covers a dark mark.
+Viridian is the transparent exception on the Designers Gouache chart
+(`wn-designers-gouache-2007`). The recipes and the strength of the
+drying shift are estimates.
+
+```python
+import numpy as np
+from murex import Surface, papers
+from murex.aquarelle import HeldBrush, brushes, gouache, lay_wash, paint, palette
+
+page = Surface(240, 160, papers.ROUGH, seed=1)
+stripe = np.zeros((160, 240))
+stripe[:, 80:160] = 1
+lay_wash(page, palette.INDIA_INK, where=stripe, depth=0.04, load=2)
+page.dry()
+brush = HeldBrush(brushes.FLAT_25)
+brush.dip(gouache.CERULEAN, load=2)
+paint(page, brush, [(6, 20), (54, 20)])
+page.wait(0.1)
+page.save("wet.png")
+page.dry()
+page.save("dry.png")
+```
+
+Thin the mixture by reducing the load in the same water. On a board
+tilted 15 degrees for three seconds, with a 0.05 mm film on rough paper,
+a unit layer stayed put. A quarter load redistributed 29% of its pigment
+and cerulean watercolour 37–38% (half the absolute change in pigment
+after drying flat, divided by the amount laid, three seeds). A clean
+wet brush softens the dry coat and picks up pigment and binder together.
 
 ## A study after Sargent
 
@@ -461,10 +497,9 @@ drops on xuan less. Where water is only here and there it costs what that
 water costs: two drops at opposite corners twice one (32 times before).
 The memory is the process's peak (one wash each), of which some 0.15 GB
 is murex and numba themselves. A wash that covers the sheet holds its wet
-layer (33 numbers a pixel for each class laid, in float64: it changes at
-every step; in float32 the small fluxes of a drying wash would stall; 32
-before inks, whose share that runs in the fibres' water makes every wet
-layer and stratum 1/32 larger, watercolour's too)
+layer (34 numbers a pixel for each class laid, in float64 because the
+small fluxes of a drying wash would stall in float32, up from 32 before
+inks and 33 before gouache)
 and, as it dries, the strata, which are held only where matter has dried
 and a level at a time; the wet layer's pool is made smaller as its tiles
 dry, so the two are not held whole together. What the flow reads of the
@@ -476,7 +511,7 @@ shared with fusain's sheets).
 
 ## What is left for the next round
 
-Gouache, masking and salt:
+Masking and salt:
 each comes as the design's build order has it. How soluble each
 paint is once dry, and how deep a scrub reaches into its grains, want a
 measurement.

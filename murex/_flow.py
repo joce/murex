@@ -63,7 +63,7 @@ of at most :data:`CHUNK` columns that run over the same rows, all in one
 column of tiles. Tiles are (tile row, tile column, place in the pool).
 """
 
-# cspell:ignore IALC IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX openstax
+# cspell:ignore IALC IBODY IGRAIN ILOOSE IMIR IPASS IRUN ISET ISOL IWAX openstax
 
 from __future__ import annotations
 
@@ -104,11 +104,11 @@ N = 24
 #: are (GRAIN, their diameter, um), and the share of it that the water in
 #: the fibres carries along as it wicks (RUN, paper chromatography's
 #: retardation factor: what the fibres do not hold back; 0 for a
-#: watercolour's grains). Every part is extensive: summed over the matter
-#: there.
+#: watercolour's grains). BODY is the share held in a thickening binder.
+#: Every part is extensive, summed over the matter there.
 IS, ISW, IV, ISOL, IMIR, ISET, IPASS = N, N + 1, N + 2, N + 3, N + 4, N + 5, N + 6
-IGRAIN, IRUN = N + 7, N + 8
-WET_PACK = N + 9
+IGRAIN, IRUN, IBODY = N + 7, N + 8, N + 9
+WET_PACK = N + 10
 #: A stratum (and the stain in the fibres) packs the whole of the wet
 #: layer's pack, so that water taking it up again finds its particles as
 #: they were, then what later tools ask of it: the volume soluble in

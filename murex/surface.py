@@ -27,7 +27,7 @@ The numbers here come from the references in ``docs/aquarelle/references.md``,
 each named by its key; the rest are estimates, and say so.
 """
 
-# cspell:ignore dryingshift openstax IGRAIN ISET ISOL
+# cspell:ignore dryingshift openstax eclecticlight alsatian IGRAIN ISET ISOL IBODY
 
 from __future__ import annotations
 
@@ -284,6 +284,10 @@ OPENING_BELOW = 0.1
 FAST_AROUND = 2
 FINEST = 2.0**-20
 MOVED_DEPTH = 0.05
+#: Water per unit layer of solids at which a paste stops levelling,
+#: in mm. Estimate a full brush's film (eclecticlight2015). Flat,
+#: sharp-edged fields in 25-alsatian-textile-design-flat-gouache.jpg.
+PASTE_DEPTH = 0.05
 FAST_PACE = 2.0
 FAST_AIM = 0.8
 #: How far a fast region may grow in a step: to four times its pixels and
@@ -1789,6 +1793,7 @@ class _Layers:
         # evaporates, but a later touch can still dissolve the dye.
         self.spirit: _Pool | None = None
         self.washable = False
+        self.thickens = False
         self._strata = _Levels(self.held, "strata", mt.STRATUM_PACK)
         self._parts = [_Levels(self.held, f"part{c}", mt.WET_PACK) for c in _PARTS]
         self.buried_volume = 0.0
@@ -1897,13 +1902,12 @@ class _Layers:
             for what in ("suspended", "settled"):
                 self.wet.array(f"{what}{c}", (mt.WET_PACK,), np.float64)
             self.wet.array("soaked", (mt.WET_PACK,), np.float64)
-        if (
-            not self._runs[c]
-            and comes is not None
-            and (np.asarray(comes)[..., mt.IRUN] > 0.0).any()
-        ):
-            self._runs[c] = True
-            self.wet.array(f"running{c}", (mt.WET_PACK,), np.float64)
+        if comes is not None:
+            if not self._runs[c] and (np.asarray(comes)[..., mt.IRUN] > 0.0).any():
+                self._runs[c] = True
+                self.wet.array(f"running{c}", (mt.WET_PACK,), np.float64)
+            if not self.thickens and (np.asarray(comes)[..., mt.IBODY] > 0.0).any():
+                self.thickens = True
         return self.wet.arrays[f"suspended{c}"]
 
     def wet_classes(self) -> list[int]:
@@ -2489,6 +2493,7 @@ class _Work:
                 self.tiles,
                 self.op,
             )
+            self._thicken()
             last = self.run.last
             if last is None:
                 # (the first step: as far as the water would move at the
@@ -2569,6 +2574,26 @@ class _Work:
             longest = min(longest, STEP * self.s._step_share if standing else STEP_DAMP)
         self.standing = standing
         return longest
+
+    def _thicken(self):
+        """Reduce the conductance of a face where a concentrated binder
+        holds the film. Use the wetter paste's neighbour only as far as
+        the thicker side lets it flow. A deep bead can still break through.
+        Estimate the mobility as the square of the free water fraction.
+        Dilution restores it. The water in the paper remains free to wick."""
+        layers = self.layers
+        if layers is None or not layers.thickens:
+            return
+        index = layers.wet.slot[self.tiles[:, 0], self.tiles[:, 1]]
+        h = self.gather(self.h)
+        bound = np.zeros_like(h)
+        for a in (*layers.suspended, *layers.settled):
+            if a is not None:
+                bound += a[index, :, :, mt.IBODY]
+        fraction = np.divide(PASTE_DEPTH * bound, h, out=np.zeros_like(h), where=h > 0)
+        op = self.gather(self.op)
+        op[op > 0] *= np.maximum(0.0, 1.0 - fraction[op > 0]) ** 2
+        self.scatter(self.op, op)
 
     def step(self, dt: float, rate: float) -> bool:
         """One step of ``dt`` seconds. Returns whether anything changed."""

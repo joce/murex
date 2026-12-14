@@ -289,6 +289,17 @@ There is one renderer for everything on the surface, from the paper up:
   theirs;
 - gouache's chalk scatters strongly, and dries matte.
 
+**Gouache as built (#85).** A coat combines the absorption and scattering
+of the colour and chalk, each with its own change in scattering when wet.
+The dry surface has the same estimated share of air in the binder as the
+body of the coat. The gum holds both kinds of grain together in the fine
+class, fully soluble and too large to stain the fibres. Each pack records
+how much of it is bound this way. Estimate the water held by this paste
+as 0.05 mm per unit coat, and reduce the mobility of the surface film by
+the square of the remaining free fraction. Dilution lets it run again.
+Water in the fibres still wicks. There is no measurement of the viscosity
+or the drying shift of these colours in the reference register.
+
 Fusain's films and dust, and later huile's two wet layers, become kinds of
 strata when they move. Each medium still decides how its own matter behaves
 under a tool. Only the surface decides the order things lie in and how they

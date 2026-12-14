@@ -21,8 +21,9 @@ Use :func:`write` with a :class:`HeldPen` for liquid ink. The pen keeps
 its charge from stroke to stroke. See :mod:`murex.aquarelle.pens`.
 """
 
-from . import brushes, markers, palette, pens
+from . import brushes, gouache, markers, palette, pens
 from .brush import Brush, HeldBrush
+from .gouache import Gouache
 from .ink import Ink
 from .paint import ColourBeyondReach, Watercolour
 from .pen import HeldPen, Pen, write
@@ -32,12 +33,14 @@ from .wash import lay_wash, matter_of
 __all__ = [
     "Brush",
     "ColourBeyondReach",
+    "Gouache",
     "HeldBrush",
     "HeldPen",
     "Ink",
     "Pen",
     "Watercolour",
     "brushes",
+    "gouache",
     "lay_wash",
     "markers",
     "matter_of",
