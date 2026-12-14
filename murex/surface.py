@@ -2456,6 +2456,16 @@ class _Work:
                 # the edge of the step's reach, which it may not cross)
                 longest = min(longest, grown, reached)
         st = self.statics
+        if standing and self.run.last is None and not self.gather(w).any():
+            # On dry paper the first wick follows a soak. Estimate its
+            # rate with the water that could enter during the proposed
+            # step. Otherwise the first step can cross a sharp front on
+            # unsized paper before the wicking limit ever sees it.
+            w = self.room("first wet")
+            fills = np.sqrt(self.gather(st.soak_rate) * min(longest, STEP))
+            self.scatter(
+                w, np.minimum(fills, np.minimum(self.gather(h), self.gather(st.cap)))
+            )
         k.wick_rates(
             w,
             st.cap,
@@ -2484,6 +2494,9 @@ class _Work:
                         w, st.cap, st.diagonal[dc], WICK_POWER, runs, dc, rates
                     )
                     moving = max(moving, float(rates.max()))
+        if w is not self.w:
+            # wick_rates reads one row beyond the last line of a tile.
+            self.scatter(w, np.array(0.0))
         if moving > 0.0:
             longest = min(longest, WICK_COURANT / moving)
         if rate > 0.0:
@@ -3032,12 +3045,21 @@ class _Work:
         before = self.room("wicked") if running else self.w
         if running:
             self.scatter(before, self.gather(self.w))
-        self.k.wick_rows(self.w, st.cap, st.wick_x, dt, WICK_POWER, area.lines, rows)
+        # Keep the supply at the start of wicking for all directions.
+        # Only a pixel whose fibres filled can be fed at the wet edge.
+        supply = self.h
+        if self.standing:
+            supply = self.room("supply")
+            full = self.gather(self.w) == self.gather(st.cap)
+            self.scatter(supply, np.where(full, self.gather(self.h), 0.0))
+        self.k.wick_rows(
+            self.w, supply, st.cap, st.wick_x, dt, WICK_POWER, area.lines, rows
+        )
         if running:
             self._carry_in_fibres(running, before, "rows")
             self.scatter(before, self.gather(self.w))
         self.k.wick_columns(
-            self.w, st.cap, st.wick_y, dt, WICK_POWER, area.chunks, cols
+            self.w, supply, st.cap, st.wick_y, dt, WICK_POWER, area.chunks, cols
         )
         if running:
             self._carry_in_fibres(running, before, "columns")
@@ -3045,7 +3067,9 @@ class _Work:
             diff = st.diagonal[dc]
             if running:
                 self.scatter(before, self.gather(self.w))
-            self.k.wick_diagonals(self.w, st.cap, diff, dt, WICK_POWER, runs, dc)
+            self.k.wick_diagonals(
+                self.w, supply, st.cap, diff, dt, WICK_POWER, runs, dc
+            )
             if self.layers is not None:
                 for pack in running:
                     self.k.fibre_diagonals(

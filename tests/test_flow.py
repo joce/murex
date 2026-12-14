@@ -514,6 +514,57 @@ def _front(surface: Surface) -> float:
     return (i - 1 + (s[i - 1] - 0.5) / (s[i - 1] - s[i])) / surface.px_per_mm
 
 
+@pytest.mark.parametrize("reserve", [1.0, 0.01])
+def test_a_wash_feeds_its_wicking_edge_only_until_the_film_runs_out(reserve):
+    # A level strip on unsized paper. Geometry, film as a fraction of
+    # capacity and time are test estimates. The first step fills the
+    # fibres (das2019) and has just one face across which water can wick.
+    paper = papers.XUAN.with_(depth=0.0, fibre_ratio=1.0)
+    sheet = Surface(32, 16, paper, px_per_mm=4, seed=1, air=DAMP)
+    cap = float(sheet.maps.capacity[0, 0])
+    mask = np.zeros_like(sheet.wet)
+    mask[:, :16] = 1
+    sheet.lay_water((1 + reserve) * cap, mask)
+    dt = 0.002
+    sheet.wait(dt)
+    # Crank-Nicolson at the face. With full fibres on the left and
+    # initially empty ones on the right, the fraction f crossing it is
+    # k times the mean gradient 1 - f/2. When the film runs out, the
+    # donor loses f - reserve of its fullness too.
+    k = sf.WICK_SHAPE * (sf.WICKING * sheet.px_per_mm) ** 2 * dt * 0.5**sf.WICK_POWER
+    fraction = k / (1 + k / 2)
+    if reserve < fraction:
+        # The next pixel can then feed the edge as well.
+        assert sheet.wet[:, 15].min() < cap * (1 - reserve)
+        assert sheet.wet[:, 14].max() < cap
+        assert sheet.wet[:, 16].max() < cap * fraction
+    else:
+        assert np.all(sheet.wet[:, :15] == cap)
+        assert sheet.wet[:, 16] == pytest.approx(cap * fraction)
+    assert sheet.water_on_sheet == pytest.approx(sheet.water_laid)
+
+
+def test_the_two_wicking_directions_draw_on_one_film():
+    # The strip test's estimates on a square. The corner has enough
+    # standing water to feed both sweeps. A sweep must still see full
+    # fibres after the other has drawn from them.
+    paper = papers.XUAN.with_(depth=0.0, fibre_ratio=1.0)
+    sheet = Surface(32, 32, paper, px_per_mm=4, seed=1, air=DAMP)
+    cap = float(sheet.maps.capacity[0, 0])
+    mask = np.zeros_like(sheet.wet)
+    mask[:16, :16] = 1
+    sheet.lay_water(2 * cap, mask)
+    sheet.wait(0.002)
+    loss = cap - sheet.wet[0, 15]
+    assert loss > 0
+    assert cap - sheet.wet[15, 15] == pytest.approx(2 * loss)
+    # After the first wicking step the next dry column can be reached.
+    fresh = Surface(32, 32, paper, px_per_mm=4, seed=1, air=DAMP)
+    fresh.lay_water(2 * cap, mask)
+    fresh.wait(0.02)  # estimate, longer than the first front takes
+    assert fresh.wet[0, 17] > 0
+
+
 def test_water_wicks_along_the_fibres_as_the_square_root_of_the_time():
     # (Lucas-Washburn: walji2016 Eq. 1. Fibres full of water on the left of
     # an unsized sheet, dry on the right: the front between goes as the

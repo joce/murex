@@ -1535,15 +1535,15 @@ def disperse_columns(M, slot, h, ramp, k, chunks, rooms):
 
 
 @plain
-def _wick_line(w, ws, cap, diff, dt, power, faces, lower, diag, upper, change):
+def _wick_line(w, h, cap, diff, dt, power, faces, lower, diag, upper, change):
     """One line of :func:`wick_rows`: the implicit step of the water in the
     fibres along it, in place in ``w``. The flux across a face goes as the
     difference of how full the fibres are either side, times the
     conductance ``diff`` times ``dt`` there (``dt D / dx2``, D the fibres'
     diffusivity when full, for the face's direction) and how full the fibres are there,
     to ``power`` (the wetter fibres carry water far more readily: the front
-    is sharp), as ``ws`` has them (the water at the start of the step: ``w``
-    itself will do, read before it is written). Solved for the change, as
+    is sharp). At the start of this sweep count the standing supply
+    ``h`` up to what an earlier sweep drew from full fibres. Solved for the change, as
     the water is: fibres as full as their neighbours stay to the bit as they
     are. Each run of pixels that water joins (between faces nothing
     crosses) is solved on its own. Returns whether anything moved."""
@@ -1552,7 +1552,10 @@ def _wick_line(w, ws, cap, diff, dt, power, faces, lower, diag, upper, change):
     faces[0] = 0.0
     faces[n] = 0.0
     for j in range(1, n):
-        s = 0.5 * (ws[j - 1] / cap[j - 1] + ws[j] / cap[j])
+        s = 0.5 * (
+            min(w[j - 1] + h[j - 1], cap[j - 1]) / cap[j - 1]
+            + min(w[j] + h[j], cap[j]) / cap[j]
+        )
         if s <= 0.0:
             faces[j] = 0.0
             continue
@@ -1568,6 +1571,7 @@ def _wick_line(w, ws, cap, diff, dt, power, faces, lower, diag, upper, change):
         if last - first > 1:
             _wick_run(
                 w[first:last],
+                h[first:last],
                 cap[first:last],
                 faces[first : last + 1],
                 lower[first:last],
@@ -1580,15 +1584,41 @@ def _wick_line(w, ws, cap, diff, dt, power, faces, lower, diag, upper, change):
 
 
 @plain
-def _wick_run(w, cap, faces, lower, diag, upper, change):
+def _wick_run(w, h, cap, faces, lower, diag, upper, change):
     """One run of :func:`_wick_line` (its end faces 0): Crank-Nicolson (half
     of the conductance in the matrix, the flux at the start on the right:
     second order in time), unless it would leave the fibres emptier than
     empty or fuller than full somewhere along the run (it overshoots at a
     sharp front): then backward Euler, which cannot."""
     n = w.shape[0]
-    for theta in (0.5, 1.0):
-        if _wick_try(w, cap, faces, theta, lower, diag, upper, change):
+    # An initially saturated pixel can draw on the water standing over
+    # it. Successive sweeps see the same supply h, less what earlier
+    # sweeps took (cap - w). Only the pressure sees this refill here.
+    # The next soak still transfers the water and its share of pigment.
+    feed = np.empty(n)
+    base = np.empty(n)
+    # If even backward Euler would take more than is in the fibres,
+    # leave the refill to the soak and solve the ordinary bounded step.
+    for theta, fed in ((0.5, True), (1.0, True), (1.0, False)):
+        for j in range(n):
+            base[j] = min(w[j] + h[j], cap[j]) if fed else w[j]
+            feed[j] = min(0.0, (cap[j] - w[j]) - h[j]) if fed else 0.0
+        # Negative feed holds a pixel full. Where the solve asks for
+        # more, release it and add just its supply (positive feed) to
+        # the right-hand side. Releasing a pixel can only lower the
+        # pressure at its neighbours. Each can be released only once.
+        while True:
+            inside = _wick_try(
+                w, cap, faces, theta, lower, diag, upper, change, feed, base
+            )
+            released = False
+            for j in range(n):
+                if change[j] < feed[j] < 0.0:
+                    feed[j] = -feed[j]
+                    released = True
+            if not released:
+                break
+        if inside:
             break
     for j in range(n):
         w[j] = w[j] + change[j]
@@ -1599,28 +1629,38 @@ def _wick_run(w, cap, faces, lower, diag, upper, change):
 
 
 @plain
-def _wick_try(w, cap, faces, theta, lower, diag, upper, change):
+def _wick_try(w, cap, faces, theta, lower, diag, upper, change, feed, base):
     """Solve one run of :func:`_wick_line` for the change, ``theta`` of the
-    conductances ``faces`` in the matrix; returns whether the fibres stay
-    between empty and full (to rounding) all along it."""
+    conductances ``faces`` in the matrix. A pixel supplied throughout
+    the sweep has constant fullness: its column in the matrix is the
+    identity column. When its supply runs out the change in its fullness
+    is (change + feed) / cap. Return whether the fibres stay between
+    empty and full (to rounding) all along the run."""
     n = w.shape[0]
     for j in range(n):
         d = 1.0
         lower[j] = 0.0
         upper[j] = 0.0
         if j > 0:
-            d += theta * faces[j] / cap[j]
-            lower[j] = -theta * faces[j] / cap[j - 1]
+            if feed[j] >= 0:
+                d += theta * faces[j] / cap[j]
+            if feed[j - 1] >= 0:
+                lower[j] = -theta * faces[j] / cap[j - 1]
         if j + 1 < n:
-            d += theta * faces[j + 1] / cap[j]
-            upper[j] = -theta * faces[j + 1] / cap[j + 1]
+            if feed[j] >= 0:
+                d += theta * faces[j + 1] / cap[j]
+            if feed[j + 1] >= 0:
+                upper[j] = -theta * faces[j + 1] / cap[j + 1]
         diag[j] = d
     for j in range(n):
         into = 0.0
+        here = (base[j] + theta * max(0.0, feed[j])) / cap[j]
         if j > 0:
-            into += faces[j] * (w[j - 1] / cap[j - 1] - w[j] / cap[j])
+            prev = (base[j - 1] + theta * max(0.0, feed[j - 1])) / cap[j - 1]
+            into += faces[j] * (prev - here)
         if j + 1 < n:
-            into -= faces[j + 1] * (w[j] / cap[j] - w[j + 1] / cap[j + 1])
+            nxt = (base[j + 1] + theta * max(0.0, feed[j + 1])) / cap[j + 1]
+            into -= faces[j + 1] * (here - nxt)
         change[j] = into
     _solve(lower, diag, upper, change)
     inside = True
@@ -1633,7 +1673,7 @@ def _wick_try(w, cap, faces, theta, lower, diag, upper, change):
 
 
 @flow
-def wick_rows(w, cap, diff, dt, power, lines, rooms):
+def wick_rows(w, h, cap, diff, dt, power, lines, rooms):
     """The water in the fibres wicks along each row line for ``dt`` s (see
     :func:`_wick_line`). ``diff`` is the conductance of the face after each
     pixel along the row, a second; ``rooms`` 5."""
@@ -1645,7 +1685,7 @@ def wick_rows(w, cap, diff, dt, power, lines, rooms):
         line = np.empty((rooms, n + 1))
         _wick_line(
             w[r, c0:c1],
-            w[r, c0:c1],
+            h[r, c0:c1],
             cap[r, c0:c1],
             diff[r, c0:c1],
             dt,
@@ -1659,7 +1699,7 @@ def wick_rows(w, cap, diff, dt, power, lines, rooms):
 
 
 @flow
-def wick_columns(w, cap, diff, dt, power, chunks, rooms):
+def wick_columns(w, h, cap, diff, dt, power, chunks, rooms):
     """:func:`wick_rows` down each chunk of columns; ``diff`` is the
     conductance of the face below each pixel; ``rooms`` 9."""
     for i in prange(chunks.shape[0]):
@@ -1677,7 +1717,7 @@ def wick_columns(w, cap, diff, dt, power, chunks, rooms):
                 continue
             if _wick_line(
                 held,
-                held,
+                h[r0:r1, c],
                 room,
                 cond,
                 dt,
@@ -1717,20 +1757,22 @@ def diagonals(lines, active, height, width, dc, count):
 
 
 @flow
-def wick_diagonals(w, cap, diff, dt, power, runs, dc):
+def wick_diagonals(w, h, cap, diff, dt, power, runs, dc):
     """The same implicit solve as on the axes, along disjoint diagonals."""
     for i in prange(runs.shape[0]):
         r, c, n = runs[i, 0], runs[i, 1], runs[i, 2]
         held, room, cond = np.empty(n), np.empty(n), np.empty(n)
+        standing = np.empty(n)
         for j in range(n):
             held[j] = w[r + j, c + dc * j]
+            standing[j] = h[r + j, c + dc * j]
             room[j] = cap[r + j, c + dc * j]
             cond[j] = diff[r + j, c + dc * j]
         if not _any_positive(held):
             continue
         if _wick_line(
             held,
-            held,
+            standing,
             room,
             cond,
             dt,
