@@ -14,6 +14,7 @@ import pytest
 
 from murex import Air, Surface, papers
 from murex import matter as mt
+from murex import surface as sf
 from murex.aquarelle import (
     HeldBrush,
     Ink,
@@ -173,6 +174,30 @@ def test_sumi_feathers_on_xuan_and_hardly_on_a_sized_paper(seed):
     core = v[d <= 4.0].mean()
     ring = v[(d > 0.5 * xuan) & (d <= xuan)]
     assert 0.0 < ring.mean() < 0.5 * core
+
+
+def test_dye_follows_diagonal_fibres_across_tiles(monkeypatch):
+    # Geometry, dose, wait, shift, seed and tolerances are test estimates.
+    # Compare the serial sweep with the parallel one across different tiles.
+    y, x = np.indices((80, 96)) - np.array([39.5, 47.5])[:, None, None]
+    mask = (np.hypot(x, y) <= 6).astype(float)
+    paper = papers.XUAN.with_(depth=0.0, fibre_angle=-45)
+
+    def drop(dy, dx):
+        monkeypatch.setattr(sf, "PARALLEL_FROM", 0 if dx else 10**9)
+        surface = Surface(96 + dx, 80 + dy, paper, air=ROOM, seed=3)
+        lay_wash(surface, palette.DYE_BLUE, 0.1, 0.5, np.pad(mask, ((dy, 0), (dx, 0))))
+        surface.wait(3.0)
+        wet = surface.wet[dy:, dx:].copy()
+        surface.dry()
+        assert surface.pigment_on_sheet == pytest.approx(surface.pigment_laid, rel=1e-7)
+        stain = _dried(surface)[dy:, dx:, mt.IV]
+        assert (x * y * stain).sum() < -stain.sum()
+        return wet, stain
+
+    original = drop(0, 0)
+    for a, b in zip(original, drop(9, 23), strict=True):
+        np.testing.assert_array_equal(a, b)
 
 
 def _rings(paper, seed: int, tilt: float = 0.0) -> tuple[float, float]:

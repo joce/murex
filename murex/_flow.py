@@ -38,7 +38,7 @@ that none limits the length of a step for stability:
   too fast (:func:`opening_rows`), taken again in sub-steps about the
   pixels that do (:func:`fast_water`, on one core: a region is small);
 - the wicking of the water in the fibres, implicit the same way
-  (:func:`wick_rows`, :func:`wick_columns`);
+  (:func:`wick_rows`, :func:`wick_columns`, :func:`wick_diagonals`);
 - evaporation (:func:`evaporate`), faster near the edge of the wet area
   (:func:`vapour_rows`, :func:`vapour_columns`);
 - what each class of pigment gives the fibres with the water that soaks in,
@@ -1220,16 +1220,15 @@ def carry_rows(M, slot, h_new, unit, faces, lines, rooms):
 
 
 @plain
-def _solve_row(M, slot, r, c0, n, lower, inv, upper):
-    """Solve a row's system for the pool ``M`` in place, from its factors
+def _solve_row(M, slot, r, c0, n, lower, inv, upper, dr=0, dc=1):
+    """Solve a row or diagonal for the pool ``M`` in place, from its factors
     (``lower``, the pivots' inverses ``inv``, Thomas's ``upper``): forward,
     then back, every part of each pixel with the same factors."""
     parts = M.shape[3]
-    y, ty = r % TILE, r // TILE
     prev = M[0, 0, 0]
     for j in range(n):
-        c = c0 + j
-        here = M[slot[ty, c // TILE], y, c % TILE]
+        y, c = r + dr * j, c0 + dc * j
+        here = M[slot[y // TILE, c // TILE], y % TILE, c % TILE]
         lj, ij = lower[j], inv[j]
         if j == 0:
             for p in range(parts):
@@ -1239,8 +1238,8 @@ def _solve_row(M, slot, r, c0, n, lower, inv, upper):
                 here[p] = (here[p] - lj * prev[p]) * ij
         prev = here
     for j in range(n - 2, -1, -1):
-        c = c0 + j
-        here = M[slot[ty, c // TILE], y, c % TILE]
+        y, c = r + dr * j, c0 + dc * j
+        here = M[slot[y // TILE, c // TILE], y % TILE, c % TILE]
         uj = upper[j]
         for p in range(parts):
             here[p] = here[p] - uj * prev[p]
@@ -1684,6 +1683,97 @@ def wick_columns(w, cap, diff, dt, power, chunks, rooms):
             ):
                 for j in range(n):
                     w[r0 + j, c] = held[j]
+
+
+@plain
+def diagonals(lines, active, height, width, dc, count):
+    """Each unbroken diagonal of active pixels, down the sheet and ``dc``
+    columns across per row, as (first row, first column, length). Starts
+    lie on the top or side of a tile, at most two tile widths per tile."""
+    runs = np.empty((2 * TILE * count, 3), np.int64)
+    k = 0
+    for i in range(lines.shape[0]):
+        r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
+        for c in range(c0, c1):
+            prev = c - dc
+            if r > 0 and 0 <= prev < width and active[(r - 1) // TILE, prev // TILE]:
+                continue
+            n = 1
+            while r + n < height and 0 <= c + dc * n < width:
+                if not active[(r + n) // TILE, (c + dc * n) // TILE]:
+                    break
+                n += 1
+            if n > 1:
+                runs[k, 0], runs[k, 1], runs[k, 2] = r, c, n
+                k += 1
+    return runs[:k]
+
+
+@flow
+def wick_diagonals(w, cap, diff, dt, power, runs, dc):
+    """The same implicit solve as on the axes, along disjoint diagonals."""
+    for i in prange(runs.shape[0]):
+        r, c, n = runs[i, 0], runs[i, 1], runs[i, 2]
+        held, room, cond = np.empty(n), np.empty(n), np.empty(n)
+        for j in range(n):
+            held[j] = w[r + j, c + dc * j]
+            room[j] = cap[r + j, c + dc * j]
+            cond[j] = diff[r + j, c + dc * j]
+        if not _any_positive(held):
+            continue
+        if _wick_line(
+            held,
+            held,
+            room,
+            cond,
+            dt,
+            power,
+            np.empty(n + 1),
+            np.empty(n),
+            np.empty(n),
+            np.empty(n),
+            np.empty(n),
+        ):
+            for j in range(n):
+                w[r + j, c + dc * j] = held[j]
+
+
+@flow
+def fibre_diagonals(M, slot, before, w, diff, runs, dc):
+    """Carry running matter with the diagonal sweep, as in :func:`fibre_rows`.
+    Restart the flux sum wherever the water solve split the line."""
+    for i in prange(runs.shape[0]):
+        r, c, n = runs[i, 0], runs[i, 1], runs[i, 2]
+        depth, faces = np.empty(n), np.zeros(n + 1)
+        for j in range(n):
+            y, x = r + j, c + dc * j
+            depth[j] = _fibre_depth(M, slot, w, y, x)
+            if (
+                j + 1 < n
+                and diff[y, x] > 0.0
+                and (before[y, x] > 0.0 or before[y + 1, x + dc] > 0.0)
+            ):
+                faces[j + 1] = faces[j] + (before[y, x] - w[y, x])
+        lower, upper, inv = np.empty(n), np.empty(n), np.empty(n)
+        if _carry_factors(depth, faces, lower, upper, inv):
+            _solve_row(M, slot, r, c, n, lower, inv, upper, 1, dc)
+
+
+@flow
+def diagonal_rates(w, cap, diff, power, runs, dc, out):
+    """Largest face rate along each diagonal, as for :func:`wick_rates`."""
+    for i in prange(runs.shape[0]):
+        r, c, n = runs[i, 0], runs[i, 1], runs[i, 2]
+        top = 0.0
+        here = w[r, c] / cap[r, c]
+        for j in range(n - 1):
+            y, x = r + j, c + dc * j
+            there = w[y + 1, x + dc] / cap[y + 1, x + dc]
+            s = 0.5 * (here + there)
+            if s > 0.0:
+                top = max(top, diff[y, x] * s**power * abs(here - there))
+            here = there
+        out[i] = top
 
 
 @flow

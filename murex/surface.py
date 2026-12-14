@@ -130,9 +130,8 @@ SIZED = 2e-6
 #: (``tests/test_flow.py`` measures the front). Along the
 #: fibres the coefficient is sqrt(fibre_ratio) times as large, across them
 #: as much smaller (walji2016: 30% faster along the machine direction of a
-#: laboratory paper; fibre_ratio is the ratio of the times). (Fibres at an
-#: angle to the pixels are taken as their share along each axis: the cross
-#: term of the diffusion is left out, exact for fibres along x or y.)
+#: laboratory paper; fibre_ratio is the ratio of the times). For oblique
+#: fibres the cross term goes along the corresponding diagonal.
 WICK_POWER = 3.0
 WICK_SHAPE = 1.67
 #: The relief the water lies on: the paper's tooth (0 in its valleys, 1 on
@@ -1926,6 +1925,9 @@ class _Statics:
         self.soak_rate = np.zeros(shape)
         self.wick_x = np.zeros(shape)
         self.wick_y = np.zeros(shape)
+        # One extra conductance per diagonal in use, keyed by the column
+        # step going down the sheet. Ordinary papers need neither.
+        self.diagonal: dict[int, np.ndarray] = {}
         self.relief = np.zeros(shape)
         self._lying = np.zeros(shape)
         self._cos: float | None = None
@@ -1977,9 +1979,28 @@ class _Statics:
         put(self.soak_rate, porosity**2 * lw)
         angle = read(maps.fibre_angle)
         ratio = np.sqrt(read(maps.fibre_ratio))
-        along_x = np.cos(angle) ** 2 * ratio + np.sin(angle) ** 2 / ratio
-        along_y = np.sin(angle) ** 2 * ratio + np.cos(angle) ** 2 / ratio
+        cos, sin = np.cos(angle), np.sin(angle)
+        along_x = cos**2 * ratio + sin**2 / ratio
+        along_y = sin**2 * ratio + cos**2 / ratio
         full = WICK_SHAPE * lw * s.px_per_mm**2
+        if angle.any():
+            # In units of one pixel a step (dc, 1) contributes its
+            # conductance to both axial entries and dc times that much to
+            # the mixed entry. Allow for rounding of axes in the float32 map.
+            cross = (ratio - 1 / ratio) * cos * sin
+            cross[np.abs(cos * sin) <= np.finfo(np.float32).eps] = 0.0
+            # For extreme ratios the nearest neighbours cannot represent
+            # the tensor with positive weights. Add just enough isotropic
+            # diffusion to keep the axis and avoid a negative conductance.
+            share = np.minimum(np.abs(cross), np.minimum(along_x, along_y))
+            along_x = np.where(ratio == 1, 1.0, along_x - share)
+            along_y = np.where(ratio == 1, 1.0, along_y - share)
+            for dc in (1, -1):
+                part = np.maximum(dc * cross, 0.0)
+                if part.any():
+                    if dc not in self.diagonal:
+                        self.diagonal[dc] = np.zeros_like(self.wick_x)
+                    put(self.diagonal[dc], full * part)
         put(self.wick_x, full * along_x)
         put(self.wick_y, full * along_y)
         relief = s.tooth[r, c].astype(np.float64) * (
@@ -2253,6 +2274,10 @@ class _Run:
         # the wicking, must lie in the tiles however they fall; elsewhere
         # the water moves a pixel or two)
         margin = self.margin * (3 if self.fast else 1)
+        # A map with both diagonal directions can reach one pixel further
+        # than a single diagonal after the row and column sweeps.
+        if any(s.maps.fibre_angle.strides):
+            margin += 1
         _flow.mark_reach(boxes, margin, rows, cols, s.height, s.width, active)
         ty, tx = np.nonzero(active)
         self.active = np.stack([ty, tx], axis=1).astype(np.int64)
@@ -2341,6 +2366,7 @@ class _Work:
         self.h = s._standing
         self.w = s._wet
         self.k = _Kernels(area.pixels < PARALLEL_FROM)
+        self.diagonals: dict[int, np.ndarray] = {}
         self.room = s._scratch
         statics = self.statics = s._statics()
         statics.cover(self.tiles[:, :2])
@@ -2436,6 +2462,23 @@ class _Work:
             per_line,
         )
         moving = float(per_line.max())
+        for dc in (1, -1):
+            if dc in st.diagonal:
+                runs = _flow.diagonals(
+                    area.lines,
+                    area.map,
+                    self.s.height,
+                    self.s.width,
+                    dc,
+                    len(self.tiles),
+                )
+                if len(runs):
+                    self.diagonals[dc] = runs
+                    rates = np.empty(len(runs))
+                    k.diagonal_rates(
+                        w, st.cap, st.diagonal[dc], WICK_POWER, runs, dc, rates
+                    )
+                    moving = max(moving, float(rates.max()))
         if moving > 0.0:
             longest = min(longest, WICK_COURANT / moving)
         if rate > 0.0:
@@ -2960,7 +3003,7 @@ class _Work:
         _soften(self.s, layers, rows, cols, h[k, y, x], spent)
 
     def _wick(self, dt: float) -> None:
-        """The water in the fibres wicks, along the rows, then the columns
+        """The water in the fibres wicks along rows, columns and any diagonals
         (Crank-Nicolson, the fibres' conductance as the water is at the start
         of each: see :data:`WICK_COURANT`)."""
         area, st = self.area, self.statics
@@ -2979,6 +3022,16 @@ class _Work:
         )
         if running:
             self._carry_in_fibres(running, before, "columns")
+        for dc, runs in self.diagonals.items():
+            diff = st.diagonal[dc]
+            if running:
+                self.scatter(before, self.gather(self.w))
+            self.k.wick_diagonals(self.w, st.cap, diff, dt, WICK_POWER, runs, dc)
+            if self.layers is not None:
+                for pack in running:
+                    self.k.fibre_diagonals(
+                        pack, self.layers.wet.slot, before, self.w, diff, runs, dc
+                    )
 
     def _carry_in_fibres(self, running, before, along: str) -> None:
         """What the fibres' water holds of the classes that run in it goes
