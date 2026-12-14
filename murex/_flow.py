@@ -250,14 +250,14 @@ def openness(w, cap, sheltered, laid, reach, frm, full, tiles, out):
     onto damp paper does not open it further: it spreads the further the
     damper the paper, not the further it has already spread. A pixel out of
     the step's ``reach`` is shut to it (-1): water goes no further in a
-    step."""
+    step. Reach 2 marks a resist (-2), closed even to a deep bead."""
     span = full - frm
     for k in prange(tiles.shape[0]):
         y0, x0 = tiles[k, 0] * TILE, tiles[k, 1] * TILE
         for r in range(y0, y0 + TILE):
             for c in range(x0, x0 + TILE):
-                if reach[r, c] == 0:
-                    out[r, c] = -1.0
+                if reach[r, c] != 1:
+                    out[r, c] = -1.0 if reach[r, c] == 0 else -2.0
                     continue
                 out[r, c] = _open_at(
                     w[r, c], cap[r, c], sheltered[r, c], laid[r, c], frm, span
@@ -2386,8 +2386,8 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp, paste, slot):
         wet = min(h[r, c] / ramp[2], 1.0)
         if wet > laid[r, c]:
             laid[r, c] = wet
-        if reach[r, c] == 0:
-            op[r, c] = -1.0
+        if reach[r, c] != 1:
+            op[r, c] = -1.0 if reach[r, c] == 0 else -2.0
         else:
             op[r, c] = _open_at(
                 w[r, c], cap[r, c], sheltered[r, c], laid[r, c], ramp[0], span
@@ -2424,6 +2424,9 @@ def _grow(h, bed, op, pin, area, still_, inside, rows, cols, n, size):
                 continue
             half = 0.5 * (b[qr, qc] - b[r, c] - drop * dr)
             d0, d1 = _at_face(here, half), _at_face(h[qr, qc], -half)
+            if area[qr // TILE, qc // TILE] and op[qr, qc] == -2.0:
+                # A sealed face will stay closed whatever the next step's reach.
+                continue
             if not area[qr // TILE, qc // TILE] or op[qr, qc] < 0.0:
                 if _gives(d0, d1, pin) > 0.0:
                     blocked = True

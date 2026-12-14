@@ -629,6 +629,9 @@ class Surface:
         self._standing = np.zeros(padded)
         self._wet = np.zeros(padded)
         self._laid_share = np.zeros(padded)
+        # A resist seals the face and the fibres. Allocate it only when
+        # needed, at the size of the sheet (no padding).
+        self._resist: np.ndarray | None = None
         # Where the fibres first got wet from the side, the share of that
         # wetness kept from the face by the sizing (see _Work.step).
         self._sheltered = np.zeros(padded, np.float32)
@@ -717,6 +720,8 @@ class Surface:
         if not (math.isfinite(depth) and depth >= 0.0):
             raise ValueError(f"depth must be a depth of water in mm, got {depth!r}")
         share = self._share(where)
+        if self._resist is not None:
+            share = np.where(self._resist, 0.0, share)
         carried = _check_matter(matter)
         old = self.standing
         new = old + depth * share
@@ -1467,6 +1472,13 @@ class Surface:
                 net = ledger.arrays["net"][: ledger.used]
                 self._settle(net[..., 0], net[..., 1])
 
+    def _reserve(self, where: np.ndarray) -> None:
+        """Change the closed faces. Rebuild the wick coefficients when
+        next needed, including faces of adjacent tiles."""
+        self._resist = where if where.any() else None
+        self._paper_reads = None
+        self._flowed = None
+
     def _statics(self) -> _Statics:
         """What the flow reads of the paper, worked out once."""
         if self._paper_reads is None:
@@ -2044,6 +2056,15 @@ class _Statics:
         def put(out, values, fill=0.0):
             scatter(out, tiles, np.where(on, values, fill))
 
+        def wick(out, values, dr, dc):
+            # A coefficient belongs to a face. Close it from either end,
+            # also along an oblique fibre crossing a tile boundary.
+            mask = s._resist
+            if mask is not None:
+                other = mask[np.minimum(r + dr, H - 1), np.clip(c + dc, 0, W - 1)]
+                values = np.where(mask[r, c] | other, 0.0, values)
+            put(out, values)
+
         put(self.cap, read(maps.capacity), 1.0)
         sizing = read(maps.sizing)
         porosity = read(maps.porosity)
@@ -2074,9 +2095,9 @@ class _Statics:
                 if part.any():
                     if dc not in self.diagonal:
                         self.diagonal[dc] = np.zeros_like(self.wick_x)
-                    put(self.diagonal[dc], full * part)
-        put(self.wick_x, full * along_x)
-        put(self.wick_y, full * along_y)
+                    wick(self.diagonal[dc], full * part, 1, dc)
+        wick(self.wick_x, full * along_x, 0, 1)
+        wick(self.wick_y, full * along_y, 1, 0)
         relief = s.tooth[r, c].astype(np.float64) * (
             RELIEF * s.paper.grain * s.paper.depth
         )
@@ -2482,6 +2503,8 @@ class _Work:
             go = self.run.margin * (2 if self.run.fast else 1)
             k.reach_rows(h, w, area.lines, go, along)
             k.reach_columns(along, area.chunks, go, reach)
+            if self.s._resist is not None:
+                reach[: self.s.height, : self.s.width][self.s._resist] = 2
             self._openness()
             last = self.run.last
             if last is None:

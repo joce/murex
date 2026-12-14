@@ -442,6 +442,8 @@ class _Contact:
             cover[rim] += splay * np.clip(tooth / self.dry_ramp + clump, -1.0, 1.0)
         np.clip(cover, 0.0, 1.0, out=cover)
         on = (exposure > 0.0) & (cover > 0.0)
+        if s._resist is not None:
+            on &= ~s._resist[yy, xx]
         if not on.any():
             return
         rows, cols = yy[on], xx[on]

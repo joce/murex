@@ -107,6 +107,7 @@ def advance(s: sf.Surface, pool: sf._Pool, seconds: float) -> float:
     # its four faces together. Missing faces at the sheet edge are closed.
     limit = min(sf.STEP, sf.WICK_COURANT / (4 * max(FILM, WICK) * px**2 + abs(drift)))
     done = 0.0
+    mask = s._resist if s._resist is not None else np.empty((0, 0), bool)
     while done < seconds:
         tiles = _active(pool, pool.arrays["alcohol"], pool.arrays["alcohol_wet"])
         if not tiles.size:
@@ -120,6 +121,7 @@ def advance(s: sf.Surface, pool: sf._Pool, seconds: float) -> float:
             pool.arrays["alcohol_wet"],
             pool.arrays["alcohol_dye"],
             s.maps.capacity,
+            mask,
             FILM * px**2 * dt,
             WICK * px**2 * dt,
             drift * dt,
@@ -132,7 +134,7 @@ def advance(s: sf.Surface, pool: sf._Pool, seconds: float) -> float:
 
 
 @njit(cache=True, error_model="numpy")
-def _step(slot, tiles, h, w, dye, cap, f, g, fall, uptake, loss, release):
+def _step(slot, tiles, h, w, dye, cap, mask, f, g, fall, uptake, loss, release):
     """Read each face from the same old state. Accumulate in a fixed
     compass order even across tiles, with no reductions in the state."""
     side = h.shape[1]
@@ -154,7 +156,7 @@ def _step(slot, tiles, h, w, dye, cap, f, g, fall, uptake, loss, release):
                     if rr < 0 or cc < 0 or rr >= cap.shape[0] or cc >= cap.shape[1]:
                         continue
                     j = slot[rr // side, cc // side]
-                    if j < 0:
+                    if j < 0 or (mask.size and (mask[r, c] or mask[rr, cc])):
                         continue
                     yy, xx = rr % side, cc % side
                     p, q = h[j, yy, xx], w[j, yy, xx]

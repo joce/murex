@@ -8,6 +8,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `murex.aquarelle.tools` (#86) reserves dry paper with masking fluid,
+  scatters water drops, pushes wet colour out with alcohol and lifts
+  water and pigment with salt, a sponge or a tissue.
 - `murex.aquarelle.Gouache` and six paints in `gouache` (#85). Mix a
   watercolour with chalk, lay a thick, flat coat or thin it with water,
   and lift it again with a wet brush.

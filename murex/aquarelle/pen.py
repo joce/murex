@@ -229,7 +229,11 @@ class _Nib:
         # The point runs dry partway through the last piece. Only ink
         # put on the paper leaves it, even at the edge of the sheet.
         def swept(distance):
-            return footprint(sheet, p0, way, distance, width * px, gap * px)
+            r, c, a = footprint(sheet, p0, way, distance, width * px, gap * px)
+            if sheet._resist is None:
+                return r, c, a
+            keep = ~sheet._resist[r, c]
+            return r[keep], c[keep], a[keep]
 
         rows, cols, cover = swept(length * px)
         if not rows.size:
