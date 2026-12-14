@@ -83,6 +83,10 @@ def once(some):
 N = N_BANDS
 IS, IV, IX, IW, ID = N, N + 1, N + 2, N + 3, N + 4
 LOOSE, HELD = N + 3, N + 5
+#: A drawing with soluble leads adds two extensive volumes after the
+#: ordinary packs. Align them on dust, held pigment, films and tools.
+#: The two intervening fields in loose dust are padding, always zero.
+WASHABLE, INDELIBLE, TAGGED = HELD, HELD + 1, HELD + 2
 #: Most of what lies in the two layers is loose dust, but not all. For each
 #: of the two (0 underneath, 1 on top) the sheet keeps the volume in it
 #: that is bonded, of three kinds: dust that fixative has set (SET); dust
@@ -742,7 +746,7 @@ def press_dust(held, under, loose, bonded, cover, iy, ix, share):
             from_loose *= 1.0 - (1.0 - room) * pasty_share(bonded, loose, iy, ix, 1)
             from_under *= 1.0 - (1.0 - room) * pasty_share(bonded, under, iy, ix, 0)
         pressed = loose[iy, ix, IV] * from_loose + under[iy, ix, IV] * from_under
-        for part in range(LOOSE):
+        for part in range(loose.shape[2]):
             moved = loose[iy, ix, part] * from_loose
             loose[iy, ix, part] -= moved
             held[iy, ix, part] += moved
@@ -873,6 +877,13 @@ def polish_kept(polish, held, iy, ix, polished, holding, covered, melts):
 
 
 @_inlined
+def pigment_ranges(size):
+    """Move the dust pack and optional soluble volumes. Two contiguous
+    ranges keep the wax and paste tests out of the loop over bands."""
+    return ((0, LOOSE), (HELD, size))
+
+
+@_inlined
 def take_films(films, bonded, onto, iy, ix, low, high):
     """Take the shares ``low`` and ``high`` of the film that lies on the
     layer underneath and on the layer on top at a pixel: that much of the
@@ -889,14 +900,16 @@ def take_films(films, bonded, onto, iy, ix, low, high):
         share = min(gone / (below + above), 1.0)
         # (each of the two only where some of it goes: a tool that spreads
         # takes of the one on top alone, and often only one lies there)
-        for part in range(LOOSE if below * low > 0.0 else 0):
-            taken = films[iy, ix, 0, part] * low
-            films[iy, ix, 0, part] -= taken
-            onto[part] += taken
-        for part in range(LOOSE if above * high > 0.0 else 0):
-            taken = films[iy, ix, 1, part] * high
-            films[iy, ix, 1, part] -= taken
-            onto[part] += taken
+        for start, end in pigment_ranges(films.shape[3]):
+            for part in range(start, end if below * low > 0.0 else 0):
+                taken = films[iy, ix, 0, part] * low
+                films[iy, ix, 0, part] -= taken
+                onto[part] += taken
+        for start, end in pigment_ranges(films.shape[3]):
+            for part in range(start, end if above * high > 0.0 else 0):
+                taken = films[iy, ix, 1, part] * high
+                films[iy, ix, 1, part] -= taken
+                onto[part] += taken
         films[iy, ix, 0, IW] -= films[iy, ix, 0, IW] * low
         films[iy, ix, 1, IW] -= films[iy, ix, 1, IW] * high
         bonded[iy, ix, 0, FILM] = below - below * low
@@ -926,7 +939,7 @@ def burnish(held, films, bonded, drag, iy, ix, polish, lift, lay):
     up = min(lift * polish, 1.0)
     down = min(lay, 1.0)
     take_films(films, bonded, drag, iy, ix, up, up)
-    for part in range(HELD):
+    for part in range(held.shape[2]):
         taken = held[iy, ix, part] * up
         drag[part] += taken
         given = drag[part] * down
@@ -970,7 +983,7 @@ def set_down(held, cover, drag, now):
         for ix in range(x0, x1):
             if cover[iy, ix] > 0.0:
                 edge = bearing_at(ix + 0.5 - x, iy + 0.5 - y, now)[1]
-                for part in range(HELD):
+                for part in range(held.shape[2]):
                     held[iy, ix, part] += drag[part] * edge / under
     return 0.0
 
@@ -1026,7 +1039,7 @@ def settle_pixel(fresh, cover, bonded, under, loose, pasty, binds, iy, ix):
     # (a greasy tip ploughs up part of what can be moved, which stays on top)
     free = free_share(bonded, loose, iy, ix, 1)
     going = buried * (1.0 - PLOUGH * pasty * free)
-    for part in range(LOOSE):
+    for part in range(loose.shape[2]):
         moved = loose[iy, ix, part] * going
         loose[iy, ix, part] -= moved
         under[iy, ix, part] += moved
@@ -1071,6 +1084,8 @@ def settle_row(
         loose[iy, ix, IS] += rest * s
         loose[iy, ix, IV] += rest
         loose[iy, ix, IX] += rest * sheen
+        for part in range(HELD, loose.shape[2]):
+            loose[iy, ix, part] += rest * of[7 + part - HELD]
         # (the film that comes joins the film on top, and of the two the
         # share that the dust of the pass covers goes under)
         for _ in once(film > 0.0):
@@ -1080,9 +1095,13 @@ def settle_row(
             films[iy, ix, 1, IV] += film
             films[iy, ix, 1, IX] += film * sheen
             films[iy, ix, 1, IW] += film * wax
+            for part in range(HELD, films.shape[3]):
+                films[iy, ix, 1, part] += film * of[7 + part - HELD]
         # (not where no film lay on top and none came: most pixels of a
         # drawing in dry media, whose films are never read)
-        for part in range(HELD if covers > 0.0 and on_top + film > 0.0 else 0):
+        for part in range(
+            films.shape[3] if covers > 0.0 and on_top + film > 0.0 else 0
+        ):
             moved = films[iy, ix, 1, part] * covers
             films[iy, ix, 1, part] -= moved
             films[iy, ix, 0, part] += moved
@@ -1447,7 +1466,8 @@ def bear(
     at full pressure, which crushes it (:func:`settled`), how much less of
     it a flattened tooth takes, how far it melts into a film of wax it polishes, the
     crumbs its mark has for each part of it that the paper holds, how far
-    it meets a bed in dust beyond those (:func:`bed_of`)]. ``ends``
+    it meets a bed in dust beyond those (:func:`bed_of`), and two soluble
+    shares, washable and permanent once dry]. ``ends``
     is as for :func:`within_ends` and ``streaks`` as for :func:`streak_at`;
     ``row`` is room to work in, five rows as wide as the sheet
     (:func:`bear_on_row`). ``now`` goes on with [whether the tip is the side
@@ -1595,6 +1615,9 @@ def bear(
                 lying += deposit(
                     held, fresh, iy, ix, dv, binding, over, k, s, sheen, wax
                 )
+                for part in range(HELD, held.shape[2]):
+                    kept = dv * binding - dv * binding * over
+                    held[iy, ix, part] += kept * law[15 + part - HELD]
                 laid += dv
             # (the polish goes no further than the wax the tip leaves)
             polish_kept(polish, held, iy, ix, polished, holding, covered, melts)
@@ -1769,7 +1792,9 @@ def law_of(medium, paper):
         * (1.0 + PILE * (1.0 - binding))
         * paper[3]
     )
-    law = np.empty(15)
+    law = np.zeros(17)
+    if medium.shape[0] >= 9:
+        law[15], law[16] = medium[7], medium[8]
     law[0], law[1] = LAY * shape * (0.5 + bite), full
     law[2], law[3] = resist_dry(wax), resist_waxy(softness, wax)
     law[4] = min(wax / STICKS, 1.0)  # how far what the paper holds is a film
@@ -1936,7 +1961,8 @@ def lay_stroke(
     ``medium`` is [scattering per unit volume, softness, binding, the share
     of wax in it, its sheen, how far it melts into a film of wax, whether
     its side lies flat along its length (1) or is the cone of a sharpened
-    lead (0)] (its absorption per band is ``k``) and ``paper`` is
+    lead (0), and two soluble shares, washable and permanent once dry]
+    (its absorption per band is ``k``) and ``paper`` is
     [depth, bite, give, hold]. The medium is laid where the tip touches the
     tooth.
     What the paper does not hold of it is dust, or paste if the medium is
@@ -1977,7 +2003,7 @@ def lay_stroke(
     row = np.empty((5, tooth.shape[1]))
     reached = 0.0  # the furthest the tip has been from its path
     # what a tip that polishes drags along
-    drag = np.zeros(HELD)
+    drag = np.zeros(held.shape[2])
     total = 0.0
     lying = 0.0  # what the pass leaves lying on the sheet, to settle
     # where the tip last bore, and how
@@ -2107,11 +2133,12 @@ def spread_dust(loose, near, giving, iy, ix, take, back):
     given = giving[IV] * back
     # (over no part where nothing is taken and nothing laid: under a tool
     # that does not smear, with nothing on its face)
-    for part in range(LOOSE if take > 0.0 or back > 0.0 else 0):
-        up = loose[iy, ix, part] * take
-        down = giving[part] * back
-        near[part] += up - down
-        loose[iy, ix, part] += down - up
+    for start, end in pigment_ranges(giving.shape[0]):
+        for part in range(start, end if take > 0.0 or back > 0.0 else 0):
+            up = loose[iy, ix, part] * take
+            down = giving[part] * back
+            near[part] += up - down
+            loose[iy, ix, part] += down - up
     return given, taken
 
 
@@ -2210,10 +2237,11 @@ def push_along(
         kept = 1.0 - min(take, 1.0)
         if smears:
             kept *= 1.0 - slip * SLIDE_LOOSE
-            for part in range(LOOSE):
-                moved = held[iy, ix, part] * slip * SLIDE_LOOSE
-                held[iy, ix, part] -= moved
-                loose[iy, ix, part] += moved
+            for start, end in pigment_ranges(loose.shape[2]):
+                for part in range(start, end):
+                    moved = held[iy, ix, part] * slip * SLIDE_LOOSE
+                    held[iy, ix, part] -= moved
+                    loose[iy, ix, part] += moved
         elif moves:
             # (wax a rounding left where nothing is, stays)
             gone = min(there * drag / max(waxy_at(held, bonded, iy, ix), 1e-300), 1.0)
@@ -2473,16 +2501,17 @@ def lift(held, under, loose, films, bonded, load, iy, ix, lifts, share):
     take_bonded(bonded, load, iy, ix, 1, on_top, paste_top, up_held)
     take_bonded(bonded, load, iy, ix, 0, below, paste_below, up_held)
     take_films(films, bonded, load, iy, ix, film_below, film_top)
-    for part in range(LOOSE):
-        taken = loose[iy, ix, part] * from_top
-        loose[iy, ix, part] -= taken
-        load[part] += taken
-        taken = under[iy, ix, part] * from_below
-        under[iy, ix, part] -= taken
-        load[part] += taken
-        taken = held[iy, ix, part] * up_paper
-        held[iy, ix, part] -= taken
-        load[part] += taken
+    for start, end in pigment_ranges(loose.shape[2]):
+        for part in range(start, end):
+            taken = loose[iy, ix, part] * from_top
+            loose[iy, ix, part] -= taken
+            load[part] += taken
+            taken = under[iy, ix, part] * from_below
+            under[iy, ix, part] -= taken
+            load[part] += taken
+            taken = held[iy, ix, part] * up_paper
+            held[iy, ix, part] -= taken
+            load[part] += taken
     held[iy, ix, ID] -= held[iy, ix, ID] * up_paper
     return drift_below, drift_top
 
@@ -2532,8 +2561,13 @@ def scrape_ink(ink, inked, load, iy, ix, cut, room):
     room for it (``room``, the volume it can still take: where it is full,
     the ink stays on the paper). (The colour it bronzes is the ink's on the
     paper, and goes with what is taken.) ``ink`` has no rows if no pen has
-    drawn on the sheet."""
-    for _ in once(cut > 0.0 and ink.shape[0] > 0 and ink[iy, ix, IV] > 0.0):
+    drawn on the sheet. Over a dried wash, the last channel records the
+    cumulative fraction cut for the stain and strata. It can stand alone."""
+    tracks = ink.shape[2] != INK
+    for _ in once(tracks and cut > 0.0):
+        ink[iy, ix, -1] += cut * (1.0 - ink[iy, ix, -1])
+    has = ink.shape[0] > 0 and ink.shape[2] >= INK
+    for _ in once(cut > 0.0 and has and ink[iy, ix, IV] > 0.0):
         if ink[iy, ix, IV] * cut > room:  # (a tool that holds only so much)
             cut = max(room, 0.0) / ink[iy, ix, IV]
         for part in range(LOOSE):
@@ -2611,7 +2645,7 @@ def stir_up(under, loose, films, bonded, iy, ix, stirred, adrift):
     if hard > 0.0:
         moving = stirred * free_share(bonded, under, iy, ix, 0)
     # (over no part where nothing is stirred: under an eraser)
-    for part in range(LOOSE if moving > 0.0 else 0):
+    for part in range(loose.shape[2] if moving > 0.0 else 0):
         moved = under[iy, ix, part] * moving
         under[iy, ix, part] -= moved
         loose[iy, ix, part] += moved
@@ -2623,10 +2657,11 @@ def stir_up(under, loose, films, bonded, iy, ix, stirred, adrift):
     up = stirred * adrift
     for _ in once(up > 0.0 and below > 0.0):
         share = min(below * up / (below + above), 1.0)
-        for part in range(LOOSE):
-            moved = films[iy, ix, 0, part] * up
-            films[iy, ix, 0, part] -= moved
-            loose[iy, ix, part] += moved
+        for start, end in pigment_ranges(loose.shape[2]):
+            for part in range(start, end):
+                moved = films[iy, ix, 0, part] * up
+                films[iy, ix, 0, part] -= moved
+                loose[iy, ix, part] += moved
         films[iy, ix, 0, IW] -= films[iy, ix, 0, IW] * up
         bonded[iy, ix, 0, FILM] = below - below * up
         bonded[iy, ix, 0, BOUND] -= bonded[iy, ix, 0, BOUND] * share
@@ -2683,10 +2718,11 @@ def lay_load(load, held, loose, bonded, iy, ix, down, sticks):
     laid = load[IV] * down
     # (else an eraser, or a tool on a tooth that is fed)
     for _ in once(laid > 0.0):
-        for part in range(LOOSE):
-            given = load[part] * down
-            load[part] -= given
-            loose[iy, ix, part] += given
+        for start, end in pigment_ranges(loose.shape[2]):
+            for part in range(start, end):
+                given = load[part] * down
+                load[part] -= given
+                loose[iy, ix, part] += given
         if load[IP] > 0.0:  # (its paste is paste again, and sticks)
             given = load[IP] * sticks
             load[IP] -= given

@@ -1104,6 +1104,39 @@ can read the drawing without importing a medium or keeping a view alive.
 A sheet on its own uses the original renderer. Its spectrum on a surface
 can also serve as the ground of a wash.
 
+### Drawing and painting as built (#88)
+
+The first soluble stick adds two volumes to the dry packs and any tool
+they meet. One can be lifted again. The other becomes permanent once
+it has been worked into water and dried (`derwent-inktense`). Dry
+deposition, layering, smudging and pickup move these volumes with
+the material. Each pack shares its colour among its constituents.
+Keep a fresh view of the arrays after the first soluble stroke, which
+widens them. On a dry drawing without soluble leads the layout is
+unchanged.
+
+The wet brush feeds released colour into the fine suspension throughout
+the contact. A little free graphite can move mechanically. Where pigment
+dries, its binder sets loose graphite in proportion to coverage. The
+surface counts transfers out of the drawing in `pigment_laid` and those
+onto a blade in `pigment_taken`. Divide dry tool and drawing volumes
+by `px_per_mm ** 2` to compare them with these wet accounts. A cut
+removes the same fraction of each accessible stratum, its particle
+classes and the stain. Glazes baked into the ground stay there.
+
+A continuous wax film closes the face and fibres like masking fluid,
+with its own lifetime. A groove lowers the bed the water flows on.
+A cut exposes absorbent fibres at the face. Deeper in the paper,
+lateral wicking retains the original sizing. In a film feeding a cut,
+halve the maximum evaporation step to resolve the uptake.
+
+For dry pencil or pastel over paint the renderer uses the dried wash
+as the ground at the pixels marked. A fresh wet film lies above it.
+Order is per pixel between the two groups of layers. Repeated alternation
+at one pixel can bring earlier dry colour forward with a later dry mark.
+Drawing on damp paper remains outside the model. Transfer rates, particle
+properties and the thickness of a continuous wax film are estimates.
+
 ## Build order
 
 Each step is accepted on its own measurements, as fusain's were.

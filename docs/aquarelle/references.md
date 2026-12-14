@@ -996,6 +996,13 @@ Gathered 2026-12-04 for inks with a brush (`design.md`, "Inks with a brush"). Se
 - Settles: Q6 (a retailer's water test).
 - Used by: murex/aquarelle/ink.py (water: what lies on the paper rewets, what went into the fibres stays as stain).
 
+#### derwent-inktense
+
+- [Derwent Inktense FAQs](https://www.derwentart.com/en-gb/c/about/innovation/faqs/derwent-inktense-faqs)
+  (manufacturer, consulted 2026-12-14). Colour released into water
+  becomes permanent on drying. Unworked pencil marks can still release
+  colour. No quantitative rates or colour matches inferred.
+
 #### platinum-faq
 - Citation: Platinum Pen Co., FAQ, "What is the Difference between pigment inks and dye inks?"
 - Address: https://platinum-pen.co.jp/en/contact/faq ; Archived: http://web.archive.org/web/20260125131631/https://www.platinum-pen.co.jp/en/contact/faq/

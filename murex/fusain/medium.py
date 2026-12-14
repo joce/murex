@@ -73,6 +73,11 @@ class Medium:
         and ends where the stick does, within the thickness of the stick.
     name:
         Optional label.
+    soluble:
+        Share released by water working through the dry mark. Graphite
+        flakes can be carried this way when their binder dissolves.
+    permanent:
+        Whether the released colour sets for good when it dries.
     """
 
     pigment: Pigment
@@ -85,15 +90,27 @@ class Medium:
     melts: float = 0.0
     flat_side: bool = False
     pale: float = 0.0
+    soluble: float = 0.0
+    permanent: bool = False
 
     def __post_init__(self):
         if not isinstance(self.pigment, Pigment):
             raise TypeError(f"pigment must be a murex Pigment, got {self.pigment!r}")
-        for field in ("softness", "binding", "wax", "sheen", "melts", "pale"):
+        for field in (
+            "softness",
+            "binding",
+            "wax",
+            "sheen",
+            "melts",
+            "pale",
+            "soluble",
+        ):
             if not 0.0 <= getattr(self, field) <= 1.0:
                 raise ValueError(
                     f"{field} must be between 0 and 1, got {getattr(self, field)!r}"
                 )
+        if not isinstance(self.permanent, bool):
+            raise TypeError(f"permanent must be True or False, got {self.permanent!r}")
         if not isinstance(self.flat_side, bool):
             raise TypeError(f"flat_side must be True or False, got {self.flat_side!r}")
         if not (math.isfinite(self.side) and self.side >= 1.0):

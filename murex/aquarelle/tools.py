@@ -51,16 +51,16 @@ def mask(surface: Surface, where: np.ndarray) -> None:
         and (surface.alcohol[area] + surface.alcohol_wet[area] > 0).any()
     ):
         raise ValueError("let the alcohol dry before masking")
-    if surface._resist is not None:
-        area |= surface._resist
+    if surface._mask is not None:
+        area |= surface._mask
     surface._reserve(area)
 
 
 def peel(surface: Surface, where: np.ndarray | None = None) -> None:
     """Remove the masking fluid, everywhere or just on selected pixels.
     If a wash is still wet it can now enter the exposed fibres."""
-    if surface._resist is not None:
-        surface._reserve(surface._resist & (surface._share(where) == 0))
+    if surface._mask is not None:
+        surface._reserve(surface._mask & (surface._share(where) == 0))
 
 
 def _positive(value, name):

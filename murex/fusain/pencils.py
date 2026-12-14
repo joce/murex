@@ -137,6 +137,24 @@ def coloured(color: ColorLike, name: str | None = None) -> Medium:
     )
 
 
+# Estimates for a soluble binder. Match the dry touch of the corresponding
+# coloured or graphite pencil. The soluble share is released progressively
+# under a brush. The ink sets only once that share dries (derwent-inktense).
+SOLUBLE_GRAPHITE = B4.with_(soluble=1.0, name="water-soluble graphite")
+
+
+def watercolour(color: ColorLike, name: str | None = None) -> Medium:
+    """A watercolour pencil. Pass a damp brush over the dry stroke."""
+    return coloured(color, name).with_(
+        wax=0.0, melts=0.0, soluble=1.0, name=name or "watercolour pencil"
+    )
+
+
+def inktense(color: ColorLike, name: str | None = None) -> Medium:
+    """A soluble ink pencil. Colour washed out and dried stays put."""
+    return watercolour(color, name).with_(permanent=True, name=name or "Inktense")
+
+
 #: A colourless blender: a pencil of wax with next to no pigment in it, to
 #: burnish what has been drawn. Pressed hard (0.8 or more), it melts into
 #: the wax under it and presses it into the valleys of the tooth: one firm

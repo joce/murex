@@ -24,9 +24,10 @@ one of its own:
 - [`murex.huile`](docs/huile/README.md): oil paint on a canvas, a panel or
   glass. Brushes of every shape, painting knives, rags; wet-into-wet mixing,
   glazes over dried layers, impasto lit by a lamp.
-- [`murex.aquarelle`](docs/aquarelle/README.md) simulates watercolour and
-  ink on paper. See the [watercolour study](#watercolour-study) for a look
-  at what still needs work.
+- [`murex.aquarelle`](docs/aquarelle/README.md) simulates watercolour,
+  gouache, liquid inks, pens and markers. A brush can wash the colour out
+  of [a drawing in soluble pencil](docs/aquarelle/README.md#drawing-and-painting-together).
+  See the [watercolour study](#watercolour-study) for a painting in progress.
 
 Each example below comes from a script that places the marks. Murex
 simulates what the tools and the medium do with them.
@@ -328,11 +329,10 @@ uv run python examples/aquarelle/ponte_panada.py  # the watercolour study above
 
 ## What comes next
 
-The media still live apart: a fusain `Sheet` and a huile `Canvas` are
-separate states. The aim is the most realistic simulation of any medium, and
-of media together, charcoal under oil and coloured pencil over ink; that
-needs one surface that every medium reads and writes. The first to use
-that surface is `murex.aquarelle`.
+Fusain and aquarelle now share a `Surface`. A pencil can leave a light
+line over dried ink and a knife can scratch through a wash. Oil still
+has its own `Canvas`. Bringing it onto the same surface would let a
+painter start in charcoal and finish in oil.
 
 ## Development
 
