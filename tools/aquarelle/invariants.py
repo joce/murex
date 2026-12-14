@@ -455,6 +455,8 @@ def _held(s: Surface, moved: tuple[int, int] = (0, 0)) -> dict[str, np.ndarray]:
         names += [f"running{c}" for c, a in enumerate(running) if a is not None]
         if layers.buried is not None:
             names.append("buried")
+        if getattr(layers, "spirit", None) is not None:
+            names.extend(("alcohol", "alcohol_wet", "alcohol_dye"))
         for name in names:
             out[name] = np.ascontiguousarray(layers.sheet(name)[dy:, dx:])
     return out
@@ -476,6 +478,8 @@ def _pigment(s: Surface) -> np.ndarray:
     for c, a in enumerate(getattr(layers, "running", [])):  # (none before inks)
         if a is not None:
             out = out + layers.sheet(f"running{c}")[..., mt.IV]
+    if getattr(layers, "spirit", None) is not None:
+        out = out + layers.sheet("alcohol_dye")[..., mt.IV]
     return out.astype(np.float64)
 
 

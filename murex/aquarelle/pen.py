@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-# cspell:ignore lamy
+# cspell:ignore lamy copic wonderpens IPASS
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
+from .. import _solvent
 from .. import matter as mt
 from ..surface import Surface
 from . import stroke
@@ -41,7 +42,8 @@ class Pen:
     in mm. A nib spreads by up to ``flex`` mm. ``feed`` is the maximum
     supply in uL/s and ``capacity`` the charge in uL. A metered tip lays
     one film per pass up to that supply. A free feed shades with speed.
-    A brush pen has an actual tuft instead of a solid tip.
+    A brush pen has an actual tuft instead of a solid tip. A porous
+    tip has a ``felt`` feed of water, alcohol or colourless blender.
     """
 
     ink: Ink
@@ -52,12 +54,17 @@ class Pen:
     flex: float = 0.0
     metered: bool = False
     brush: Brush | None = None
+    felt: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.ink, Ink):
             raise TypeError("the pen's default ink must be an Ink")
         if self.brush is not None and not isinstance(self.brush, Brush):
             raise TypeError("the pen's tuft must be a Brush")
+        if self.felt not in (None, "water", "alcohol", "blender"):
+            raise ValueError("felt must be water, alcohol or blender")
+        if self.felt is not None and (self.brush is not None or self.flex != 0.0):
+            raise ValueError("a felt tip cannot also have tines or a brush")
         for name in ("width", "film", "feed", "capacity", "flex"):
             value = _number(name, getattr(self, name))
             if value < 0 or (value == 0 and name != "flex"):
@@ -111,6 +118,19 @@ class HeldPen:
         strength = self.load if load is None else _number("load", load)
         film = self.pen.film if self.tuft is None else LOAD_DEPTH
         carried = matter_of(fresh, strength, film)
+        if self.pen.felt is not None:
+            if not isinstance(fresh, Ink) or not fresh.dye:
+                raise ValueError("a marker needs a dye ink")
+            if self.pen.felt == "blender":
+                carried.fill(0)
+            elif self.pen.felt == "water":
+                # A washable dye leaves a soluble deposit at the face.
+                # Estimate a quarter fixed in the fibres (the direction
+                # only, wonderpens2013 and 15-felt-pen-chromatography.png).
+                carried[:, mt.IPASS] *= 0.25
+                # No shielding grains in the readily soluble surface film.
+                carried[:, mt.IGRAIN] = 0.0
+        self._wicked = self._picked = 0.0
         self.ink, self.load = fresh, strength
         self._carried = carried
         self._remaining = fill * self.pen.capacity
@@ -126,13 +146,26 @@ class HeldPen:
     @property
     def water(self) -> float:
         """All water in the pen, in uL."""
-        return self.remaining + (0.0 if self.tuft is None else self.tuft.water)
+        if self.pen.felt in ("alcohol", "blender"):
+            return 0.0
+        return (
+            self.remaining
+            + self._wicked
+            + (0.0 if self.tuft is None else self.tuft.water)
+        )
+
+    @property
+    def alcohol(self) -> float:
+        """Alcohol remaining in the cartridge and felt, in uL."""
+        if self.pen.felt in ("alcohol", "blender"):
+            return self.remaining + self._wicked
+        return 0.0
 
     @property
     def pigment(self) -> float:
         """All colour in the pen, in units of a layer times mm²."""
         stored = self.remaining * float(self._carried[:, mt.IV].sum())
-        return stored + (0.0 if self.tuft is None else self.tuft.pigment)
+        return stored + self._picked + (0.0 if self.tuft is None else self.tuft.pigment)
 
     def _refill(self, seconds: float) -> None:
         tuft = self.tuft
@@ -225,17 +258,53 @@ class _Nib:
             contact = lasts
         if cover.size:
             give = (used * px**2 / float(cover.sum())) * cover
-            opened = np.minimum(1.0, sheet.laid[rows, cols] + cover)
+            self._feed(rows, cols, cover, give, used, when - lasts, contact)
+
+    def _feed(self, rows, cols, cover, give, used, start, contact):
+        sheet, held = self.sheet, self.held
+        tip = held.pen
+        spirit = tip.felt in ("alcohol", "blender")
+        if not spirit:
             # As for hair, water arriving late in this slice has less
             # time to soak in. Feed the paper over the contact itself.
-            sheet._soak_to(rows, cols, when - lasts)
-            sheet._touch(
-                rows, cols, give=give, matter=held._carried, wets=opened, over=contact
+            sheet._soak_to(rows, cols, start)
+        take = np.zeros_like(give)
+        if tip.felt in ("water", "alcohol"):
+            # The pores stop feeding a saturated patch. Where ink already
+            # stands exchange up to half a pass with the felt (estimate,
+            # 24-copic-marker-sketch-church.jpg for darker dry crossings).
+            if spirit:
+                liquid = here = _solvent.depths(sheet, rows, cols)
+            else:
+                liquid = sheet.standing[rows, cols]
+                here = liquid + sheet.wet[rows, cols]
+            fill = np.minimum(give, np.maximum(0.0, tip.film - here))
+            take = np.minimum(give - fill, liquid * np.minimum(cover, 1.0) / 2)
+            give = fill + take
+            used = min(used, float(give.sum()) / sheet.px_per_mm**2)
+        if spirit:
+            dye = None if tip.felt == "blender" else held._carried.sum(axis=0)
+            back, picked = _solvent.deposit(sheet, rows, cols, give, dye, take)
+        else:
+            opened = np.minimum(1.0, sheet.laid[rows, cols] + cover)
+            if tip.felt == "water":
+                sheet._ensure_layers().washable = True
+            back, matter = sheet._touch(
+                rows,
+                cols,
+                give=give,
+                take=take,
+                matter=held._carried,
+                wets=opened,
+                over=contact,
             )
+            picked = float(matter[:, mt.IV].sum())
             # A wet line has enough standing ink to move as it dries.
             # Use the last smooth pass of a brush as the dividing depth
             # (estimate, eclecticlight2015). The small fixed tips and
             # gel deposit less and need no extra evaporation steps.
             if tip.film > LAYS * DISCHARGED:
                 sheet._step_share = min(sheet._step_share, LINE_STEP)
-            held._remaining -= used
+        held._remaining -= used
+        held._wicked += back
+        held._picked += picked

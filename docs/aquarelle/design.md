@@ -1010,6 +1010,33 @@ are estimates. The reference scans of nib widths and feathering give
 the direction to check. See `tests/aquarelle/test_pens.py` for the
 measurements, including the water and colour left in each tool.
 
+### Felt tips and the second solvent (step 5)
+
+The felt delivers ink up to the nominal film depth, so it leaves less
+on a patch already wet with its solvent. There the tip exchanges some
+of its ink with the liquid on the paper. The barrel remains clean. The
+felt holds the solvent and colour it took back until refilled.
+
+The water marker leaves some dye in the fibres and a soluble layer
+without shielding grains at the face. A wash dissolves an exposed
+layer. A brush releases its dye in proportion to the water delivered
+during contact. A dried alcohol marker instead leaves an alcohol-soluble
+stain. Water cannot pick it up. A colourless blender lays fresh alcohol
+which carries that stain outwards.
+
+`Surface.wait` advances the two solvents on one clock. Alcohol levels in
+a thin film, drifts downhill, enters the fibres up to their capacity
+and spreads faster there. Four face fluxes move the liquid and carry the
+dye. Evaporation draws on the film first. The step limit bounds total
+outflow from a cell, and the sheet edges are closed for marker films.
+Only tiles reached by solvent or just across a wet edge need storage.
+
+The rates, capillary diffusivities, tip sizes and exchange fractions
+are estimates. This thin-film approximation uses effective rates for
+levelling and wicking. It does not resolve bulk alcohol rivulets or
+the radial currents from dropping alcohol in a water wash. The reference
+photographs in entries 15 and 24 establish the effects to check.
+
 ## Crossing media
 
 These cases are why the surface is shared. Each reads something another
