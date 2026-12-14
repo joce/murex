@@ -4,7 +4,7 @@ Metropolitan Museum of Art, 50.130.37), measured against the museum's scan
 Writes ``examples/aquarelle/output/sargent_venice.png`` (or into the folder
 given)::
 
-    python examples/aquarelle/sargent_venice.py [FOLDER]
+    uv run python examples/aquarelle/sargent_venice.py [FOLDER]
 
 Two walls on a canal, seen square on: one in warm ochre washes with a tall
 dark water gate, one in a granulating violet grey with teal shutters, and
@@ -29,10 +29,10 @@ from a library of dried swatches of the palette's mixtures, the one
 nearest in CIELAB, corrected by what a render missed. Nothing here reads
 the scan: its numbers are written in.
 
-What the copy cannot reach: no paint here dries darker than L* 25 to 30
-whatever its load, and Sargent's gate is L* 12 to 20; his few opaque lights
-(gouache) are left out, there being no white paint; and his brush drew far
-more than the fifty strokes of the last sitting.
+The arch and door carry heavier charges of the original mixes (estimates
+from reference 30). See ``docs/aquarelle/darks.md`` for the comparison. Sargent's
+few opaque lights (gouache) are left out, there being no white paint, and
+his brush drew far more than the fifty strokes of the last sitting.
 """
 
 from __future__ import annotations
@@ -463,15 +463,15 @@ blue_patch 0.975 QUINACRIDONE 0.333 BURNT_SIENNA 0.333 CERULEAN 0.333
 water_dark_1 2 BURNT_SIENNA 0.25 CADMIUM_YELLOW 0.25 VIRIDIAN 0.5
 water_dark_2 0.815 PHTHALO_BLUE 0.25 BURNT_SIENNA 0.5 CERULEAN 0.25
 olive_dash 0.397 BURNT_SIENNA 0.5 CERULEAN 0.25 VIRIDIAN 0.25
-gate_top/0.0 2 PHTHALO_GREEN 0.5 QUINACRIDONE 0.5
-gate_top/1.0 2 QUINACRIDONE 0.75 BURNT_SIENNA 0.25
-gate_top/2.0 1.67 PHTHALO_GREEN 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
-gate_door/0.0 2 PHTHALO_GREEN 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
-gate_door/1.0 1.83 QUINACRIDONE 0.333 BURNT_SIENNA 0.333 CADMIUM_YELLOW 0.333
-gate_door/0.1 2 PHTHALO_GREEN 0.5 QUINACRIDONE 0.5
-gate_door/1.1 1.4 PHTHALO_GREEN 0.25 QUINACRIDONE 0.25 BURNT_SIENNA 0.5
-gate_door/0.2 2 PHTHALO_GREEN 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
-gate_door/1.2 1.07 PHTHALO_GREEN 0.25 BURNT_SIENNA 0.75
+gate_top/0.0 6 PHTHALO_GREEN 0.5 QUINACRIDONE 0.5
+gate_top/1.0 4 QUINACRIDONE 0.75 BURNT_SIENNA 0.25
+gate_top/2.0 2 PHTHALO_GREEN 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
+gate_door/0.0 6 PHTHALO_GREEN 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
+gate_door/1.0 2.25 QUINACRIDONE 0.333 BURNT_SIENNA 0.333 CADMIUM_YELLOW 0.333
+gate_door/0.1 6 PHTHALO_GREEN 0.5 QUINACRIDONE 0.5
+gate_door/1.1 5 PHTHALO_GREEN 0.25 QUINACRIDONE 0.25 BURNT_SIENNA 0.5
+gate_door/0.2 4 PHTHALO_GREEN 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
+gate_door/1.2 3.5 PHTHALO_GREEN 0.25 BURNT_SIENNA 0.75
 gate_violet/0.0 0.435 ULTRAMARINE 0.25 QUINACRIDONE 0.5 BURNT_SIENNA 0.25
 gate_violet/0.1 0.475 QUINACRIDONE 0.333 BURNT_SIENNA 0.333 CERULEAN 0.333
 gate_violet/0.2 1.07 BURNT_SIENNA 0.5 VIRIDIAN 0.5

@@ -91,9 +91,11 @@ class Watercolour(Pigment):
     ----------
     color, opacity, strength, name:
         As for :class:`murex.Pigment`: how it looks laid at normal thickness
-        (one unit of it over a pixel) on white, dry: seen under the matte
-        skin of gum it dries to (:func:`murex.matter.dry_surface`), which
-        sends back 3.6% of the light and holds some in. Its absorption is
+        (one unit of it over a pixel) on white, dry: seen under the
+        skin of gum it dries to (:func:`murex.matter.dry_surface`). At a
+        unit coat the skin returns 3.6% of the light where it covers
+        the paper (deborah2022). Thicker coats return less of that light
+        diffusely (handprint_glowing, asadi2020). Its absorption is
         solved for that (the palette's colours are dried paint-outs,
         deborah2022), and its :meth:`reflectance`, :meth:`appearance` and
         :attr:`masstone` are the dried paint's. Not every colour can be

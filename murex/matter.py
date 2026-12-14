@@ -376,10 +376,10 @@ def held_in(index):
 #: the water's (iapws_water's index): smooth, it sends the lamp's light one
 #: way, as a mirror, seen as its gloss under a lamp (``Surface.render``) and
 #: not at all from straight above (handprint_dryingshift measured at 45
-#: degrees to the lamp). Dry, it is the skin the paint dries to, matte: it
-#: turns away and holds in light by its mean index (:func:`skin_index`), and
-#: sends the lamp's light every way: 3.6% of it, gum arabic's reflectance at
-#: normal incidence, whatever the pigment (deborah2022: the darkest of its
+#: degrees to the lamp). Dry, it is the skin the paint dries to. It turns
+#: away and holds in light by its mean index (:func:`skin_index`). At a
+#: normal coat its diffuse return is estimated by gum arabic's reflectance
+#: at normal incidence, 3.6%, whatever the pigment (deborah2022: its darkest
 #: dried paint-outs, of pigments of 1.4 to 2.3, send back 3.6 to 4.5% at
 #: their darkest band, and cadmium yellow's 5.0 to 5.5%; the
 #: reflectance of the skin's mean index would send back 7% over cadmium).
@@ -387,6 +387,12 @@ WET_K1 = float(turned_away(WATER_INDEX))
 WET_K2 = float(held_in(WATER_INDEX))
 WET_WHITE = 0.0
 DRY_WHITE = ((GUM_INDEX - 1.0) / (GUM_INDEX + 1.0)) ** 2
+#: Beyond the unit coat used to define a paint's colour, more binder
+#: can smooth the surface. Estimate that at full cover three quarters
+#: of the white reflection goes into the sheen, outside the diffuse
+#: measurement (handprint_glowing, asadi2020, docs/aquarelle/darks.md).
+DRY_SHEEN = 0.75
+UNIT_COVER = -math.expm1(-1.0 / COVER)
 #: The share of the skin a wash dries to that is its pigment, by volume,
 #: the rest gum: light scattered in the skin is held in by its mean index,
 #: higher than the gum's alone where the pigment's is (an estimate: about
@@ -419,6 +425,18 @@ def body(R, k1, k2, white):
     return np.clip(x / (1.0 + k2 * x), MIN_REFLECTANCE, 1.0)
 
 
+def _dry_white(covered):
+    """Diffuse white return per covered area, looking away from the lamp.
+
+    The extra coat fills a share of the gaps left by a unit coat. Use
+    that share squared (an estimate with a smooth onset). Working with
+    cover also counts the coats baked into a buried layer. The light
+    entering the paint and the internal reflection are unchanged.
+    """
+    extra = np.maximum(covered - UNIT_COVER, 0.0) / (1.0 - UNIT_COVER)
+    return DRY_WHITE * (1.0 - DRY_SHEEN * extra**2)
+
+
 def dry_surface(
     index: float, volume: float = 1.0, binder: float = GUM_INDEX
 ) -> tuple[float, float, float]:
@@ -428,7 +446,7 @@ def dry_surface(
     covered = -math.expm1(-volume / COVER)
     n = skin_index(index, binder)
     k1, k2 = float(turned_away(n)), float(held_in(n))
-    return covered * k1, covered * k2, covered * DRY_WHITE
+    return covered * k1, covered * k2, covered * float(_dry_white(covered))
 
 
 def pack(

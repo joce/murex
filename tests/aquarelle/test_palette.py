@@ -157,7 +157,32 @@ def test_a_wash_is_seen_through_its_surface():
         )
 
 
-def test_a_surface_baked_apart_is_seen_as_it_was():
+def test_a_heavy_skin_returns_less_white_only_once_dry():
+    # A synthetic body and thicknesses around a unit coat (estimates).
+    # Check the tiled renderer against the colour of a Watercolour and
+    # independently check the fully wet limit (saunderson1942).
+    from murex import _surface_render as render
+
+    paint = palette.ULTRAMARINE
+    v = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 4.0, 16.0])
+    pack = v[:, None] * paint.classes().sum(axis=0)
+    white = sp.srgb_to_reflectance("#ffffff")
+    body = sp.km_layer(pack[:, : sp.N_BANDS], pack[:, mt.IS], white)
+    dry, wet = body.copy(), body.copy()
+    render._surface(dry, [pack], v, np.ones_like(v))
+    render._surface(wet, [pack], v, np.zeros_like(v))
+    np.testing.assert_allclose(dry, [paint.reflectance(t) for t in v], atol=1e-12)
+    cover = -np.expm1(-v[:, None] / mt.COVER)
+    np.testing.assert_allclose(
+        wet, mt.seen(body, cover * mt.WET_K1, cover * mt.WET_K2, 0), atol=1e-12
+    )
+    np.testing.assert_allclose(
+        sp.reflectance_to_srgb(dry[-1]), paint.masstone, atol=1e-5
+    )
+
+
+@pytest.mark.parametrize("depth", [1.0, 4.0])  # also bury a heavy coat (estimate)
+def test_a_surface_baked_apart_is_seen_as_it_was(depth):
     # (a stratum baked into what is buried keeps its part of the skin, the
     # skin's index and what it leaves open: seen under the rest, nothing
     # changes)
@@ -171,7 +196,7 @@ def test_a_surface_baked_apart_is_seen_as_it_was():
         out[:, mt.IMIR] = mt.skin_index(index) * volume
         return out
 
-    top, bottom = stratum(rng.random(6) * 0.5, 1.6), stratum(rng.random(6), 2.3)
+    top, bottom = stratum(rng.random(6) * 0.5, 1.6), stratum(rng.random(6) * depth, 2.3)
     bare = rng.random(6)
     seen = rng.random((6, sp.N_BANDS)) * 0.8
     whole = seen.copy()
