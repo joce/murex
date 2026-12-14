@@ -8,6 +8,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `fusain.Sheet.on(surface)` (#87) opens a drawing on a shared
+  `murex.Surface`. Every sheet exposes its `surface`. Its copy includes
+  the paper, drawing and any wet layers.
 - `murex.aquarelle.tools` (#86) reserves dry paper with masking fluid,
   scatters water drops, pushes wet colour out with alcohol and lifts
   water and pigment with salt, a sponge or a tissue.

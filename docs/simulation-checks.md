@@ -104,7 +104,8 @@ Counting array references doubled stroke time and nearly tripled rub time.
 
 ### Trace material through a mark
 
-In `sheet.py`, `Sheet` tracks tooth, `crush` and `polish` (together `press`),
+In `sheet.py`, `Sheet` is a view of `Surface`. The surface holds the tooth.
+Its drawing (`murex/_drawing.py`) tracks `crush` and `polish` (together `press`),
 indentation (`dent`) and raised fibres (`rough`). Follow pigment through dust,
 binder-held `bonded` material and their `films`. `papers.py` reuses
 `murex.papers`. Its `ALL` preserves the original dry-media set, excluding

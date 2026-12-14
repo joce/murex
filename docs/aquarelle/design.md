@@ -1090,9 +1090,19 @@ medium wrote.
 - **Sgraffito.** Fusain's knife scrapes a dried wash off with the surface of
   the paper.
 
-Until fusain moves onto the shared surface, these cannot be built. So the
-step that moves fusain comes before them, and only the media that are
-aquarelle's alone come before it.
+### The dry drawing as built (#87)
+
+`Sheet.on(surface)` opens a drawing view. `Surface.drawing` owns the dry
+arrays, allocated once on first use. It keeps the two dust layers, the
+films over each, their bonded fractions, the fixed pigment and the
+ballpoint stain in their original layouts. It also keeps the pressure
+marks, grooves, raised fibres and polished wax. Every view reads the
+same tooth and random stream, with no extra draw on opening a view.
+
+The dry medium supplies its optics through a view factory. Shared code
+can read the drawing without importing a medium or keeping a view alive.
+A sheet on its own uses the original renderer. Its spectrum on a surface
+can also serve as the ground of a wash.
 
 ## Build order
 

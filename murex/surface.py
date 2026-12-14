@@ -42,6 +42,7 @@ import numpy as np
 from . import _flow
 from . import matter as mt
 from . import spectral as sp
+from ._drawing import Drawing
 from ._rounding import whole_ceil, whole_floor
 from .paper import PX_PER_MM, Paper
 from .png import write_png
@@ -621,6 +622,8 @@ class Surface:
         self._rng = np.random.default_rng(sequence)
         self.tooth = self.paper.tooth(H, W, self._rng, px_per_mm=self.px_per_mm)
         self.maps = self.paper.maps(H, W, self.px_per_mm, sequence)
+        #: Dry layers and pressure marks, made by the first drawing view.
+        self.drawing: Drawing | None = None
         # (the water and the share laid on are held over the sheet padded
         # to whole tiles, which no water reaches: the flow's kernels work on
         # whole tiles; ``standing``, ``wet`` and ``laid`` are the sheet's
@@ -1016,6 +1019,8 @@ class Surface:
         z > 0 and ``gloss`` is finite and not negative."""
         from ._surface_render import render
 
+        if self.drawing is not None:
+            return self.drawing.view(self).render(lighting, light, gloss=gloss)
         return render(self, lighting, light, gloss)
 
     def save(self, path: str, **render_options) -> None:

@@ -5,23 +5,37 @@ from __future__ import annotations
 import math
 import zlib
 from collections.abc import Iterator, Sequence
+from copy import deepcopy
+from typing import Any, overload
 
 import numpy as np
 
 from .. import spectral as sp
 from .. import spline, write_png
-from ..paper import Paper
+from .._drawing import Drawing
+from ..paper import PX_PER_MM, Paper
 from ..spline import Profile
+from ..surface import Surface
 from . import _engine as eng
 from . import hatching
-from ._engine import BOUND, FILM, HELD, IS, IV, IW, IX, KINDS, LOOSE, PASTE, SET, N
+from ._engine import BOUND, FILM, HELD, IS, IV, IW, IX, LOOSE, PASTE, SET, N
 from .medium import Medium
 from .pens import HeldPen, Pen
 from .smudger import Smudger
 from .stick import Stick
 from .tools import KNEADED, STUMP, Tool
 
-__all__ = ["DEFAULT_LIGHT", "HELD", "IS", "IV", "IX", "LOOSE", "N", "Sheet"]
+__all__ = [
+    "DEFAULT_LIGHT",
+    "HELD",
+    "IS",
+    "IV",
+    "IX",
+    "LOOSE",
+    "PX_PER_MM",
+    "N",
+    "Sheet",
+]
 
 #: The lamp a sheet is rendered under by default (x, y, z; y points down the
 #: image): from the upper left and fairly high, so that the tooth shows
@@ -29,13 +43,6 @@ __all__ = ["DEFAULT_LIGHT", "HELD", "IS", "IV", "IX", "LOOSE", "N", "Sheet"]
 DEFAULT_LIGHT = (-0.6, -0.8, 2.4)
 #: Share of the light that comes from all around rather than from the lamp.
 AMBIENT = 0.3
-#: fusain's scale, in pixels per millimetre: a paper's sizes are in
-#: millimetres, and a sheet draws them at this many pixels to one. It is the
-#: scale fusain's sizes in pixels were restated at (a grain of 3 px is 0.75
-#: mm), so that its pictures stay the same to the bit; it stays fusain's own
-#: until fusain moves onto the shared surface (murex-cjx.9), whose scale it
-#: will then take.
-PX_PER_MM = 4.0
 #: Height of the deepest tooth of a paper of depth 1, as a share of its grain.
 TOOTH_HEIGHT = 0.12
 #: Three things shine under a lamp, each in its own way: graphite, polished
@@ -93,6 +100,26 @@ LOAD_ROWS = [0, 3]
 ROWS = 64
 
 
+class _Layer:
+    """Expose an array of the shared drawing under its usual name.
+    Assignment, including in-place arithmetic, updates every view."""
+
+    def __set_name__(self, owner, name: str) -> None:
+        self.name = name
+
+    @overload
+    def __get__(self, sheet: None, owner=None) -> _Layer: ...
+
+    @overload
+    def __get__(self, sheet: Sheet, owner=None) -> np.ndarray: ...
+
+    def __get__(self, sheet, owner=None):
+        return self if sheet is None else getattr(sheet._drawing, self.name)
+
+    def __set__(self, sheet: Sheet, array: np.ndarray) -> None:
+        setattr(sheet._drawing, self.name, array)
+
+
 class Sheet:
     """A sheet of paper to draw on.
 
@@ -146,54 +173,73 @@ class Sheet:
         paper: Paper | None = None,
         seed: int | None = None,
     ):
-        self.width, self.height = _size("width", width), _size("height", height)
-        self.paper = Paper() if paper is None else paper
-        self._rng = np.random.default_rng(seed)
-        H, W = self.height, self.width
-        # (kept under its own name, which the property reads: a sheet's
-        # state is what it holds, ground and all)
-        self.__dict__["ground"] = self.paper.reflectance()
-        self.tooth = self.paper.tooth(H, W, self._rng, px_per_mm=PX_PER_MM)
-        self.crush = np.zeros((H, W), np.float32)
-        self.polish = np.zeros((H, W), np.float32)
-        self.rough = np.zeros((H, W), np.float32)
-        self.dent = np.zeros((H, W), np.float32)
-        self.cover = np.zeros((H, W), np.float32)
-        self.held = np.zeros((H, W, HELD), np.float32)
-        self.under = np.zeros((H, W, LOOSE), np.float32)
-        self.loose = np.zeros((H, W, LOOSE), np.float32)
-        # what the pass being drawn leaves to lie on the sheet, until it
-        # settles (empty between strokes): what the paper does not hold of
-        # it, and its film
-        self._fresh = np.zeros((H, W, 2), np.float32)
-        # of what lies in the layer underneath (0) and in the layer on top
-        # (1), the volume at each pixel that is not loose dust (set by
-        # fixative, bound under a film, paste), and the volume of film that
-        # lies on the layer
-        self.bonded = np.zeros((H, W, 2, KINDS), np.float32)
-        # the film that lies on the layer underneath (0) and on the layer
-        # on top (1), each a mixture of its own, packed as ``held`` is (its
-        # wax: what it was laid with, which ``held`` counts too)
-        self.films = np.zeros((H, W, 2, HELD), np.float32)
-        # the ink of pens: a stain in the paper, packed as dust is with the
-        # colour it bronzes after, and the share of each pixel it is on
-        # (None until a pen has drawn)
-        self.ink: np.ndarray | None = None
-        self.inked: np.ndarray | None = None
+        self._attach(
+            Surface(_size("width", width), _size("height", height), paper, seed=seed)
+        )
+
+    @classmethod
+    def on(cls, surface: Surface) -> Sheet:
+        """Draw on an existing surface, sharing the paper, drawing and
+        random stream. Coordinates and tip sizes remain in pixels."""
+        sheet = cls.__new__(cls)
+        sheet._attach(surface)
+        return sheet
+
+    def _attach(self, surface: Surface) -> None:
+        if surface.drawing is None:
+            surface.drawing = Drawing(surface, Sheet.on)
+        self.surface = surface
+        self._drawing = surface.drawing
+        self.width, self.height = surface.width, surface.height
+        self.paper = surface.paper
+        self._rng = surface._rng
+
+    @property
+    def tooth(self) -> np.ndarray:
+        return self.surface.tooth
+
+    @tooth.setter
+    def tooth(self, value: np.ndarray) -> None:
+        self.surface.tooth = value
+        self.surface._paper_reads = None
+
+    @property
+    def ink(self) -> np.ndarray | None:
+        return self._drawing.ink
+
+    @ink.setter
+    def ink(self, value: np.ndarray | None) -> None:
+        self._drawing.ink = value
+
+    @property
+    def inked(self) -> np.ndarray | None:
+        return self._drawing.inked
+
+    @inked.setter
+    def inked(self, value: np.ndarray | None) -> None:
+        self._drawing.inked = value
+
+    crush = _Layer()
+    polish = _Layer()
+    rough = _Layer()
+    dent = _Layer()
+    cover = _Layer()
+    held = _Layer()
+    under = _Layer()
+    loose = _Layer()
+    _fresh = _Layer()
+    bonded = _Layer()
+    films = _Layer()
 
     def copy(self) -> Sheet:
-        """An independent copy: drawing on one leaves the other alone."""
-        new = object.__new__(Sheet)
-        new.__dict__.update(self.__dict__)
-        new._rng = np.random.default_rng()
-        new._rng.bit_generator.state = self._rng.bit_generator.state
-        names = ("tooth", "crush", "polish", "rough", "dent", "cover", "held")
-        for name in (*names, "under", "loose", "films", "_fresh", "bonded"):
-            setattr(new, name, getattr(self, name).copy())
-        if self.ink is not None and self.inked is not None:
-            new.ink, new.inked = self.ink.copy(), self.inked.copy()
-        new.__dict__["ground"] = self.ground.copy()
-        return new
+        """An independent copy of the surface, including any wet layers."""
+        # A paper is immutable. Keep its uniform, read-only maps compact,
+        # but copy all variable maps, dry arrays, wet pools and random state.
+        memo: dict[int, Any] = {id(self.paper): self.paper}
+        for value in vars(self.surface.maps).values():
+            if not value.flags.writeable and not any(value.strides[:2]):
+                memo[id(value)] = value
+        return deepcopy(self, memo)
 
     @property
     def ground(self) -> np.ndarray:
@@ -208,7 +254,7 @@ class Sheet:
 
         Raises ValueError unless it is of one of those shapes, finite and
         between 0 and 1, or TypeError unless it is of floats."""
-        return self.__dict__["ground"]
+        return self._drawing.ground
 
     @ground.setter
     def ground(self, value) -> None:
@@ -222,7 +268,7 @@ class Sheet:
             )
         if not (np.isfinite(ground).all() and ((ground >= 0) & (ground <= 1)).all()):
             raise ValueError("ground must be finite and between 0 and 1")
-        self.__dict__["ground"] = ground
+        self._drawing.ground = ground
 
     # ------------------------------------------------------------------
     @property
@@ -422,6 +468,9 @@ class Sheet:
         lies on top over what lies underneath over the held pigment over the
         paper, and on the dust of each of the two layers the film that lies
         on it."""
+        return self.surface.reflectance()
+
+    def _dry_reflectance(self) -> np.ndarray:
         out = np.empty((self.height, self.width, N), np.float32)
         for rows in self._row_chunks():
             out[rows] = self._reflectance_rows(rows)
@@ -692,9 +741,7 @@ class Sheet:
         # (where it lands and lifts, the ball goes at its own pace, however
         # short the line: a line of no length is a dot)
         landing = spacing if spacing >= 0.5 * pace else pace
-        if self.ink is None or self.inked is None:
-            self.ink = np.zeros((self.height, self.width, eng.INK), np.float32)
-            self.inked = np.zeros((self.height, self.width), np.float32)
+        ink, inked = self._drawing.ballpoint()
         # (a bare pen is picked up afresh: the kernel draws what it lands with)
         rim = pen._rim if isinstance(pen, HeldPen) else np.full(1, np.nan)
         pen = pen.pen if isinstance(pen, HeldPen) else pen
@@ -711,8 +758,8 @@ class Sheet:
                 self.loose,
                 self.films,
                 self.bonded,
-                self.ink,
-                self.inked,
+                ink,
+                inked,
                 xs,
                 ys,
                 bearing,
@@ -760,6 +807,13 @@ class Sheet:
         When lit, raises ValueError unless ``light`` is three finite numbers
         with z > 0 and ``relief`` and ``gloss`` are finite and not negative.
         """
+        s = self.surface
+        if s.layers is not None or s.standing.any() or s.wet.any():
+            from .._surface_render import render
+
+            if lighting and not (math.isfinite(relief) and relief >= 0):
+                raise ValueError(f"relief must be finite and >= 0, got {relief!r}")
+            return render(s, lighting, light, gloss, relief)
         shade = glint = bronze = None
         if lighting:
             lamp = _check_light(DEFAULT_LIGHT if light is None else light)
@@ -794,7 +848,7 @@ class Sheet:
 
         (To a tip that comes after, what matters about a flattened tooth is
         that it is level: it touches all of it, as it would the peaks.)"""
-        grain, depth = self.paper.grain * PX_PER_MM, self.paper.depth
+        grain, depth = self.paper.grain * self.surface.px_per_mm, self.paper.depth
         if depth <= 0.0:  # (a level paper: nothing but its grooves)
             return -self.dent * np.float32(TOOTH_HEIGHT * grain * relief)
         # (the peaks come down towards the valleys)
@@ -1214,7 +1268,7 @@ class Sheet:
                     # (the share of it that touches has that share of room)
                     tool.holds * face,
                     tool.deep * face,
-                    max(eng.CLUMP * self.paper.grain * PX_PER_MM, 1.0),
+                    max(eng.CLUMP * self.paper.grain * self.surface.px_per_mm, 1.0),
                     self._fibres(),
                     tool.rim,
                     reach,
