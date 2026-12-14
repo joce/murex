@@ -283,6 +283,63 @@ DRYING = {
 }
 
 
+def _dry_lightness(paper, paints, load):
+    # The depth approximates asadi2020's 0.05 mL over an 18 mm square.
+    # Sheet, centre window, wait and numerical tolerance are test estimates.
+    sheet = Surface(24, 24, paper, 4, seed=31)
+    lay_wash(sheet, paints, depth=0.15, load=load)
+    sheet.wait(1.0)
+    sheet.dry()
+    assert sheet.pigment_on_sheet == pytest.approx(sheet.pigment_laid, rel=1e-6)
+    centre = sheet.render(lighting=False)[6:18, 6:18]
+    return float(sp.srgb_to_lab(centre)[..., 0].mean())
+
+
+@pytest.mark.parametrize(
+    "paper", [papers.HOT_PRESSED, papers.COLD_PRESSED, papers.ROUGH]
+)
+def test_a_dark_wash_deepens_until_opaque(paper):
+    # #91, 30-sargent-venice-wall-gate-reflections. Equal parts and the
+    # regression margins are estimates. The old fully covered skin kept
+    # the blue and earth near L* 30 at every load from two to sixteen.
+    mix = [palette.ULTRAMARINE, palette.BURNT_SIENNA]
+    one, two, four, eight, thick = (
+        _dry_lightness(paper, mix, v) for v in (1, 2, 4, 8, 16)
+    )
+    assert one > two > four > eight
+    assert two - four > 1.0
+    assert abs(eight - thick) < 0.25
+    # The dark at the upper left of the door in sargent_venice.py.
+    gate = [
+        (palette.PHTHALO_GREEN, 1),
+        (palette.QUINACRIDONE, 2),
+        (palette.BURNT_SIENNA, 1),
+    ]
+    assert 12 < _dry_lightness(paper, gate, 8) < 20
+
+
+def test_a_heavy_black_and_a_blue_black_can_dry_as_dark_as_measured():
+    # asadi2020, D65 lightness with specular reflection excluded. Use
+    # the held-out ivory black above. Prussian blue's colour is estimated
+    # from swatch 36 (4 water to 1 paint) at its measured L* 47. Opacity,
+    # index and the allowance for other paints and paper are estimates.
+    black = HELD_OUT[1]
+    blue = Watercolour("#3275a5", 0.15, ci="PB27", index=1.56)
+    # Approximate the two 2:1 swatches (46, 35) with 1.8 units each.
+    # Equal wet volumes, equal densities assumed. The 1:1 samples have
+    # 1.5 times as much paint. The 8:1:3 sample has the same total as 2:1.
+    for paints, load, measured in (
+        (black, 1.8, 24),
+        (blue, 1.8, 31),
+        (black, 2.7, 19),
+        (blue, 2.7, 21),
+        ([(blue, 1), (black, 3)], 1.8, 22),
+    ):
+        assert _dry_lightness(papers.HOT_PRESSED, paints, load) == pytest.approx(
+            measured, abs=2.5
+        )
+
+
 def _drying_shifts(paper) -> dict[str, tuple[float, float]]:
     """Each paint laid as a disc 10 mm across, read wet after 45 s (water
     still stands over it, as handprint_dryingshift read its swatches "still
@@ -312,13 +369,13 @@ def test_a_wash_shifts_on_drying_as_handprint_s_paints_do(paper):
     # (handprint_dryingshift: chroma -10.7 C* on average over 75 paints,
     # lightness +2.3 L*, either way: the light, opaque, high-index paints
     # darken, cadmium yellow by 4.5; the dark ones lighten.) The model's on
-    # hot-pressed, cold-pressed and rough paper: 3.7, 3.5 and 3.6 CIELAB
+    # hot-pressed, cold-pressed and rough paper: 3.7, 3.4 and 3.5 CIELAB
     # units from handprint's rows on average over the seven paints of the
-    # palette that have one, and 5.5, 5.7 and 5.8 over the three held out
-    # (ivory black 10.5 to 11 of it: deborah2022's sh3 is a grey, L* 31 wet,
+    # palette that have one, and 5.5, 5.8 and 6.0 over the three held out
+    # (ivory black 10.5 to 11.1 of it: deborah2022's sh3 is a grey, L* 31 wet,
     # where handprint's masstone is a black); 7.5, 7.2 and 7.2, and 8.8, 8.4
     # and 8.3, before a wash was seen through its surface, every paint
-    # lighter. At one unit only: at three, 10.2 to 11.1 and 4.0 to 4.2
+    # lighter. At one unit only: at three, 7.2 to 7.6 and 8.1 to 9.0
     # (docs/aquarelle/design.md, "Wet and dry").
     shifts = _drying_shifts(paper)
     errors = {

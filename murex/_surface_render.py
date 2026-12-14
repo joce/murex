@@ -14,8 +14,8 @@ from the paper up (``docs/aquarelle/design.md``, "Rendering").
 - on top, where pigment covers the paper, the surface it is seen through
   (the Saunderson correction, :func:`murex.matter.seen`): the water's where
   water fills it, which mirrors the lamp away and holds light in; the
-  matte skin of gum it dries to where it meets the air, which holds more in
-  and sends some white light back;
+  skin of gum it dries to where it meets the air, which holds more in
+  and returns less white light diffusely in a heavy coat;
 - under a lamp, the paper's relief shaded as fusain shades it, and water
   standing on the paper mirroring the lamp as water does (its index gives
   the share).
@@ -223,7 +223,7 @@ def _surface(
     n = np.where(skin[on] > 0.0, index[on] / np.maximum(skin[on], 1e-300), 1.0)
     k1 = covered * (filled * mt.WET_K1 + dry * mt.turned_away(n))
     k2 = covered * (filled * mt.WET_K2 + dry * mt.held_in(n))
-    white = covered * (filled * mt.WET_WHITE + dry * mt.DRY_WHITE)
+    white = covered * (filled * mt.WET_WHITE + dry * mt._dry_white(covered))
     R[on] = mt.seen(R[on], k1[:, None], k2[:, None], white[:, None])
 
 

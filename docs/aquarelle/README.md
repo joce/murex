@@ -270,23 +270,16 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   buried, the strata and the wet layer, each by Kubelka-Munk; wet pigment
   scatters less (Mie: by its index against water's, gum's and air's, and
   its size), and a wash is seen through its surface (Saunderson): wet, the
-  water's, which holds light in and mirrors the lamp away; dry, the matte
-  skin of gum it dries to, which sends back some white light and holds in
-  the more the higher its pigment's index. So a wash loses chroma as it
-  dries, the dark paints lighten and the light, opaque, high-index ones
-  darken: laid at one unit, within 3.5 to 3.7 CIELAB units of
-  handprint_dryingshift's rows on average over the palette, on
-  hot-pressed, cold-pressed and rough paper, and 5.5 to 5.8 over three
-  paints held out of the fit. One unit stands for handprint's swatches by
-  their chroma (dried, the palette's has 0.6 to 1.3 times the chroma
-  handprint's percentages are of; at three units the dark paints' falls
-  to a sixth to a third of it): at three units the palette is 10.2 to
-  11.1 from handprint's rows (12.6 to 13.7 before), the held-out paints
-  4.0 to 4.2. Ivory black is the furthest, 10.5 to 11.0: its paint-out is
-  a grey (L* 31 wet), handprint's a black, and at three units it is 5.2 to
-  5.4; with no pigment in the skin (`SKIN_PIGMENT` 0) it is 6.8, so about
-  3.7 of it comes from the skin's high index (2.3). Standing water mirrors
-  the lamp.
+  water's, which holds light in and mirrors the lamp away, or the dry
+  skin of gum, which sends back some white light and holds in more the
+  higher its pigment's index. At one unit the dark paints lighten on
+  drying and the light, opaque, high-index ones darken. The change in
+  lightness and chroma comes within 3.4 to 3.7 CIELAB units of
+  handprint_dryingshift's rows on average over the palette, and 5.5 to
+  6.0 over three other paints, on hot-pressed, cold-pressed and rough
+  paper. A heavier coat sends less white light back diffusely. See the
+  [dry washes and the water gate in *Venice*](darks.md) for the limits
+  of the model.
 
 ## What is off
 

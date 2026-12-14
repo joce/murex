@@ -460,6 +460,12 @@ the major axes of replicate drops to determine whether it predicts wicking.
 
 ### Wet darker, dry lighter
 
+#### handprint_glowing
+
+- Bruce MacEvoy, [The secret of glowing color](https://www.handprint.com/HP/WCL/tech16.html), read 2026-12-13.
+- He observes a darker, sometimes shiny surface at high concentration. Added gum can reduce the white light scattered back from a wash. He also compares single and repeated applications of the same total amount of paint.
+- This gives a direction for the change in diffuse reflection. Neither the onset nor the fraction of light in the sheen was measured.
+
 #### handprint_dryingshift
 - Citation: B. MacEvoy, "watercolor drying shifts", handprint.com (last revised 8 Jan 2005); and the "DRYING SHIFT", "Bl - BLOSSOMING", "Df - DIFFUSION" and "Granulation" sections of "what the ratings mean" (last revised 8 Jan 2015).
 - Address: https://www.handprint.com/HP/WCL/cds.html and https://www.handprint.com/HP/WCL/pigmt8.html ; Archived: http://web.archive.org/web/20260304015456/https://handprint.com/HP/WCL/cds.html ; http://web.archive.org/web/20260818014501/https://www.handprint.com/HP/WCL/pigmt8.html
@@ -1158,8 +1164,11 @@ Kept files are in `references/spectra/`. The `deborah2022_core_*` and `cosentino
     - The mixtures were weighed (0.01 g) in a jar. 0.05 mL was taken with a syringe and swept with a silicone brush onto Hahnemühle Fine Art Archival Inkjet paper, 280 g, then framed 18 mm square.
   - **Oil set.** 286 swatches from 8 Old Holland oils on Arches oil paper.
   - **Measurement.** X-Rite Color i7, d/8°, specular excluded, 400–700 nm at 10 nm. Measured dry. The mixture ratios are published with the data.
-  - Data host: cam.mpi-inf.mpg.de now redirects to aidam.mpi-inf.mpg.de, which lists no dataset. azadehasadi.com does not resolve. Both have Wayback snapshots, which could not be opened from here.
-- Settles: the dry colours of a real watercolour palette at known paint:water ratios and in known mixtures, on a known paper. It is the best published test of KM mixing and dilution for watercolour, if the data can be had.
+  - The author now publishes the [recipes and measurements](https://www.azadehasadi.net/watercolor_swatch.html) alongside the [dataset description](https://www.azadehasadi.net/paintdatasets.html). Checked 2026-12-13. Read L* from the table, derived from measured reflectance under D65 with the 2° observer. The screen colours are only illustrations.
+  - Ivory black (PBk9), parts water to tube paint by mass, swatches 47, 46, 45 and 44 respectively. At 4 to 1, L* 40. At 2 to 1, 24. At 1 to 1, 19. Undiluted, 25.
+  - Prussian blue (PB27), swatches 36, 35 and 34. At 4 to 1, L* 47. At 2 to 1, 31. At 1 to 1, 21. For a model proxy, use the hue of the first chip (RGB 57, 131, 185) and scale its linear RGB to the measured lightness, giving `#3275a5`.
+  - Swatch 396, eight parts water, one Prussian blue and three ivory black, L* 22.
+- These are controls for the attainable dry lightness. The mass fractions do not give the dry volume deposited on a pixel. See the [comparison](darks.md) for the assumptions about load.
 - Proposed test: murex's KM mix of the corresponding pigments, at the published ratios and diluted by thickness, reproduces the 397 swatches with median ΔE00 ≤ 5. Fetch the Wayback snapshots by hand, or write to the authors (Max-Planck-Institut für Informatik) for the files and a licence.
 
 #### tominaga2016
@@ -1301,7 +1310,7 @@ Kept files are in `references/spectra/`. The `deborah2022_core_*` and `cosentino
   - None found. Tominaga 2016 has the method but shows K and S only as reflectance curves in figures.
   - Curtis et al., "Computer-Generated Watercolor" (SIGGRAPH 1997) gives RGB-only KM coefficients. The PDF (https://maverick.inria.fr/Members/Cyril.Soler/DEA/NonPhotoRealisticRendering/Papers/p421-curtis.pdf) returned 503 and could not be read. A search snippet says the coefficients came from a "unit thickness" over white and black backgrounds, and Pigmento calls them a "three-wavelength" set. Not verified.
 - **Kremer Pigmente's own reflectance data.** None found published by Kremer. Kremer pigments appear only through CHSOS (cosentino2014, Pigments Checker) and Deborah 2022.
-- **Asadi 2020 data files.** The hosts are gone (see asadi2020); the Wayback snapshots could not be opened from this session.
+- **Asadi 2020 data files.** The original hosts were unavailable. The author's new site gives the swatch values and plots (see asadi2020). The raw spectra are not kept here.
 - **MoWCReS contents.** The pigment list, brands and the meaning of "Normal/Transparency" sit behind a login (see ifac-mowcres).
 - **Budsberg, Greenberg, Marschner**, Cornell PCG technical report PCG-06-02 (2006), "BGM06": appearance of artists' paints (acrylic, casein, distemper, encaustic, **gouache**, oil, tempera, **watercolour**) over six months, 168 samples on primed canvas, 350–700 nm at 10 nm, with "spectra.zip". The Cornell pages returned 503 or redirect to bowers.cornell.edu, whose data page does not list it. The PDF has a snapshot at http://web.archive.org/web/20250616013522/https://www.graphics.cornell.edu/pubs/2006/BGM06.pdf; no snapshot of spectra.zip was found. Not verified.
 - **Okumura 2005 thesis** is "withdrawn" on RIT's repository. The data zip still exists (okumura2005-paint-research).

@@ -347,6 +347,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Heavy watercolour washes can dry darker as the paper fills with paint.
+  The dry skin returns less white light diffusely in a thick coat. The
+  colours of uniform one-unit coats stay the same (#91).
 - A moving watercolour brush now pulls suspended colour along the stroke
   and mixes it back around the sides. Short strokes in a deep wash spend
   less time on brush exchange and on restarting the flow (#92).

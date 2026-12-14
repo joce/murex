@@ -456,19 +456,30 @@ Where the model above left a choice, round 1 made it so
     saunderson1942). Wet, the water's: smooth, it mirrors the lamp one way
     (seen as its gloss, not from above: handprint measured at 45 degrees to
     the lamp), and holds in 0.475 of the light going every way under it
-    (lekner1988). Dry, the matte skin of gum the paint dries to: it sends
-    back 3.6% of the light, its reflectance at normal incidence (the
-    darkest of deborah2022's dried paint-outs send back 3.6 to 4.5%), and
+    (lekner1988). At normal thickness the dry skin of gum sends
+    back 3.6% of the light where it covers the paper, its reflectance
+    at normal incidence (the darkest of deborah2022's dried paint-outs
+    send back 3.6 to 4.5%), and
     turns light away and holds it in by the skin's mean index, three
     tenths of it the pigment's (an estimate), k1 from Fresnel's equations
     for that index and k2 = 1 - (1 - k1) / n2: 0.56 for a phthalo, 0.70
     for a cadmium. So the skin whitens what is dark and dims what is bright,
     the more the higher the pigment's index: the dark paints lighten, the
     light, opaque, high-index ones darken (cadmium yellow, handprint's
-    chromium oxide and cadmiums), and all lose chroma. Its white stays gum's
-    whatever the pigment: deborah2022's dried cadmium yellow sends back 5.0
-    to 5.5% at its darkest, where the skin's mean index alone would send
-    back 7%.
+    chromium oxide and cadmiums), and all lose chroma. The estimate for a
+    normal coat uses gum's index for white whatever the pigment.
+    Deborah's dried cadmium yellow sends back 5.0 to 5.5% at its darkest,
+    where the skin's mean index alone would send back 7%.
+  - *Heavy coats.* As more binder covers the paper, the surface can
+    become smoother (handprint_glowing). Estimate that up to three
+    quarters of the white return goes into a sheen outside the diffuse
+    measurement (asadi2020). From the unit coat onward take the fraction
+    of the remaining gaps covered by the extra paint. Square it to bring
+    the effect in smoothly and multiply by this estimate. Use total cover,
+    including buried paint, so that the result survives combining layers.
+    The correction applies once, at the exposed dry surface. The two
+    transmission terms and the wet surface stay the same. See the
+    [measurements](darks.md).
   - *A skin over grains bare in air.* The two do not contradict each other:
     as a wash dries, the gum goes where the water leaves, to the surface
     (seo2017: a dissolved polymer concentrates some 25-fold where a drop
@@ -483,26 +494,20 @@ Where the model above left a choice, round 1 made it so
   (deborah2022's are dried paint-outs), so its absorption is solved for
   that colour seen under its skin (the smoothest body that shows it, by
   Burns' method, as `murex.spectral` reconstructs a spectrum from a
-  colour). So solved, a paint dried thinner or thicker comes within 5.0
-  a*b* units on average of deborah2022's four bands at the same L*, where
-  it came within 12.6 with the white added over the colour. Read wet after
-  45 s with water still standing, as handprint read its swatches "still
-  glistening", one unit of the palette shifts by +5.2 to +6.0 L* and
-  -10.1 to -11.0 C* on average on hot-pressed, cold-pressed and rough paper
+  colour). Read wet after 45 s with water still standing, as handprint
+  read its swatches "still
+  glistening", one unit of the palette shifts by +5.1 to +6.0 L* and
+  -10.0 to -11.0 C* on average on hot-pressed, cold-pressed and rough paper
   (handprint's rows for these paints: +3.5 and -11.5; its 75 paints: +2.3
-  and -10.7), 3.5 to 3.7 CIELAB units from handprint per paint, and 5.5 to
-  5.8 for three paints held out (cobalt blue, ivory black, cadmium red).
-  With no pigment in the skin, 5.0 (hot-pressed). The fit is at one unit,
-  which stands for handprint's swatches by their chroma: dried, a unit of
-  the palette has 0.6 to 1.3 times the chroma handprint's percentages are
-  of (cerulean 32 against 46, ultramarine 48 against 38, on cold-pressed
-  paper), where three units have a sixth to a third of it in the dark
-  paints (phthalo green 6 against 39). At three units the palette is 10.2 to 11.1 from handprint (12.6 to
-  13.7 before), its dark paints lightening too much (phthalo blue +23),
-  and the held-out paints 4.0 to 4.2. Ivory black is 10.5 to 11.0 at one
-  unit, 5.2 to 5.4 at three: its paint-out (deborah2022's sh3) is a grey,
-  handprint's a black; with no pigment in the skin it is 6.8, so about 3.7
-  of it comes from the skin's index, bone black's 2.3. CIELAB is read from the spectrum, as an
+  and -10.7), 3.4 to 3.7 CIELAB units from handprint per paint, and 5.5 to
+  6.0 for three paints held out (cobalt blue, ivory black, cadmium red).
+  The fit is at one unit, chosen to approximate handprint's swatches
+  by their chroma.
+  At three units the mean error is 7.2 to 7.6 for the palette and
+  8.1 to 9.0 for the held-out paints. The heavy coat improved the first
+  comparison and worsened the second. The black's dry colour is closer
+  to Asadi's, but it lightens too little as it dries. Handprint's
+  deposited amounts are unknown. CIELAB is read from the spectrum, as an
   instrument reads it: clipped to sRGB, a wet paint's chroma reads less
   (phthalo green, cadmium yellow), and so does its loss.
 - **Classes**: a pigment's particles are split between the fine and the
