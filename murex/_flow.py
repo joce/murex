@@ -235,11 +235,17 @@ def reach_columns(along, chunks, margin, out):
 # -- what each pixel is like -------------------------------------------------
 
 
+@plain
+def _open_at(w, cap, sheltered, laid, frm, span):
+    """Wetness at the face. Sizing can keep water in the fibres below it."""
+    return smooth((max((w / cap) * (1.0 - sheltered), laid) - frm) / span)
+
+
 @flow
-def openness(w, cap, laid, reach, frm, full, tiles, out):
+def openness(w, cap, sheltered, laid, reach, frm, full, tiles, out):
     """How far each pixel of ``tiles`` lets standing water onto it, 0..1
     (``out``): a ramp over its wetness, from ``frm`` to ``full``, not a
-    switch. Its wetness is the share of its fibres that is full, or of it
+    switch. Its wetness is the share of its fibres wet at the face, or of it
     that water was laid on (``laid``), whichever is more. Water that runs
     onto damp paper does not open it further: it spreads the further the
     damper the paper, not the further it has already spread. A pixel out of
@@ -253,8 +259,9 @@ def openness(w, cap, laid, reach, frm, full, tiles, out):
                 if reach[r, c] == 0:
                     out[r, c] = -1.0
                     continue
-                wet = max(w[r, c] / cap[r, c], laid[r, c])
-                out[r, c] = smooth((wet - frm) / span)
+                out[r, c] = _open_at(
+                    w[r, c], cap[r, c], sheltered[r, c], laid[r, c], frm, span
+                )
 
 
 @plain
@@ -2303,8 +2310,9 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp):
     """Water standing on a region's pixels wets the paper under it as far
     as it stands deep against a drip's front (``ramp[2]``), and the paper
     lets water on as :func:`openness` says (``ramp[:2]``; ``paper``: the
-    water in its fibres, what they hold, the step's reach)."""
-    w, cap, reach = paper
+    water in its fibres, what they hold, the share kept below the face,
+    the step's reach)."""
+    w, cap, sheltered, reach = paper
     span = ramp[1] - ramp[0]
     for i in range(n):
         r, c = rows[i], cols[i]
@@ -2314,7 +2322,9 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp):
         if reach[r, c] == 0:
             op[r, c] = -1.0
         else:
-            op[r, c] = smooth((max(w[r, c] / cap[r, c], laid[r, c]) - ramp[0]) / span)
+            op[r, c] = _open_at(
+                w[r, c], cap[r, c], sheltered[r, c], laid[r, c], ramp[0], span
+            )
 
 
 @plain
@@ -2390,8 +2400,9 @@ def fast_water(
     The surface: ``sheet`` (the standing water, what it lies on, how far
     each pixel lets water on and how far it is laid, over the sheet, ``size``
     its width and height), ``paper`` (its fibres' water, what they hold, the
-    step's reach), ``area`` (the step's map of tiles), ``still_`` (where the
-    trial moved no water), ``Ms`` (``n_classes`` pools of the matter suspended
+    share kept below the face, the step's reach), ``area`` (the step's map
+    of tiles), ``still_`` (where the trial moved no water), ``Ms`` (``n_classes``
+    pools of the matter suspended
     in the water, ``slot`` their map). The region: its ``n`` pixels
     (``rows``, ``cols``, with room for more; each one's place among them
     plus one in ``inside``, 0 outside it), the faces of its edge (``edges``:

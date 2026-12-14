@@ -144,7 +144,7 @@ WICK_SHAPE = 1.67
 RELIEF = 0.06
 #: How readily standing water goes onto a pixel: a ramp over its wetness,
 #: from OPEN_FROM (shut) to OPEN_FULL (open), not a switch. Its wetness is
-#: the share of its fibres that is full, or of it that water was laid on
+#: the share of its fibres wet at the face, or of it that water was laid on
 #: (``Surface.laid``), whichever is more: water does not run onto dry paper
 #: (a hard edge), and runs onto damp paper the further the damper (a soft
 #: one); water that has run on opens it further only as far as it stands
@@ -622,6 +622,9 @@ class Surface:
         self._standing = np.zeros(padded)
         self._wet = np.zeros(padded)
         self._laid_share = np.zeros(padded)
+        # Where the fibres first got wet from the side, the share of that
+        # wetness kept from the face by the sizing (see _Work.step).
+        self._sheltered = np.zeros(padded, np.float32)
         # (the share of each pixel's top stratum that the water standing on
         # it has softened: SOFTEN_TIME)
         self._soft = np.zeros(padded)
@@ -2412,6 +2415,7 @@ class _Work:
             k.openness(
                 w,
                 self.statics.cap,
+                self.s._sheltered,
                 self.laid,
                 reach,
                 OPEN_FROM,
@@ -2491,7 +2495,8 @@ class _Work:
         """One step of ``dt`` seconds. Returns whether anything changed."""
         h, w = self.h, self.w
         before = (self.gather(h), self.gather(w))
-        was_wet = (before[0] > 0) | (before[1] > 0)
+        started_wet = (before[0] > 0) | (before[1] > 0)
+        was_wet = started_wet
         self._soak(dt)
         if self.standing and (self.gather(h) > 0.0).any():
             self._flow(dt)
@@ -2509,12 +2514,24 @@ class _Work:
             ):
                 # (what the wicking carried onto paper that dries again in
                 # the step is laid there as it dries)
-                was_wet |= self.gather(w) > 0.0
+                was_wet = was_wet | (self.gather(w) > 0.0)
         if rate > 0.0:
             self._evaporate(dt, rate)
         # the heavy pigment slides into the hollows; where a pixel dried,
         # what it held becomes a stratum and a stain
         after = (self.gather(h), self.gather(w))
+        # A wash can wick under a dry face without unpinning its edge.
+        # Where water first arrived through the fibres, estimate the share
+        # reaching the face by the paper's Lucas-Washburn coefficient
+        # relative to unsized paper (krainer2018, SIZED). A brush or a
+        # bead over the edge still opens the face directly via laid.
+        wicked = ~started_wet & (after[1] > 0)
+        if wicked.any():
+            k, y, x = np.nonzero(wicked)
+            rows = self.tiles[k, 0] * TILE + y
+            cols = self.tiles[k, 1] * TILE + x
+            sizing = self.s.maps.sizing[rows, cols].astype(np.float64)
+            self.s._sheltered[rows, cols] = 1.0 - SIZED ** (sizing / 2)
         if (
             self.layers is not None
             and mt.HEAVY in self.classes
@@ -2530,6 +2547,7 @@ class _Work:
             rows = self.tiles[k, 0] * TILE + y
             cols = self.tiles[k, 1] * TILE + x
             self.laid[rows, cols] = 0.0
+            self.s._sheltered[rows, cols] = 0.0
             self.s._soft[rows, cols] = 0.0
             self.s._washed[rows, cols] = 0.0
             if self.layers is not None:
@@ -2892,7 +2910,7 @@ class _Work:
             pieces = whole_ceil(float(worst_map[rows[mine], cols[mine]].max()))
             _flow.fast_water(
                 (h, self.b, self.op, self.laid),
-                (self.w, st.cap, self.room("reach", dtype=np.uint8)),
+                (self.w, st.cap, self.s._sheltered, self.room("reach", dtype=np.uint8)),
                 self.area.map,
                 still,
                 inside,

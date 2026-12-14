@@ -381,7 +381,12 @@ Where the model above left a choice, round 1 made it so
   or the share of it water was laid on, or how near the depth standing on
   it is to that of a drip's front: water running onto damp paper does not
   open it further for itself, so it spreads the further the damper the
-  paper.
+  paper. Where the fibres first got wet from the side, the sizing keeps
+  part of that moisture below the face until the pixel dries. Estimate
+  the share felt at the face by the paper's Lucas-Washburn coefficient
+  divided by that of unsized paper (krainer2018 for the direction only).
+  Dissolved ink still travels with all the water in the fibres. A wash
+  laid on the face or a bead breaking over it opens it as before.
 - **Each part of a step is exact or implicit**, so that a step is as long
   as accuracy allows: the water's flow and the pigment it carries
   (implicit, upwind, along the rows and then along the columns: one
