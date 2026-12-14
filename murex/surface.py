@@ -922,7 +922,8 @@ class Surface:
 
     def reflectance(self) -> np.ndarray:
         """Reflectance spectrum of the surface, (H, W, N_BANDS) float32: the
-        paper, under the stain in its fibres, under what is buried (baked
+        paper (darker where damp or under a water film), under the stain
+        in its fibres, under what is buried (baked
         into how it is seen), under each stratum by Kubelka-Munk, under the
         wet layer: the pigment settled and suspended in the water, which
         scatters less where water fills the gaps between its grains."""

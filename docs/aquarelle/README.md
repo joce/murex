@@ -266,6 +266,12 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   touched into a wet wash for half a second in slices of 0.25 and 0.01 s
   counts 30.97 and 31.10 laid and none taken back (where each part of the
   mixing was counted, 36.71 and 41.45 laid, 5.74 and 10.36 taken).
+- Clear water darkens the paper. The water film holds light in, and the
+  fibres scatter less while damp. On cold-pressed paper under 0.15 mm
+  of water the model gives L* 94.1 dry, 87.3 just after wetting, 86.3
+  after 45 seconds and 94.1 again once dry, without lamp reflections.
+  These are estimates. See [wet paper](references.md#karppinen2008) for
+  the effects of sizing and the limits of the comparison.
 - The surface renders from the paper up: the paper, its stain, what is
   buried, the strata and the wet layer, each by Kubelka-Munk; wet pigment
   scatters less (Mie: by its index against water's, gum's and air's, and
@@ -274,9 +280,9 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   skin of gum, which sends back some white light and holds in more the
   higher its pigment's index. At one unit the dark paints lighten on
   drying and the light, opaque, high-index ones darken. The change in
-  lightness and chroma comes within 3.4 to 3.7 CIELAB units of
-  handprint_dryingshift's rows on average over the palette, and 5.5 to
-  6.0 over three other paints, on hot-pressed, cold-pressed and rough
+  lightness and chroma comes within 4.1 to 4.3 CIELAB units of
+  handprint_dryingshift's rows on average over the palette, and 5.7 to
+  6.1 over three other paints, on hot-pressed, cold-pressed and rough
   paper. A heavier coat sends less white light back diffusely. See the
   [dry washes and the water gate in *Venice*](darks.md) for the limits
   of the model.

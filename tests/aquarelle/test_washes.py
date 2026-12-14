@@ -2,7 +2,7 @@
 behaviours of ``docs/aquarelle/design.md`` and the references of
 ``docs/aquarelle/references.md`` (murex-cjx.3, round 1)."""
 
-# cspell:ignore dryingshift patil
+# cspell:ignore dryingshift lekner patil sugarman
 
 import numpy as np
 import pytest
@@ -369,13 +369,13 @@ def test_a_wash_shifts_on_drying_as_handprint_s_paints_do(paper):
     # (handprint_dryingshift: chroma -10.7 C* on average over 75 paints,
     # lightness +2.3 L*, either way: the light, opaque, high-index paints
     # darken, cadmium yellow by 4.5; the dark ones lighten.) The model's on
-    # hot-pressed, cold-pressed and rough paper: 3.7, 3.4 and 3.5 CIELAB
+    # hot-pressed, cold-pressed and rough paper: 4.1, 4.2 and 4.3 CIELAB
     # units from handprint's rows on average over the seven paints of the
-    # palette that have one, and 5.5, 5.8 and 6.0 over the three held out
-    # (ivory black 10.5 to 11.1 of it: deborah2022's sh3 is a grey, L* 31 wet,
+    # palette that have one, and 5.7, 6.0 and 6.1 over the three held out
+    # (deborah2022's sh3 of ivory black is a grey,
     # where handprint's masstone is a black); 7.5, 7.2 and 7.2, and 8.8, 8.4
     # and 8.3, before a wash was seen through its surface, every paint
-    # lighter. At one unit only: at three, 7.2 to 7.6 and 8.1 to 9.0
+    # lighter. At one unit only: at three, 7.2 to 7.6 and 8.2 to 9.0
     # (docs/aquarelle/design.md, "Wet and dry").
     shifts = _drying_shifts(paper)
     errors = {
@@ -385,7 +385,7 @@ def test_a_wash_shifts_on_drying_as_handprint_s_paints_do(paper):
     assert np.mean([errors[p.ci] for p in palette.ALL if p.ci in DRYING]) < 4.5
     assert np.mean([errors[p.ci] for p in HELD_OUT]) < 6.5
     chroma = np.array([shifts[p.ci][1] for p in palette.ALL])
-    # mostly chroma: every paint of the palette loses some, 10 to 11 C* on
+    # mostly chroma: every paint of the palette loses some, 9 to 11 C* on
     # average (11.5 in handprint's rows for them)
     assert (chroma < -2.0).all()
     assert -13.0 < chroma.mean() < -7.0
@@ -397,6 +397,67 @@ def test_a_wash_shifts_on_drying_as_handprint_s_paints_do(paper):
         assert shifts[ci][0] > shifts["PB35"][0] + 1.5
     # a black lightens, and gains or loses next to no chroma
     assert shifts["PBk9"][0] > 2.0 and abs(shifts["PBk9"][1]) < 2.0
+
+
+@pytest.mark.parametrize("paper", papers.WATERCOLOUR, ids=lambda p: p.name)
+def test_clear_water_darkens_paper_through_the_damp_stage(paper):
+    # sugarman1992, glossy to dark matte to light matte. The dose, sheet,
+    # times and seed are test estimates. An even film evaporates at ROOM.rate.
+    surface = Surface(17, 11, paper, seed=31, air=ROOM)
+    dry = surface.render(lighting=False)
+    depth = 0.08
+    surface.lay_water(depth)
+    film = surface.render(lighting=False)
+    surface.wait(1.0)
+    assert surface.standing.min() > 0
+    glossy = surface.render(lighting=False)
+    assert glossy.mean() < film.mean() < dry.mean()
+    surface.wait(0.8 * depth / ROOM.rate - surface.time)
+    assert not surface.standing.any() and surface.wet.any()
+    damp = surface.render(lighting=False)
+    # High spots on rough sheets can already be dry.
+    np.testing.assert_array_equal(damp[surface.wet == 0], dry[surface.wet == 0])
+    assert (
+        damp[surface.wet > 0].mean(axis=1) < dry[surface.wet > 0].mean(axis=1)
+    ).all()
+    surface.wait(0.1 * depth / ROOM.rate)
+    assert (
+        glossy.mean() < damp.mean() < surface.render(lighting=False).mean() < dry.mean()
+    )
+    surface.dry()
+    np.testing.assert_array_equal(surface.render(lighting=False), dry)
+
+
+def test_a_clear_film_ramps_up_even_outside_the_pigment_tiles():
+    # lekner1988 and saunderson1942 for the water surface. Sheet, location,
+    # steps in depth, dose of paint and tolerances are test estimates.
+    from murex.surface import GLOSS_DEPTH
+
+    surface = Surface(83, 15, papers.ROUGH, seed=1, air=ROOM)
+    mask = np.zeros((15, 83))
+    mask[:, :5] = 1
+    lay_wash(surface, palette.PHTHALO_BLUE, 0.15, 0.05, mask)
+    dry = surface.reflectance()
+    mask.fill(0)
+    mask[:, -3:] = [0.25, 0.5, 1.0]
+    surface.lay_water(GLOSS_DEPTH, mask)
+    wet = surface.reflectance()
+    np.testing.assert_array_equal(wet[:, :-3], dry[:, :-3])
+    assert (np.diff(wet[:, -4:].mean(axis=-1), axis=1) < 0).all()
+    expected = mt.seen(dry[:, -1].astype(float), mt.WET_K1, mt.WET_K2, mt.WET_WHITE)
+    np.testing.assert_allclose(wet[:, -1], expected, atol=1e-7)
+
+
+def test_a_pale_wash_also_lightens_as_the_paper_dries():
+    # #89, handprint_dryingshift for time. Sheet, load, depth, seed and
+    # minimum visible difference in L* are estimates.
+    surface = Surface(16, 16, papers.COLD_PRESSED, seed=31, air=ROOM)
+    lay_wash(surface, palette.PHTHALO_BLUE, 0.15, 0.05)
+    surface.wait(45.0)
+    wet = sp.srgb_to_lab(surface.render(lighting=False))[..., 0].mean()
+    surface.dry()
+    dry = sp.srgb_to_lab(surface.render(lighting=False))[..., 0].mean()
+    assert dry - wet > 1.0
 
 
 def test_standing_water_shines_and_dry_paint_does_not(tmp_path):

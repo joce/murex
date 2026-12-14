@@ -74,7 +74,7 @@ The behaviours are those of `design.md` ("What aquarelle has to get right").
 | 5 | Granulation | Stokes (openstax_stokes); sizes and densities: gonzalez2019, handprint_attributes, handbook_mineralogy, webexhibits_pigments | the table under Ratings | 01, 02 |
 | 6 | Staining and lifting | | the table under Ratings; wn-inks-guide, talens-indianink, golden-watercolor-effects and the makers of acrylic inks (waterproof inks); cameo-chinaink (sumi) | 11 (lifting, as read) |
 | 7 | Glazing | deborah2022 (four thicknesses over paper); revigo (K and S, oil) | | 20 |
-| 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry); iapws_water, handprint_attributes, gumarabic_reviews (indices); saunderson1942, lekner1988 (the surface), twomey1986, bohren1983 (scattering) | | |
+| 8 | Wet is darker | handprint_dryingshift (75 paints, wet and dry), karppinen2008 and sugarman1992 (paper), iapws_water, handprint_attributes, gumarabic_reviews (indices), saunderson1942, lekner1988 (the surface), twomey1986, bohren1983 (scattering) | | |
 | 9 | The paper drinks | walji2016, das2019, krainer2018, wu2016xuan, shi2022paper, bico2003 | | 06, 27 |
 | 10 | Dry brush | eclecticlight2015 (a brush near the end of its charge parts into clumps) | | 10, 21 |
 | 11 | Lines of ink | wu2016xuan (ink on xuan), uchiyama2010 (sumi's rise and fringe), flinn2016dyes (Rf of dyes) | | 18, 19, 08, 28, 29; 07 and 15 (chromatography) |
@@ -492,6 +492,43 @@ the major axes of replicate drops to determine whether it predicts wicking.
 - Numbers: the correction of Kubelka-Munk for the surface of a layer of a higher index than air: seen = k1' + (1 - k1)(1 - k2) R / (1 - k2 R), R the reflectance of the body under the surface, k1 the share of the light falling on the surface that it reflects, k2 the share of the light inside, going every way, that it reflects back in, k1' the part of the first the instrument sees (none in a geometry that leaves out the specular reflection of a smooth surface).
 - Settles: how a wash is seen through its surface, wet (water) and dry (the skin of gum), and how much the surface sends back and holds in, from the indices (my arithmetic: for diffuse light, k1 = 0.066 and k2 = 0.475 for water, k1 = 0.087 for gum arabic, its reflectance at normal incidence 3.6%; k2 = 1 - (1 - k1) / n2).
 - Proposed test: the k2 of water worked out from Fresnel's equations is lekner1988's 0.475.
+
+<!-- cspell:ignore Karppinen Sugarman ketene -->
+
+#### karppinen2008
+
+T. Karppinen, [Characterizing physical properties of wetting paper by air
+coupled ultrasound and light](https://helda.helsinki.fi/server/api/core/bitstreams/2773c1b0-3acd-4440-bed3-ba422aa58869/content),
+University of Helsinki, HU-P-D154, 2008, Tables 1–3 and Fig. 14.
+Read 2026-12-13. Copyright retained by the author. No copy kept here.
+
+- Table 1 gives normal reflection at a fibre boundary as 0.047 against
+  air and 0.006 against water. Using their ratio for a sheet's scattering
+  is a model estimate.
+- The camera looked down on paper wetted **from below** with a 1.3 ± 0.1
+  µL drop of deionized water at 24 ± 0.5 °C and 23 ± 2% RH. The unsized
+  and alkyl ketene dimer sized versions of the same hardwood and softwood
+  stock (II and III, about 51 g/m²) reached minimum reflected intensities
+  of 46% and 95% of dry at 0.20 and 0.13 s from the trigger. Water arrived
+  at 0.05 s. The other unsized sheet (I, with groundwood) reached 41%.
+- This constrains the scale of the loss as water enters the fibres.
+  Sizing limits penetration during the observation. The 95% value cannot
+  stand for fully saturated paper or for a film viewed from the wet side.
+  For that film use [lekner1988](#lekner1988).
+
+#### sugarman1992
+
+J. E. Sugarman and T. J. Vitale, [Observations on the drying of paper](https://cool.culturalheritage.org/jaic/articles/jaic31-02-003.html),
+JAIC 31, 175–197 (1992), [Table 4, p. 184](https://repository.si.edu/bitstream/handle/10088/43096/3179491.pdf?isAllowed=y&sequence=1#page=10).
+Read 2026-12-13. Copyrighted article, no copy kept here.
+
+One observer weighed and examined three samples of each of seven immersed
+papers at five-minute intervals as they dried on a screen. The sheet still
+looked dark after the surface lost its gloss. In this matte stage the
+unsized or lightly sized papers were 50–55% solids by mass and the sized
+ones 56–61%. Both groups appeared white again at 85–93% solids.
+The backing affects how much transmitted light returns. These observations
+give the order of the stages, without a measured lightness for each one.
 
 #### lekner1988
 - Citation: J. Lekner, M. C. Dorf, "Why some things are darker when wet", Applied Optics 27, 1278-1280 (1988). DOI 10.1364/AO.27.001278

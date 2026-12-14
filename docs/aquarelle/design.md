@@ -1,6 +1,6 @@
 # Wet media: design proposal
 
-<!-- cspell:ignore bohren dryingshift eclecticlight chinaink flinn lekner liquitex twomey wonderpens -->
+<!-- cspell:ignore bohren dryingshift eclecticlight chinaink flinn karppinen lekner liquitex sugarman twomey wonderpens -->
 
 Status: accepted (issue `murex-cjx.1`, under the epic `murex-cjx`). The
 owner answered its seven questions on 2026-11-28; "Decisions" at the end
@@ -440,7 +440,27 @@ Where the model above left a choice, round 1 made it so
   and its transmittance (the adding method), not as one reflectance: the
   stain, under it in the fibres, can still grow under it, and it is still
   seen exactly as it was.
-- **Wet and dry**: drying changes two things.
+- **Wet and dry**. Drying changes the paper, the paint and the surface.
+  - *The paper.* Water in the fibres reduces the difference in index at
+    their boundaries. Estimate the scattering of the filled fraction by
+    the ratio of water to air reflection at a fibre (0.006 / 0.047,
+    [karppinen2008](references.md#karppinen2008)). For each band take the
+    paper as a scattering sheet with no light returned through its back.
+    With zero absorption, Kubelka-Munk gives `R = S / (1 + S)` for optical
+    thickness S. Scaling S by the scattering fraction f gives
+    `f R / (1 - R + f R)`. This is an estimate. The tint of the sheet
+    already enters through its dry R. Fully soaked Xuan with no film
+    returns 53% of its dry reflectance averaged over the bands. The
+    measured unsized sheets returned 41–46% under different conditions.
+    Sizing affects uptake directly. The model has no separate size
+    correction at the same degree of saturation.
+  - *Clear water.* The film covers bare paper in proportion to depth up
+    to the gloss depth. Use the same surface terms as over paint. Where
+    paint covers part of a pixel, estimate the share of paths reaching
+    the paper through gaps and leaving through gaps as the uncovered
+    fraction squared. This keeps the wash's own surface correction on
+    the painted part. The fibre effect lasts after the film disappears
+    ([sugarman1992](references.md#sugarman1992)).
   - *How much the grains scatter.* What Kubelka-Munk's S counts is the
     light a grain turns aside from straight on, Q (1 - g) (twomey1986), Q
     its scattering efficiency and g the mean cosine of the angle it turns
@@ -496,15 +516,15 @@ Where the model above left a choice, round 1 made it so
   Burns' method, as `murex.spectral` reconstructs a spectrum from a
   colour). Read wet after 45 s with water still standing, as handprint
   read its swatches "still
-  glistening", one unit of the palette shifts by +5.1 to +6.0 L* and
-  -10.0 to -11.0 C* on average on hot-pressed, cold-pressed and rough paper
+  glistening", one unit of the palette shifts by +5.9 to +6.4 L* and
+  -9.4 to -10.6 C* on average on hot-pressed, cold-pressed and rough paper
   (handprint's rows for these paints: +3.5 and -11.5; its 75 paints: +2.3
-  and -10.7), 3.4 to 3.7 CIELAB units from handprint per paint, and 5.5 to
-  6.0 for three paints held out (cobalt blue, ivory black, cadmium red).
+  and -10.7), 4.1 to 4.3 CIELAB units from handprint per paint, and 5.7 to
+  6.1 for three paints held out (cobalt blue, ivory black, cadmium red).
   The fit is at one unit, chosen to approximate handprint's swatches
   by their chroma.
   At three units the mean error is 7.2 to 7.6 for the palette and
-  8.1 to 9.0 for the held-out paints. The heavy coat improved the first
+  8.2 to 9.0 for the held-out paints. The heavy coat improved the first
   comparison and worsened the second. The black's dry colour is closer
   to Asadi's, but it lightens too little as it dries. Handprint's
   deposited amounts are unknown. CIELAB is read from the spectrum, as an
