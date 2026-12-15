@@ -318,6 +318,13 @@ The rest is the surface's (`murex/surface.py`, `murex/_flow.py`,
   as a bead's at rest does, the pixel's depth less what the paper and the
   board rise to the edge, so that on a slope a bead rests at the same
   depth at its edge whatever the size of its pixels.
+- Leaving a shape out of `lay_wash` leaves it unpainted initially. Water
+  wicking in from the sides can wet its face over time, letting the wash
+  creep in even after the board is level again. On the thin default paper
+  the 6 × 15 mm gap in #93 takes colour as the wash dries. On the more
+  heavily sized hot-pressed and rough papers the gap stays clear in that
+  example. The [wetting time](design.md) is an estimate and coarse grids
+  slow the advance. To seal both surface and fibres, use `tools.mask`.
 - No step of the water takes more than a quarter of any pixel's water, or
   opens an edge onto dry paper by more than a fortieth of its give-way,
   watched from 0.1 mm under its foot (the comment above `surface.STEP`):

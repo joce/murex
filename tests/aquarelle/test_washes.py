@@ -10,7 +10,8 @@ import pytest
 from murex import Air, Surface, papers
 from murex import matter as mt
 from murex import spectral as sp
-from murex.aquarelle import Watercolour, lay_wash, matter_of, palette
+from murex import surface as sf
+from murex.aquarelle import Watercolour, lay_wash, matter_of, palette, tools
 
 #: A room as gonzalez2019's: 22 C, 35% relative humidity, still air.
 ROOM = Air(humidity=0.35, temperature=22.0)
@@ -94,29 +95,54 @@ def test_a_wash_on_dry_paper_stops_with_a_hard_edge_and_on_damp_spreads():
     assert width[0] < width[1] and width[0] < width[2]
 
 
-def _island(seed: int) -> tuple[Surface, np.ndarray]:
+def _island(seed: int, scale: int = 2) -> tuple[Surface, np.ndarray]:
     # #93, the palazzo study's 6 by 15 mm shirt. A smaller wash around it
-    # (24 mm square at 2 px/mm) and the seeds are test estimates.
-    sheet = Surface(48, 48, px_per_mm=2, seed=seed, air=ROOM)
-    island = np.zeros((48, 48), bool)
-    island[9:39, 18:30] = True
+    # (24 mm square at 2 or 4 px/mm) and the seeds are test estimates.
+    size = 24 * scale
+    sheet = Surface(size, size, px_per_mm=scale, seed=seed, air=ROOM)
+    y, x = (np.indices(sheet.wet.shape) + 0.5) / scale - 12
+    island = (abs(x) < 3) & (abs(y) < 7.5)
     return sheet, island
 
 
-@pytest.mark.parametrize("seed", [1, 31])
-def test_a_tilted_wash_wicks_under_white_paper_without_flooding_it(seed):
-    sheet, island = _island(seed)
+@pytest.mark.parametrize("seed, scale", [(1, 2), (31, 4)])
+def test_unpainted_paper_wets_from_below_before_the_wash_can_enter(seed, scale):
+    sheet, island = _island(seed, scale)
     # Depth, tilt and wait from #93. Burnt sienna and load are estimates.
     lay_wash(sheet, palette.BURNT_SIENNA, 0.22, 0.6, ~island)
     sheet.tilt = 5
     sheet.wait(3)
     assert sheet.wet[island].any()
     assert not sheet.standing[island].any()
+    # At the finer sampling, the bulk saturation alone would already
+    # open the face. The surface lags behind (estimate, gonzalez2019).
+    if scale == 4:
+        assert (sheet.wet[island] > sf.OPEN_FROM * sheet.maps.capacity[island]).any()
     sheet.tilt = 0
+    # Estimated wait to catch the advancing edge on the level board.
+    sheet.wait(60)
+    assert sheet.standing[island].any() and not sheet.standing[island].all()
     sheet.dry()
     pigment = _pigment(sheet)
     assert pigment[~island].any()
-    assert not pigment[island].any()
+    assert pigment[island].any()
+    assert not sheet._lag.any()
+
+
+def test_masking_fluid_keeps_the_same_wash_out_of_both_face_and_fibres():
+    sheet, island = _island(31)
+    tools.mask(sheet, island)
+    # Same #93 wash and estimated colour, load and wait, with a barrier.
+    lay_wash(sheet, palette.BURNT_SIENNA, 0.22, 0.6, ~island)
+    sheet.tilt = 5
+    sheet.wait(3)
+    sheet.tilt = 0
+    sheet.wait(60)
+    assert not sheet.wet[island].any()
+    assert not sheet.standing[island].any()
+    sheet.dry()
+    tools.peel(sheet)
+    assert not _pigment(sheet)[island].any()
 
 
 def test_a_deep_bead_can_break_over_the_white_paper():

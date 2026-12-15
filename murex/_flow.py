@@ -236,13 +236,13 @@ def reach_columns(along, chunks, margin, out):
 
 
 @plain
-def _open_at(w, cap, sheltered, laid, frm, span):
-    """Wetness at the face. Sizing can keep water in the fibres below it."""
-    return smooth((max((w / cap) * (1.0 - sheltered), laid) - frm) / span)
+def _open_at(w, cap, lag, laid, frm, span):
+    """Wetness at the face, allowing time for water to rise from below."""
+    return smooth((max((w - lag) / cap, laid) - frm) / span)
 
 
 @flow
-def openness(w, cap, sheltered, laid, reach, frm, full, tiles, out):
+def openness(w, cap, lag, laid, reach, frm, full, tiles, out):
     """How far each pixel of ``tiles`` lets standing water onto it, 0..1
     (``out``): a ramp over its wetness, from ``frm`` to ``full``, not a
     switch. Its wetness is the share of its fibres wet at the face, or of it
@@ -260,7 +260,7 @@ def openness(w, cap, sheltered, laid, reach, frm, full, tiles, out):
                     out[r, c] = -1.0 if reach[r, c] == 0 else -2.0
                     continue
                 out[r, c] = _open_at(
-                    w[r, c], cap[r, c], sheltered[r, c], laid[r, c], frm, span
+                    w[r, c], cap[r, c], lag[r, c], laid[r, c], frm, span
                 )
 
 
@@ -1826,19 +1826,29 @@ def diagonal_rates(w, cap, diff, power, runs, dc, out):
 
 
 @flow
-def wick_rates(w, cap, diff_x, diff_y, power, height, lines, out):
+def wick_rates(w, cap, diff_x, diff_y, power, face, height, lines, out):
     """How fast the water in the fibres moves at the start of a step, along
     each row line: for each face, the share of a pixel's fibres its flux
     would fill or empty in a second (``diff_x`` and ``diff_y`` are ``D /
     dx2``, the fill's difference across the face times its conductance
-    there). The caller takes the largest, on one core: the coefficients are
+    there). Where wetting from below can let a standing film advance,
+    include the rate of change of the face's wetness. The caller takes
+    the largest, on one core: the coefficients are
     lagged, so a step lets the front of the water go about a pixel, and no
     further. (Down to the sheet's last row: it is ``height`` px high.)"""
+    standing, lag, laid, rate, frm, full = face
     for i in prange(lines.shape[0]):
         r, c0, c1 = lines[i, 0], lines[i, 1], lines[i, 2]
         top = 0.0
         for c in range(c0, c1):
             here = w[r, c] / cap[r, c]
+            if standing and here > frm and lag[r, c] > 0.0 and laid[r, c] < full:
+                capacity = cap[r, c]
+                behind = lag[r, c] / capacity
+                if here - behind < full:
+                    # d(wetness)/dt at fixed saturation (wet_face).
+                    k = rate[r, c] / (capacity * capacity) * here**power
+                    top = max(top, k * behind)
             if c + 1 < c1:
                 there = w[r, c + 1] / cap[r, c + 1]
                 s = 0.5 * (here + there)
@@ -1850,6 +1860,37 @@ def wick_rates(w, cap, diff_x, diff_y, power, height, lines, out):
                 if s > 0.0:
                     top = max(top, diff_y[r, c] * s**power * abs(here - there))
         out[i] = top
+
+
+@flow
+def wet_face(before, w, lag, cap, rate, dt, power, tiles):
+    """How far wetting of the face lags the fibres, in mm of water.
+
+    Estimate a relaxation time from the time to soak through the sheet
+    (Lucas-Washburn, walji2016), slowed in partly filled pores as in
+    :func:`_wick_line`. Hold conductance at the mean saturation for the
+    step. For a steady lateral inflow, solve d(lag)/dt = inflow - k lag
+    exactly. An outflow takes the same share of both. The lag describes
+    the distribution of water already in w, never a second supply.
+    """
+    for k in prange(tiles.shape[0]):
+        y0, x0 = tiles[k, 0] * TILE, tiles[k, 1] * TILE
+        for y in range(TILE):
+            for x in range(TILE):
+                r, c = y0 + y, x0 + x
+                start, end = before[k, y, x], w[r, c]
+                old = lag[r, c]
+                if old == 0.0 and end <= start:
+                    continue
+                capacity = cap[r, c]
+                mean = 0.5 * (start + end) / capacity
+                q = dt * rate[r, c] / (capacity * capacity) * mean**power
+                left = min(old, start) * np.exp(-q)
+                if end > start:
+                    left += (end - start) * (-np.expm1(-q) / q if q > 0.0 else 1.0)
+                elif end < start:
+                    left *= end / start
+                lag[r, c] = min(left, end)
 
 
 # -- evaporation -------------------------------------------------------------
@@ -1898,7 +1939,7 @@ def vapour_columns(counts, reach, gain, width, add, chunks, out):
 
 
 @flow
-def evaporate(h, w, boost, gone, dry_below, tiles, lost):
+def evaporate(h, w, lag, boost, gone, dry_below, tiles, lost):
     """Evaporate ``gone`` mm (times ``boost`` at each pixel) over ``tiles``:
     from what stands on the paper first, then from its fibres. What is left
     below ``dry_below`` is no water and goes too. ``lost`` (tiles, TILE,
@@ -1924,6 +1965,8 @@ def evaporate(h, w, boost, gone, dry_below, tiles, lost):
                 lost[k, y, x] = (stand - left) + (held - inside)
                 h[r, c] = left
                 w[r, c] = inside
+                # Water evaporates from the face first.
+                lag[r, c] = min(lag[r, c], inside)
 
 
 # -- where the water moves fast ----------------------------------------------
@@ -2376,9 +2419,9 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp, paste, slot):
     """Water standing on a region's pixels wets the paper under it as far
     as it stands deep against a drip's front (``ramp[2]``), and the paper
     lets water on as :func:`openness` says (``ramp[:2]``; ``paper``: the
-    water in its fibres, what they hold, the share kept below the face,
+    water in its fibres, what they hold, the lag at the face,
     the step's reach)."""
-    w, cap, sheltered, reach = paper
+    w, cap, lag, reach = paper
     depth, pools = paste
     span = ramp[1] - ramp[0]
     for i in range(n):
@@ -2390,7 +2433,7 @@ def _lay_open(h, op, laid, paper, rows, cols, n, ramp, paste, slot):
             op[r, c] = -1.0 if reach[r, c] == 0 else -2.0
         else:
             op[r, c] = _open_at(
-                w[r, c], cap[r, c], sheltered[r, c], laid[r, c], ramp[0], span
+                w[r, c], cap[r, c], lag[r, c], laid[r, c], ramp[0], span
             )
             if depth > 0.0 and op[r, c] > 0.0:
                 op[r, c] *= _mobility(h[r, c], pools, slot, depth, r, c)

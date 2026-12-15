@@ -254,7 +254,8 @@ INERTIA_DEPTH = 0.25
 #:   at the rate it moves at the start. (At 36 s the front in the test's
 #:   paper is 5.4% short of das2019's at 4 px/mm; at a fifth of it, 3.2%,
 #:   the pixels' own error; at 0.15, 4.6%, for 1.3 times the steps, which
-#:   the wicking sets on xuan.)
+#:   the wicking sets on xuan.) While water stands, the same limit applies
+#:   to the change of wetness from below where it can open the face.
 #:
 #: Every part of a step is exact or implicit (``murex/_flow.py``): these are
 #: for accuracy, not stability. How long the steps are shows a little in
@@ -637,9 +638,8 @@ class Surface:
         self._mask: np.ndarray | None = None
         self._closed: np.ndarray | None = None
         self._changed = False
-        # Where the fibres first got wet from the side, the share of that
-        # wetness kept from the face by the sizing (see _Work.step).
-        self._sheltered = np.zeros(padded, np.float32)
+        # How far the face lags the mean water content, in mm of water.
+        self._lag = np.zeros(padded)
         # (the share of each pixel's top stratum that the water standing on
         # it has softened: SOFTEN_TIME)
         self._soft = np.zeros(padded)
@@ -2695,6 +2695,7 @@ class _Work:
             st.wick_x,
             st.wick_y,
             WICK_POWER,
+            (standing, self.s._lag, self.laid, st.soak_rate, OPEN_FROM, OPEN_FULL),
             self.s.height,
             area.lines,
             per_line,
@@ -2737,7 +2738,7 @@ class _Work:
         self.k.openness(
             self.w,
             self.statics.cap,
-            self.s._sheltered,
+            self.s._lag,
             self.laid,
             self.room("reach", dtype=np.uint8),
             OPEN_FROM,
@@ -2755,8 +2756,7 @@ class _Work:
         """One step of ``dt`` seconds. Returns whether anything changed."""
         h, w = self.h, self.w
         before = (self.gather(h), self.gather(w))
-        started_wet = (before[0] > 0) | (before[1] > 0)
-        was_wet = started_wet
+        was_wet = (before[0] > 0) | (before[1] > 0)
         self._soak(dt, before[0])
         if self.standing and (self.gather(h) > 0.0).any():
             self._flow(dt)
@@ -2767,8 +2767,19 @@ class _Work:
             self.run.fast = False
         if self.layers is not None and self.standing:
             self._soften(dt)
-        if (self.gather(w) > 0.0).any():
+        initial = self.gather(w)
+        if (initial > 0.0).any():
             self._wick(dt)
+            self.k.wet_face(
+                initial,
+                w,
+                self.s._lag,
+                self.statics.cap,
+                self.statics.soak_rate,
+                dt,
+                WICK_POWER,
+                self.tiles,
+            )
             if self.layers is not None and any(
                 a is not None for a in self.layers.running
             ):
@@ -2782,18 +2793,6 @@ class _Work:
         after = (self.gather(h), self.gather(w))
         if self.s._step_share < 1.0 and not after[0].any():
             self.s._step_share = 1.0
-        # A wash can wick under a dry face without unpinning its edge.
-        # Where water first arrived through the fibres, estimate the share
-        # reaching the face by the paper's Lucas-Washburn coefficient
-        # relative to unsized paper (krainer2018, SIZED). A brush or a
-        # bead over the edge still opens the face directly via laid.
-        wicked = ~started_wet & (after[1] > 0)
-        if wicked.any():
-            k, y, x = np.nonzero(wicked)
-            rows = self.tiles[k, 0] * TILE + y
-            cols = self.tiles[k, 1] * TILE + x
-            sizing = self.s._sizing(rows, cols)
-            self.s._sheltered[rows, cols] = 1.0 - SIZED ** (sizing / 2)
         if (
             self.layers is not None
             and mt.HEAVY in self.classes
@@ -2809,12 +2808,14 @@ class _Work:
             rows = self.tiles[k, 0] * TILE + y
             cols = self.tiles[k, 1] * TILE + x
             self.laid[rows, cols] = 0.0
-            self.s._sheltered[rows, cols] = 0.0
+            self.s._lag[rows, cols] = 0.0
             self.s._soft[rows, cols] = 0.0
             self.s._washed[rows, cols] = 0.0
             if self.layers is not None:
                 _dry_out(self.layers, rows, cols, self.classes, self.s.drawing)
-        if rate > 0.0:
+        # In saturated air the face can still be wetting even at a
+        # stationary water level. Do not skip the rest of that wait.
+        if rate > 0.0 or (self.standing and self.gather(self.s._lag).any()):
             return True
         return not (
             np.array_equal(before[0], after[0]) and np.array_equal(before[1], after[1])
@@ -3184,7 +3185,7 @@ class _Work:
             pieces = whole_ceil(float(worst_map[rows[mine], cols[mine]].max()))
             _flow.fast_water(
                 (h, self.b, self.op, self.laid),
-                (self.w, st.cap, self.s._sheltered, self.room("reach", dtype=np.uint8)),
+                (self.w, st.cap, self.s._lag, self.room("reach", dtype=np.uint8)),
                 self.area.map,
                 still,
                 inside,
@@ -3370,7 +3371,7 @@ class _Work:
             counts, self.run.near, EDGE_NEAR_GAIN, width, True, area.chunks, boost
         )
         lost = np.empty((len(self.tiles), TILE, TILE))
-        self.k.evaporate(h, w, boost, rate * dt, DRY, self.tiles, lost)
+        self.k.evaporate(h, w, self.s._lag, boost, rate * dt, DRY, self.tiles, lost)
         self.s._evaporated += float(np.sum(lost))
 
     def _slide(self, dt: float) -> None:
