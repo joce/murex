@@ -388,16 +388,37 @@ Where the model above left a choice, round 1 made it so
   had level water circulate between the sweeps along rows and along
   columns, as fast at any length of step, and what the water rolled grew
   as the steps shortened.)
-- **Wetness**: a pixel lets water on by a ramp over its fibres' fullness,
-  or the share of it water was laid on, or how near the depth standing on
-  it is to that of a drip's front: water running onto damp paper does not
-  open it further for itself, so it spreads the further the damper the
-  paper. Where the fibres first got wet from the side, the sizing keeps
-  part of that moisture below the face until the pixel dries. Estimate
-  the share felt at the face by the paper's Lucas-Washburn coefficient
-  divided by that of unsized paper (krainer2018 for the direction only).
-  Dissolved ink still travels with all the water in the fibres. A wash
-  laid on the face or a bead breaking over it opens it as before.
+- **Wetness**. Standing water spreads according to how wet the face is
+  (gonzalez2019 distinguishes water on the surface from water in the
+  fibres). Use the greater of the share wetted directly and the moisture
+  at the face. As before, a deep bead can break over a dry edge.
+  Dissolved ink can travel with all the water in the fibres.
+- **Wetting from below** (#93). Water arriving sideways in the sheet
+  takes time to wet the face. Of the water `w` in a pixel's fibres, keep
+  track of the depth `lag` still below the face, in mm of water. The
+  wetness felt there is `(w - lag) / capacity`. Water entering from above
+  contributes immediately. A lateral gain adds to the lag, a lateral loss
+  takes its share of both, and evaporation dries the face first.
+
+  Estimate the time to wet through a full sheet as
+  `capacity² / soak_rate`, the Lucas-Washburn time to cross its thickness
+  (walji2016, krainer2018). At mean pore saturation `S` over a wicking
+  step, use the same relative conductance `S^WICK_POWER` as for lateral
+  flow. Divide that conductance by the wetting time to get a rate `k`.
+  For steady inflow `J`, integrate `d(lag)/dt = J - k lag` over the step.
+  At constant positive saturation without further inflow, the lag decays
+  to zero. Sizing slows the process without setting a permanent limit.
+  Where the change can let standing water in, limit the step by the
+  wetting rate as well as by the lateral flux. Otherwise a still film
+  can miss the opening of the face during a long wait in saturated air.
+
+  This single relaxation time is an estimate. The references do not
+  measure the arrival of a wash across a gap. Coarse pixels delay it.
+  In a level strip on the default paper with 0.22 mm of water on one
+  half, the film first exceeded 0.01 mm beyond 2 mm into the dry half
+  after 139, 81, 52, 43, 39 and 38 s at 2, 4, 8, 16, 32 and 64 px/mm
+  respectively (flat tooth, sampled each second after 3 s, air as in
+  gonzalez2019, test dimensions and threshold estimated).
 - **Each part of a step is exact or implicit**, so that a step is as long
   as accuracy allows: the water's flow and the pigment it carries
   (implicit, upwind, along the rows and then along the columns: one

@@ -507,6 +507,44 @@ def test_an_unsized_paper_drinks_at_once_and_a_sized_one_lets_it_stand():
     assert sized.water_standing > 0.25 * sized.water_laid
 
 
+@pytest.mark.parametrize("saturation", [0.5, 1.0])
+def test_wetting_the_face_takes_time_but_no_extra_water(saturation):
+    # Isolate through-thickness wetting. Start with uniform moisture
+    # below a dry face, no gradient and no evaporation. Dimensions, seed
+    # and starting fractions are test estimates.
+    paper = Paper()
+    sheet = Surface(16, 16, paper, seed=1, air=DAMP)
+    held = float(sheet.maps.capacity[0, 0]) * saturation
+    sheet.wet[:] = held
+    sheet._lag[: sheet.height, : sheet.width] = held
+    # Estimated time for the deficit to fall by a factor of e, from
+    # Lucas-Washburn (walji2016) and the same conductance as wicking.
+    rate = sf.WICKING**2 * sf.SIZED**paper.sizing * saturation**sf.WICK_POWER
+    tau = paper.thickness**2 / rate
+    for elapsed in (tau, 2 * tau):
+        sheet.wait(tau)
+        lag = sheet._lag[: sheet.height, : sheet.width]
+        assert lag == pytest.approx(held * math.exp(-elapsed / tau))
+        assert np.all(sheet.wet == held)
+        assert not sheet.standing.any()
+
+
+def test_a_still_film_can_advance_during_one_wait_as_the_face_wets():
+    # No evaporation, slope or saturation gradient to set the step.
+    # Only the right half's face is dry. Dimensions, seed, film depth
+    # and elapsed time are estimates for the default paper.
+    sheet = Surface(32, 16, Paper(depth=0.0), seed=1, air=DAMP)
+    sheet.wet[:] = sheet.maps.capacity
+    sheet._lag[:16, 16:32] = sheet.wet[:, 16:]
+    left = np.zeros_like(sheet.wet)
+    left[:, :16] = 1
+    sheet.lay_water(0.1, left)
+    initial = sheet.water_on_sheet
+    sheet.wait(10)
+    assert sheet.standing[:, 16].min() > 0.0
+    assert sheet.water_on_sheet == pytest.approx(initial)
+
+
 def _front(surface: Surface) -> float:
     """How far from the left edge the fibres are half full, mm (along the
     middle row)."""

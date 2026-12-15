@@ -366,6 +366,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A wash can cross paper left unpainted as water in the fibres reaches
+  its surface. The sizing slows wetting without permanently shielding a
+  pixel that first got wet from the side. Masking fluid still seals it
+  (#93).
 - Heavy watercolour washes can dry darker as the paper fills with paint.
   The dry skin returns less white light diffusely in a thick coat. The
   colours of uniform one-unit coats stay the same (#91).
