@@ -493,7 +493,7 @@ class Brush:
 
     def __init__(
         self,
-        type: BrushType | None = None,  # ruff: ignore[builtin-argument-shadowing]
+        type: BrushType | None = None,  # ruff: ignore[builtin-parameter-shadowing]
     ):
         if type is not None and not isinstance(type, BrushType):
             raise TypeError(
