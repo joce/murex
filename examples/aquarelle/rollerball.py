@@ -60,7 +60,7 @@ def sails(sheet):
     """Reserve paper for the canvas, the wooden stocks and the hub."""
     y, x = np.indices((660, 880))
     dx, dy = x - HUB[0], y - HUB[1]
-    mask = dx * dx + dy * dy < 20**2
+    mask = (abs(dx) < 24) & (abs(dy) < 22) & (abs(dx) + abs(dy) < 33)
     for a in ANGLES:
         u = dx * math.cos(a) + dy * math.sin(a)
         v = dy * math.cos(a) - dx * math.sin(a)
@@ -70,14 +70,52 @@ def sails(sheet):
     tools.mask(sheet, mask)
 
 
+def axle(p):
+    """The stock ends held in a cast iron poll. Tip the axle into the light."""
+    p.curve(375, 265, 390, 259, 404, 262, 413, 275, 411, 289, 405, 298)
+    p(407, 267, 415, 276, 411, 294, 403, 302, 386, 306, 375, 302, 365, 291)
+    p.curve(393, 262, 382, 261, 370, 270, 366, 283, 370, 295, 384, 301, 396, 299)
+    p(393, 263, 403, 268, 407, 284, 401, 296, 392, 300)
+    for x, y in [
+        (371, 293),
+        (375, 296),
+        (383, 300),
+        (389, 301),
+        (397, 299),
+        (402, 296),
+    ]:
+        p(x, y, x + 6, y + 5)
+    p(405, 288, 412, 291)
+    p(407, 280, 413, 284)
+    p.curve(370, 273, 372, 284, 377, 294, 383, 296)
+    # Anchor bolts at the foot of each stock.
+    p(377, 266, 378, 270, 382, 267, 379, 266)
+    p(398, 271, 401, 275, 397, 276, 396, 273)
+    p(393, 292, 397, 294, 398, 290)
+    p(372, 286, 376, 287, 376, 283)
+    # A hexagonal nut stands proud of the plate.
+    p(375, 274, 386, 270, 394, 275, 394, 284, 386, 291, 377, 288, 374, 281, 375, 274)
+    p(375, 277, 384, 274, 390, 279, 388, 286, 381, 287)
+    p(390, 278, 395, 275)
+    p(379, 287, 386, 288, 392, 281)
+    p(378, 278, 382, 282, 387, 280, 385, 277)
+    p(382, 277, 383, 282)
+
+
 def blade(p, a):
     def point(u, v):
         return HUB[0] + u * math.cos(a) - v * math.sin(a), HUB[1] + v * math.cos(
             a
         ) + u * math.sin(a)
 
+    r = p.rng.uniform
     for i in (-6, -4, -2, 4, 6):
-        p(*point(13, i), *point(153, i * 0.94), *point(295, i * 0.69))
+        p(
+            *point(23, i),
+            *point(103, i + r(-1, 1)),
+            *point(212, i * 0.8 + r(-1.5, 1.5)),
+            *point(295, i * 0.69),
+        )
     p(
         *point(293, -5),
         *point(293, 5),
@@ -88,12 +126,22 @@ def blade(p, a):
     )
     for i in range(17):
         t = i / 16
-        u = 78 + 208 * t
-        p(*point(u, -10), *point(u + 1, 18), *point(u, 53 + 9 * t))
+        u = 78 + 208 * t + r(-2, 2)
+        lean = r(-3, 3)
+        p(
+            *point(u, r(-13, -6)),
+            *point(u + lean * 0.7, 18),
+            *point(u + lean, 53 + 9 * t + r(-3, 3)),
+        )
         if i % 3 == 0:
-            p(*point(u + 4, 0), *point(u + 4, 51 + 9 * t))
+            p(*point(u + 4, 0), *point(u + 4 + lean, 51 + 9 * t))
     for h in (10, 14, 33, 49):
-        p(*point(76, h), *point(190, h * 1.07), *point(288, h * 1.15))
+        p.curve(
+            *point(76, h),
+            *point(154, h * 1.03 + r(-2, 2)),
+            *point(210, h * 1.09 + r(-2, 2)),
+            *point(288, h * 1.15),
+        )
     p.curve(*point(34, 6), *point(88, 37), *point(193, 41), *point(285, 56))
     p.curve(*point(83, 50), *point(114, 31), *point(205, 21), *point(282, 5))
     for _ in range(11):
@@ -264,17 +312,13 @@ def weather(p):
             x + p.rng.uniform(36, 110),
             y - p.rng.uniform(3, 14),
         )
-    for x, y in (
-        (38, 99),
-        (93, 81),
-        (119, 46),
-        (694, 211),
-        (728, 188),
-        (792, 173),
-        (831, 199),
-    ):
-        p.curve(x - 19, y - 2, x - 8, y - 5, x, y, x + 6, y - 10, x + 17, y - 13)
-        p.curve(x - 9, y - 4, x, y + 1, x + 4, y - 6)
+    p.curve(23, 93, 37, 94, 47, 101, 51, 90, 64, 84)
+    p.curve(37, 95, 47, 103, 52, 90)
+    p.curve(73, 66, 84, 63, 91, 65, 102, 57, 113, 56)
+    p.curve(674, 197, 682, 199, 697, 213, 704, 198, 719, 195)
+    p.curve(688, 204, 697, 215, 707, 199)
+    p.curve(733, 181, 740, 178, 748, 179, 759, 172, 771, 173)
+    p.curve(792, 190, 800, 186, 806, 182, 817, 185, 826, 184)
     bank(p, -22, 242)
     bank(p, 558, 899)
     for x, h in [(42, 55), (63, 117), (99, 83), (125, 52)]:
@@ -345,32 +389,108 @@ def boathouse(p):
     p(628, 432, 720, 428, 840, 422, 893, 428)
 
 
+def foreshore(p):
+    """Reserve a dry strip of ground and a path down from the door."""
+    p.curve(
+        113,
+        533,
+        184,
+        534,
+        223,
+        541,
+        272,
+        547,
+        326,
+        546,
+        373,
+        552,
+        426,
+        550,
+        468,
+        553,
+        510,
+        546,
+        551,
+        547,
+        586,
+        539,
+        645,
+        537,
+    )
+    p(192, 534, 224, 531, 243, 536, 288, 538)
+    p(531, 534, 561, 529, 577, 534, 608, 531)
+    p(412, 536, 403, 538, 428, 540, 449, 536)
+    p(404, 538, 390, 544, 374, 548)
+    p(448, 538, 456, 543, 478, 548)
+    # Bent blades of grass with the darkest accents along the undercut.
+    r = Random(523).uniform
+    for x, y, n in [
+        (182, 533, 6),
+        (229, 539, 5),
+        (264, 541, 7),
+        (295, 543, 11),
+        (335, 545, 9),
+        (376, 546, 5),
+        (485, 543, 8),
+        (532, 542, 8),
+        (563, 538, 8),
+        (608, 535, 5),
+    ]:
+        for _ in range(n):
+            a = x + r(-11, 11)
+            b = y + r(-4, 3)
+            h = r(2, 14)
+            lean = (a - x) * 0.65 - r(1, 4)
+            p(a, b, a + lean * 0.32, b - h * 0.7, a + lean, b - h)
+    p(153, 533, 175, 526, 190, 529, 199, 526, 218, 534)
+    p(281, 541, 304, 536, 322, 542, 352, 541, 364, 546)
+    p(464, 543, 480, 539, 504, 537, 517, 540)
+    p(544, 540, 555, 536, 574, 535, 594, 528, 604, 531)
+    p(240, 542, 246, 537, 255, 538, 259, 542)
+    p(502, 544, 515, 538, 525, 543)
+    for x, y, w in [
+        (179, 535, 53),
+        (227, 543, 35),
+        (258, 548, 70),
+        (308, 548, 48),
+        (352, 552, 56),
+        (441, 553, 31),
+        (486, 550, 39),
+        (540, 546, 33),
+        (578, 541, 46),
+    ]:
+        p(x, y, x + 0.43 * w, y + r(-1, 4), x + w, y - 2)
+        p(x + 9, y + 2, x + 0.56 * w, y + 3, x + w + 6, y + r(-4, 2))
+
+
 def water(p):
     # A dyke, broken reflections and a foreground of windblown reeds.
     p.curve(-30, 504, 141, 518, 236, 524)
     p.curve(558, 523, 678, 514, 740, 513, 861, 519, 932, 513)
-    p.curve(-31, 532, 138, 541, 475, 544, 606, 536, 712, 538, 931, 536)
+    p.curve(-31, 532, 72, 538, 135, 537, 212, 542)
+    p.curve(608, 538, 712, 538, 795, 534, 931, 536)
     for _ in range(113):
         x = p.rng.uniform(-36, 890)
-        y = p.rng.uniform(548, 662)
+        y = p.rng.uniform(562, 662)
         size = p.rng.uniform(22, 139)
         p(x, y, x + size * 0.4, y - 2, x + size * 0.7, y + 2, x + size, y - 2)
     for _ in range(74):
         x = p.rng.choice((p.rng.uniform(245, 333), p.rng.uniform(394, 448)))
-        y = p.rng.uniform(548, 646)
+        y = p.rng.uniform(562, 650)
         w = p.rng.uniform(14, 58)
         p(x, y, x + w * 0.42, y - 2, x + w, y + 3, x + w * 0.52, y + 2, x - 5, y + 5)
     for _ in range(65):
         x = p.rng.uniform(-23, 878)
         y = p.rng.uniform(511, 546)
+        if 122 < x < 612:
+            continue
         p(x, y, x + 13, y - 4, x + 32, y - 1, x + 61, y - 2)
     p.pen.dip(load=0.75)
     for _ in range(28):
         x = p.rng.uniform(219, 303)
-        y = p.rng.uniform(540, 605)
+        y = p.rng.uniform(558, 605)
         p(x, y, x + 14, y + 3, x + 42, y + 1, x + 55, y + 4)
-    for i in range(5):
-        p(218, 533 + i * 2, 314, 540 + i * 2, 422, 539 + i, 594, 533 + i * 2)
+    foreshore(p)
     for x, y, w in ((63, 663, 193), (857, 675, 236), (774, 695, 161)):
         for _ in range(25):
             u = x + p.rng.uniform(-55, 100)
@@ -397,16 +517,7 @@ def main():
     p.pen.dip(load=0.77)
     for a in ANGLES:
         blade(p, a)
-    for radius in (18, 15, 11, 8, 6, 4, 2):
-        p.hand.stroke(
-            [
-                (
-                    HUB[0] + radius * math.cos(i * 0.2),
-                    HUB[1] + radius * math.sin(i * 0.2),
-                )
-                for i in range(33)
-            ]
-        )
+    axle(p)
     save(sheet, "rollerball")
 
 

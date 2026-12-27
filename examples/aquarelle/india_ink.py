@@ -6,8 +6,8 @@ Draw the steelwork and its reflection, wait for the shellac to set, then
 carry a dilute wash across it. All measurements here are artistic estimates.
 """
 
-import itertools
-from math import cos, sin
+from itertools import starmap
+from math import cos, sin, tau
 
 import numpy as np
 from _ink_brush import Sketch, Wash
@@ -31,111 +31,269 @@ def circles(w, x, y, r, ink):
     w.put(np.column_stack((x + r * np.cos(t), y + r * np.sin(t))), ink)
 
 
-def train(w):
-    # Boiler and cab. Seen a little from below.
+def wheel(w, x, y, r):
+    """Only parts of the rim and a couple of moving spokes catch the light."""
+    circles(w, x, y, r, DARK)
+    circles(w, x, y, r * 0.82, BLACK)
+    for a, b in ((0.4, 1.67), (2.1, 3.36), (4.15, 5.82)):
+        t = np.linspace(a + w.rng.uniform(-0.32, 0.22), b, 9)
+        p = np.column_stack((x + 0.91 * r * np.cos(t), y + 0.91 * r * np.sin(t)))
+        w.line(p, w.rng.uniform(1.1, 4), w.rng.uniform(0.003, 0.049))
+    for angle in w.rng.uniform(0, tau, 5):
+        end = (x + r * 0.76 * cos(angle), y + r * 0.76 * sin(angle))
+        w.line([(x, y), end], w.rng.uniform(0.8, 2), w.rng.uniform(0.017, 0.086))
+    circles(w, x - 1, y, r * 0.26, 0.078)
+
+
+def engine(w):
+    # The darks have different strengths. Reflected light follows the barrel
+    # in short runs, lost behind a steam pipe, caught by the lip of a flange.
     w.put(
-        "177 195 195 178 202 131 220 117 373 139 381 124 444 135 445 231 205 203", BLACK
+        "172 194 194 179 201 129 220 117 349 132 371 138 380 124 "
+        "444 136 441 182 446 206 443 233 267 213 195 207",
+        0.33,
     )
     w.put("202 132 215 121 225 129 217 177 194 181", DARK)
     w.put("201 140 199 170 204 172 211 135", SMOKE)
-    w.put("221 124 222 99 213 92 213 83 251 89 248 97 242 104 241 127", BLACK)
-    w.line("215 91 247 94", 3, 0)
-    w.put("228 100 227 114 232 116 233 101", SMOKE)
+    w.put("221 124 222 99 213 92 213 83 251 89 248 97 242 104 241 127", 0.46)
+    w.line("215 91 232 90 248 94", 3, 0.026)
+    w.line("227 98 229 114 227 123", 5, 0.04)
     w.put("267 131 274 123 277 110 288 107 298 114 302 133", BLACK)
     w.line("279 123 280 113 294 112", 3, SMOKE)
-    w.put("315 134 318 117 331 118 334 136", BLACK)
+    w.put("315 134 318 117 331 118 334 136", 0.22)
     w.line("338 136 340 108", 4, BLACK)
     w.line("343 135 345 113", 2, BLACK)
-    w.put("359 130 366 121 381 119 449 130 456 138", BLACK)
-    w.line("367 125 405 130 448 135", 3, SMOKE)
-    w.put("385 139 385 168 408 170 407 142", 0)
-    w.put("414 143 414 171 434 173 434 146", GREY)
-    w.put("387 135 386 153 407 143", SMOKE)
-    w.line("238 131 365 148", 6, SMOKE)
-    w.line("245 161 358 177 393 181", 3, 0)
-    w.line("211 176 380 201 432 207", 5, GREY)
-    w.line("208 188 376 212 431 214", 8, 0)
-    w.line("296 128 299 146 297 164", 3, SMOKE)
-    w.line("356 138 359 158 355 172", 3, SMOKE)
-    w.line("227 139 227 155 222 171", 5, GREY)
-    for x in range(225, 375, 24):
-        w.line([(x, deck(x) - 68), (x + 1, deck(x) - 55)], 2, GREY)
+    w.put("357 130 367 123 382 119 414 123 439 129 452 130 457 138", BLACK)
+    for path, width, value in (
+        ("367 125 382 124 389 128", 4, 0.025),
+        ("411 127 438 133 448 132", 3, 0.068),
+        ("218 146 223 133 229 128", 4, 0.032),
+        ("231 131 254 133 272 138", 4, 0.019),
+        ("275 138 308 141 324 145", 8, 0.064),
+        ("323 144 338 146 362 147", 4, 0.035),
+        ("244 143 248 136 256 132", 3, 0.11),
+        ("261 141 255 158 254 165", 5, 0.047),
+        ("293 138 288 157 286 184", 5, 0.082),
+        ("307 138 302 164 304 173", 3, 0.051),
+        ("355 146 353 159 347 175", 4, 0.062),
+        ("238 166 262 166 276 170", 3, 0.031),
+        ("275 167 291 170 306 171", 4, 0.008),
+        ("317 173 339 174 366 180", 3, 0.049),
+        ("228 175 239 181 278 184", 5, 0.043),
+        ("273 185 315 193 358 196", 3, 0.017),
+        ("352 195 388 202 415 207", 6, 0.029),
+        ("221 189 267 197 290 195", 4, 0.016),
+        ("379 164 378 169 403 175", 4, 0.017),
+        ("426 184 440 184", 5, 0.027),
+        ("411 179 412 198 410 205", 4, 0.083),
+        ("385 142 380 157 381 172", 2, 0.047),
+    ):
+        w.line(path, width, value)
+    w.put("386 138 385 159 387 168 402 168 407 164 409 141 396 141", 0.002)
+    w.put("413 145 414 173 428 170 434 171 432 147", 0.024)
+    w.line("379 140 391 145 407 141", 11, 0.049)
+    w.line("426 174 421 168 421 163 414 160", 7, DARK)
+    circles(w, 422, 159, 4, 0.32)
+    for _ in range(32):
+        x = w.rng.uniform(237, 361)
+        y = deck(x) - w.rng.uniform(41, 86)
+        w.line(
+            [(x - 2, y + 3), (x, y), (x + w.rng.uniform(2, 14), y + 2)],
+            w.rng.uniform(1, 3),
+            w.rng.choice([GREY, SMOKE, DARK, BLACK]),
+            0.7,
+        )
     circles(w, 198, 150, 12, BLACK)
     circles(w, 196, 149, 7, 0)
+    w.line("186 150 190 142 202 139", 2, 0.013)
     w.put("176 182 226 190 214 210 169 202", BLACK)
     w.put("183 196 184 207 161 215 207 220 203 200", BLACK)
-    for x in (202, 237, 275, 327, 379, 420):
-        y = deck(x) - 21
-        r = 24 if 260 < x < 393 else 15
-        for ratio, dark in ((1, BLACK), (0.85, GREY), (0.74, BLACK), (0.23, SMOKE)):
-            circles(w, x, y, r * ratio, dark)
-        for theta in np.arange(0, 6, 0.75):
-            w.line([(x, y), (x + r * cos(theta), y + r * sin(theta))], 1.2, SMOKE)
-    w.line("234 208 267 212 320 224 384 221", 6, 0)
-    w.line("226 209 284 220 376 225", 3, DARK)
-    w.put("437 184 491 191 526 197 527 244 437 231", BLACK)
+    w.line("174 185 187 186 199 190", 5, 0.027)
+    for x, r in ((202, 13), (233, 14), (274, 24), (326, 23), (379, 22), (419, 13)):
+        wheel(w, x, deck(x) - 3 - r, r)
+    w.line("231 208 246 206 264 211 276 213", 5, 0.007)
+    w.line("278 214 292 216 324 221", 6, 0.014)
+    w.line("327 221 357 220 379 223 396 219", 5, 0.033)
+    w.put("437 184 468 190 501 193 526 197 524 240 437 231", DARK)
     for _ in range(65):
         circles(
             w, w.rng.uniform(448, 520), w.rng.normal(188, 4), w.rng.uniform(1, 6), DARK
         )
-    w.line("449 194 522 204", 3, GREY)
+    w.line("449 194 461 194 475 199", 3, 0.014)
+    w.line("489 198 496 201 522 204", 3, 0.032)
     for x in (460, 507):
-        circles(w, x, deck(x) - 11, 11, BLACK)
-    for x, d in ((532, 166), (708, 145), (861, 116)):
-        h = 92 * d / 166
-        y = deck(x)
-        w.put(
+        wheel(w, x, deck(x) - 14, 11)
+
+
+def passenger(w, point, sweep, scale, index, u, span, foot, head):
+    rng = w.rng
+    if head and isinstance(head, float):
+        a = u + span * head
+        b = foot - rng.uniform(6, 14)
+        r = rng.uniform(2.5, 4.3)
+        tilt = 1 if head < 0.5 else -1
+        # A profile above the coat. Keep a little light under the chin.
+        b = min(b, foot - 10 + index % 3)
+        cx, cy = point(a, b)
+        circles(w, cx, cy, r * scale, DARK)
+        sweep([(a - tilt, b), (a + tilt, b + 5), (a + 3 * tilt, foot + 1)], 5, DARK)
+        sweep([(a - 5, foot), (a + tilt, foot - 4), (a + 6, foot)], 7, DARK)
+        if index == 3:
+            sweep([(a - 5, b - 2), (a + 2, b - 4), (a + 4, b - 4)], 3, BLACK)
+    elif head == "book":
+        # A reader with a book just above the sill.
+        cx, cy = point(u + 3, foot - 12)
+        circles(w, cx, cy, 3.5, DARK)
+        sweep([(u, foot - 14), (u + 3, foot - 7), (u, foot)], 7, DARK)
+        sweep([(u, foot - 1), (u + 9, foot - 3), (u + 12, foot - 8)], 4, 0.22)
+    elif head == "elbow":
+        cx, cy = point(u + 7, foot - 15)
+        circles(w, cx, cy, 2.9, DARK)
+        sweep([(u + 9, foot - 14), (u + 8, foot - 6), (u + 14, foot)], 7, BLACK)
+        sweep([(u + 9, foot - 7), (u + 2, foot - 2)], 3, DARK)
+
+
+def carriage(w, x, y, scale, windows):
+    """Shutter, open sash, curtain or a head against the light."""
+    rng = w.rng
+
+    def point(u, v):
+        return x + u * scale, y + (v + 0.15 * u) * scale
+
+    def sweep(p, width, ink):
+        w.line(list(starmap(point, p)), width * scale, ink)
+
+    def shape(p, ink):
+        w.put(list(starmap(point, p)), ink)
+
+    shape(
+        [
+            (2, 77),
+            (1, 34),
+            (-2, 5),
+            (23, 2),
+            (93, 0),
+            (163, 2),
+            (165, 31),
+            (162, 74),
+            (144, 79),
+            (40, 81),
+        ],
+        0.239,
+    )
+    sweep([(-6, 4), (19, -2), (41, -2), (96, -3), (154, 0), (171, 3)], 16, 0.56)
+    sweep([(8, 5), (23, 5), (64, 6)], 3, 0.041)
+    sweep([(56, 7), (114, 4), (159, 6)], 5, 0.098)
+    for index, (u, span, top, light, head) in enumerate(windows):
+        foot = rng.uniform(42, 50)
+        shape(
             [
-                (x, y - 11),
-                (x, y - h),
-                (x + d, y + 0.127 * d - 0.93 * h),
-                (x + d, y + 0.127 * d - 10),
+                (u, top),
+                (u + span * 0.37, top - 1),
+                (u + span, top + 1),
+                (u + span - 1, foot - 5),
+                (u + span + 1, foot),
+                (u + 0.36 * span, foot - 1),
+                (u - 1, foot + 1),
+                (u + 1, foot - 9),
             ],
-            DARK,
+            light,
         )
-        w.line(
-            [
-                (x - 5, y - h),
-                (x + 12, y - h - 6),
-                (x + d + 7, y + 0.127 * d - 0.93 * h),
-            ],
-            13,
-            BLACK,
+        sweep([(u - 3, top), (u + 2, top + 1), (u + span + 2, top - 2)], 5, 0.41)
+        sweep(
+            [(u - 1, foot + 2), (u + 3, foot + 4), (u + span + 3, foot + 2)], 3, 0.037
         )
-        for n in range(7):
-            a = x + (n + 0.4) * d / 7
-            b = a + 0.078 * d
-            top = deck(a) - h * 0.77
-            lit = w.rng.choice([0, 0, 0.008, 0.022, 0.04, 0.12])
-            w.put(
-                [(a, top), (b, top + 2), (b, top + h * 0.28), (a, top + h * 0.28)], lit
+        passenger(w, point, sweep, scale, index, u, span, foot, head)
+        if top > 20:
+            sweep(
+                [(u + 1, top - 4), (u + span * 0.4, top - 7), (u + span, top - 8)],
+                4,
+                0.061,
             )
-            w.line([(a - 2, top), (b + 4, top + 2)], 3, BLACK)
-            w.line([(a, top + h * 0.12), (b, top + h * 0.12 + 1)], 1.1, SMOKE)
-            if w.rng.random() < 0.6:
-                # Shadowed heads and raised blinds interrupt the rhythm of the windows.
-                mid = a + (b - a) * w.rng.uniform(0.3, 0.7)
-                yy = top + h * w.rng.uniform(0.13, 0.21)
-                circles(w, mid, yy, w.rng.uniform(2, 4), DARK)
-                w.line(
-                    [
-                        (mid - 4, top + h * 0.27),
-                        (mid, yy + 4),
-                        (mid + 4, top + h * 0.29),
-                    ],
-                    7,
-                    DARK,
-                )
-            if w.rng.random() < 0.46:
-                w.line(
-                    [(a, top + 3), (b, top + 4)],
-                    w.rng.uniform(3, 8),
-                    DARK,
-                    profile=(1, 1),
-                )
-            circles(w, a, deck(a) - 10, 10, BLACK)
-        for j in (0.42, 0.22, 0.17):
-            w.line([(x, deck(x) - h * j), (x + d, deck(x + d) - h * j)], 2, GREY)
+        else:
+            sweep(
+                [(u + 2, top - 2), (u + 6, top + 6), (u + span + 1, top + 9)], 4, 0.042
+            )
+    for a, focus, b in ((3, 21, 42), (36, 52, 75), (83, 89, 114), (129, 157, 167)):
+        h = rng.uniform(54, 57)
+        sweep(
+            [(a, h), (focus, h + rng.uniform(-3, 1)), (b, h)],
+            rng.uniform(1.1, 4),
+            rng.uniform(0.005, 0.056),
+        )
+        sweep(
+            [(a, 72), (focus, 70), (b, 73)],
+            rng.uniform(2, 4),
+            rng.uniform(0.024, 0.095),
+        )
+    for _ in range(37):
+        a = rng.uniform(0, 161)
+        b = rng.choice([rng.uniform(57, 78), rng.uniform(3, 12)])
+        sweep(
+            [(a, b), (a + 5, b - 1), (a + rng.uniform(7, 25), b + 1)],
+            rng.uniform(0.7, 2.4),
+            rng.choice([0.044, 0.091, BLACK]),
+        )
+    for u in (15, 36, 128, 146):
+        axle, floor = point(u, 76)
+        radius = 10 * scale
+        hub = deck(axle) - 3 - radius
+        w.line([(axle - 3, floor - 4), (axle, hub + 3)], 12 * scale, DARK)
+        circles(w, axle, hub, radius, 0.32)
+    for u in (15, 113):
+        sweep([(u - 8, -4), (u, -7), (u + 7, -5)], 8, DARK)
+
+
+def train(w):
+    engine(w)
+    carriage(
+        w,
+        531,
+        171,
+        1,
+        (
+            (9, 13, 16, 0.002, 0),
+            (32, 15, 21, 0.014, 0.68),
+            (56, 12, 14, 0.081, 0),
+            (79, 18, 18, 0.004, 0.39),
+            (104, 13, 23, 0.012, "book"),
+            (128, 15, 15, 0.009, 0.62),
+            (150, 10, 20, 0.048, 0.39),
+        ),
+    )
+    carriage(
+        w,
+        707,
+        199,
+        0.87,
+        (
+            (8, 16, 18, 0.023, 0.54),
+            (32, 17, 15, 0.009, 0),
+            (55, 14, 19, 0.003, 0),
+            (76, 15, 28, 0.088, 0),
+            (105, 18, 17, 0.014, 0.38),
+            (130, 10, 19, 0.042, 0.8),
+            (147, 14, 16, 0.024, 0),
+        ),
+    )
+    carriage(
+        w,
+        857,
+        222,
+        0.73,
+        (
+            (8, 13, 18, 0.007, 0),
+            (31, 18, 15, 0.029, 0.36),
+            (53, 14, 16, 0.013, "elbow"),
+            (76, 12, 24, 0.022, 0),
+            (106, 17, 19, 0.016, 0.68),
+        ),
+    )
+    # Buffers compress on the grade. Leave the couplings in shadow.
+    for start, end, y in ((517, 540, 235), (687, 715, 257), (843, 864, 276)):
+        w.line([(start, y), (end - 9, y + 3), (end, y + 2)], 6, BLACK)
+        w.line([(start + 8, y - 5), (start + 10, y + 7)], 5, DARK)
+        w.line([(end - 8, y - 2), (end - 10, y + 6)], 4, DARK)
 
 
 def pier(w, x, top, bottom, span):
@@ -173,69 +331,168 @@ def pier(w, x, top, bottom, span):
         )
 
 
-def span(w, left, right, depth, rise, dark):
-    # Parabolic ironwork and the web of diagonals between it and the deck.
-    def lower(t):
-        x = left + (right - left) * t
-        drop = 90 if left < 200 else 43
-        return x, deck(x) + depth - rise * 4 * t * (1 - t) - drop * t
+# Pull the nearest posts before the diagonal ties, pressing the point at
+# a bearing and trailing off as the hand rises towards the next one.
+POSTS = (
+    ("133 225 133 311 130 403 130 449", 10, "97456"),
+    ("168 228 165 248 163 335 163 406 159 419", 8, "798521"),
+    ("202 389 197 352 202 257 200 232", 7, "86624"),
+    ("248 239 245 284 243 340 244 361", 8, "89413"),
+    ("282 342 280 306 281 270 284 244", 6, "72674"),
+    ("322 247 318 296 319 331", 7, "6731"),
+    ("355 253 355 279 353 319", 5, "9630"),
+    ("396 314 393 292 393 259", 6, "5582"),
+    ("426 262 429 269 427 316", 5, "7591"),
+    ("462 324 463 298 460 264", 6, "83802"),
+    ("495 269 492 295 494 330", 6, "8724"),
+    ("524 339 526 307 524 273", 5, "7194"),
+    ("554 277 557 307 555 355", 6, "98402"),
+    ("589 375 586 355 587 303 584 280", 7, "68639"),
+    ("616 284 618 338 615 392", 6, "98823"),
+    ("644 418 644 407 642 333 645 288", 9, "86272"),
+    ("664 288 669 343 666 432", 12, "95956"),
+)
 
-    def upper(t):
-        x, _ = lower(t)
-        return x, deck(x) + 16
+TIES = (
+    ("129 228 139 265 153 357 164 422", 7, "658510"),
+    ("163 235 176 275 197 359 203 392", 7, "856783"),
+    ("246 354 234 330 208 249 199 234", 6, "58620"),
+    ("243 241 253 257 267 302 283 344", 7, "94453"),
+    ("280 247 298 275 322 328", 6, "78350"),
+    ("355 315 334 270 315 252", 7, "8662"),
+    ("354 252 376 280 394 318", 5, "9381"),
+    ("395 257 405 280 430 317", 6, "8953"),
+    ("427 265 445 287 464 323", 6, "62540"),
+    ("464 321 480 302 495 268", 6, "8364"),
+    ("495 328 512 309 524 275", 6, "6731"),
+    ("555 280 549 298 521 340", 8, "69435"),
+    ("554 353 573 320 589 281", 7, "98373"),
+    ("615 286 601 331 585 378", 6, "84350"),
+    ("616 390 622 360 643 291", 6, "65721"),
+    ("667 299 660 355 646 416", 7, "67595"),
+)
 
-    steps = 14 if left > 200 else 19
-    for j in range(steps):
-        a, b = j / steps, (j + 1) / steps
-        thick = w.rng.uniform(2, 6)
-        w.line([upper(a), lower(a)], thick, dark, profile=(1, 0.7, 1))
-        w.line([upper(a), lower(b)], 3, dark, profile=(1, 0.72, 0.9))
-        w.line([lower(a), upper(b)], 2.5, dark, profile=(1, 0.7, 0.8))
-        x, y = lower(a)
-        w.line([(x - 6, y - 4), (x + 7, y + 2)], 8, dark)
-    p = np.array([lower(t) for t in np.linspace(0, 1, 30)])
-    w.line(p, 13, dark, profile=(1, 0.5, 1))
-    w.line(p - [0, 17], 5, dark, profile=(1, 0.67, 1))
-    w.line(p + [11, 9], 5, dark, profile=(0.5, 1, 0.72))
-    for a, b in itertools.pairwise(p):
-        w.line([a - [0, 17], b], 2, dark)
+
+def girders(s):
+    """The far side is lost here and there. The near side carries the eye."""
+    # Across the water, quick flicks with the tip of a nearly spent round.
+    for p in (
+        "718 396 716 340 719 296",
+        "722 301 742 351 758 369",
+        "748 302 745 382",
+        "741 381 753 355 766 308",
+        "771 306 775 364",
+        "803 352 787 329 768 303",
+        "799 352 805 309",
+        "806 310 819 324 833 344",
+        "833 314 828 346",
+        "857 340 858 316",
+        "856 321 867 326 881 345",
+        "884 320 885 342",
+        "904 347 909 322",
+        "909 322 931 352",
+    ):
+        s(p, 5, 0.71, 0.196, "38642")
+    for p in (
+        "137 435 145 353 166 230",
+        "165 411 168 382 172 349",
+        "177 343 195 263 204 237",
+        "201 382 225 308 244 239",
+        "243 361 267 301 284 249",
+        "321 249 306 283 282 339",
+        "322 319 332 290 356 252",
+        "358 314 392 256",
+        "390 312 414 287 428 264",
+        "426 315 445 280 460 271",
+        "464 266 492 321",
+        "492 273 523 334",
+        "522 277 546 318",
+        "551 325 558 353",
+        "558 282 574 335 590 379",
+        "585 284 596 305 615 390",
+        "616 290 646 414",
+        "643 295 655 374 669 434",
+    ):
+        s(p, 4.7, 0.88, 0.174, "68720")
+    for path, width, pressure in POSTS:
+        s(path, width, 1.24, 0.249, pressure)
+    for path, width, pressure in TIES:
+        s(path, width, 1.81, 0.202, pressure)
+    # Two sweeps meet at the crown, with a second edge separating in the light.
+    s("111 465 181 400 252 354 336 321 390 316 445 317", 17, 1.4, 0.266, "69986741")
+    s("679 451 602 383 513 336 438 316 378 315", 15, 1.6, 0.247, "9896752")
+    s("139 450 197 401 252 366 319 338", 7, 2.1, 0.162, "39840")
+    s("282 340 324 327 374 320 445 321 509 337", 6, 1.7, 0.175, "048623")
+    s("661 440 596 388 557 363 484 333", 9, 0.83, 0.218, "77302")
+    s("115 442 175 388 237 345 286 324 351 305 415 302", 9, 1.3, 0.201, "657341")
+    s("317 311 391 299 461 306 546 335 603 371 689 435", 7, 1.8, 0.238, "1775768")
+    s("696 421 759 372 836 342 897 340 967 367", 13, 1.5, 0.221, "797964")
+    s("703 402 767 354 830 330 866 327 950 343", 6, 0.92, 0.236, "86527")
 
 
 def steel(w):
-    span(w, 104, 688, 265, 149, BLACK)
-    span(w, 688, 1055, 146, 89, DARK)
     pier(w, 104, deck(104) + 20, 514, 75)
     pier(w, 688, deck(688) + 14, 457, 47)
-    for x in np.arange(-3, 946, 18):
-        y = deck(x)
-        w.line([(x, y - 9), (x + 1, y + 24)], w.rng.uniform(1.3, 3.4), BLACK)
-    for y, size, dark in (
-        (-9, 2, BLACK),
-        (-3, 4, BLACK),
-        (7, 16, BLACK),
-        (17, 3, BLACK),
+    # Short wedges of darkness at the bearings. Leave interruptions where
+    # the light passes through the deck.
+    for x, y in (
+        (164, 417),
+        (201, 388),
+        (244, 361),
+        (282, 342),
+        (321, 327),
+        (355, 318),
+        (394, 315),
+        (429, 316),
+        (461, 320),
+        (493, 330),
+        (525, 341),
+        (556, 356),
+        (588, 375),
+        (616, 395),
+        (644, 417),
+        (719, 400),
+        (744, 381),
+        (773, 364),
     ):
-        w.line(
-            [(-20, deck(-20) + y), (965, deck(965) + y)],
-            size,
-            dark,
-            profile=(1, 0.88, 0.6),
-        )
-    for x in np.arange(0, 951, 12):
+        w.line([(x - 7, y + 3), (x, y - 2), (x + 7, y - 4)], w.rng.uniform(5, 13), DARK)
+    for x in range(4, 957, 16):
         y = deck(x)
-        w.line([(x, y + 12), (x + 6, y + 17), (x + 10, y + 8)], 2, SMOKE)
+        w.line(
+            [(x - 1, y - 7), (x, y + 3), (x + 2, y + w.rng.uniform(13, 25))],
+            w.rng.uniform(2, 7),
+            w.rng.uniform(0.08, 0.53),
+            profile=(0.16, 1, 0.51),
+        )
+    for path, width in (
+        ("135 225 179 235 258 242 293 248", 6),
+        ("306 252 378 258 422 263", 5),
+        ("425 265 472 268 535 277", 3),
+        ("544 283 606 289 682 298", 6),
+        ("709 301 723 301 792 308", 4),
+        ("806 314 874 322 944 330", 5),
+    ):
+        w.line(path, width, 0.26, profile=(0.73, 0.81, 0.1))
 
 
 def bridge_brush(s):
-    s("-12 202 302 241 751 301 952 327", 14, 0.73, 0.26, "7897895")
-    s("118 456 193 389 306 337 421 327 551 354 672 447", 12, 0.7, 0.19, "9875879")
+    girders(s)
+    s("-12 200 181 223 304 242 457 259 542 274", 24, 1.06, 0.29, "98987856")
+    s("380 248 515 268 666 286 803 307 958 326", 19, 1.05, 0.276, "27689677")
+    s("25 206 162 222 292 237 362 245", 13, 0.94, 0.187, "66870")
+    s("159 212 306 233 421 244 541 261", 8, 1.62, 0.219, "07795")
+    s("314 244 476 260 568 278 668 290", 11, 1.16, 0.21, "62771")
+    s("552 263 676 282 829 299 957 318", 9, 1.25, 0.197, "75831")
     s("104 212 99 349 88 509", 38, 0.85, 0.19, "7978")
     s("87 217 74 433 72 503", 23, 0.46, 0.17, "9676")
     s("679 304 676 411 673 460", 18, 0.35, 0.21, "669")
-    s("180 188 304 205 451 225 526 235", 7, 0.82, 0.3, "68797")
+    s("177 191 294 208 418 224 482 232", 6, 0.63, 0.186, "68643")
     s("211 123 310 133 374 141", 7, 0.52, 0.21, "5889")
-    s("532 169 698 197", 10, 0.67, 0.25, "7897")
+    s("531 171 583 171 651 184 701 198", 10, 0.69, 0.22, "2893")
     s("534 235 682 255 856 281 970 293", 8, 0.57, 0.18, "7582")
+    s("162 209 234 218 351 234 447 242", 7, 1.12, 0.22, "639842")
+    s("387 237 473 249 568 261 684 277", 8, 1.22, 0.234, "16987")
+    s("641 273 754 285 834 294 957 309", 9, 1.16, 0.21, "34889")
 
 
 def boat(w):
@@ -421,6 +678,9 @@ def branches(w):
         for _ in range(128):
             x0 = rng.normal(x, 47)
             y0 = rng.normal(y, 31)
+            # At the crown let the reeds grow from the tree, clear of the sky.
+            if x < 100 and y0 < 200:
+                x0 = min(x0, 54)
             dx = rng.uniform(-28, 27)
             dy = rng.uniform(-28, 3)
             w.line(

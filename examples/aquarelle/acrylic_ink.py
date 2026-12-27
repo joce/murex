@@ -40,6 +40,49 @@ SAND = (0, 0.008, 0.03, 0.115, 0)
 PAPER = (0, 0, 0, 0, 0)
 
 
+def low_sun(w, x, y):
+    """Save the centre of the sun, let a few broken strokes cross its rim."""
+    # Drag colour across the thin cloud in the direction of the wind.
+    radius = np.hypot(x - 550, y - 209) + 5 * w.mottle[:381]
+    thin = np.clip((radius - 74) / 24, 0, 1)
+    thin = thin**2 * (3 - 2 * thin)
+    w.amount[:381] *= thin[:, :, None]
+    # Cloud lines. Their warm shadow in front of the sun gives way to a
+    # sliver of light just beyond it.
+    rng = np.random.default_rng(109)
+    for x0, y0, reach, breadth in (
+        (552, 151, 109, 6),
+        (581, 181, 124, 3),
+        (557, 240, 155, 9),
+        (573, 258, 92, 4),
+    ):
+        for _ in range(17):
+            start = x0 + rng.uniform(0, reach * 0.62)
+            end = start + rng.uniform(0.28, 0.97) * reach
+            offset = rng.normal(0, breadth * 0.44)
+            low = y0 - 0.086 * (start - x0) + offset
+            high = y0 - 0.086 * (end - x0) + offset
+            width = rng.uniform(0.5, breadth)
+            middle = (low + high) * 0.5 + rng.normal(0, 2)
+            w.line(
+                [(start, low), (start * 0.55 + end * 0.45, middle), (end, high)],
+                width,
+                PAPER,
+                rng.uniform(0.34, 0.91),
+            )
+            if start < 626:
+                w.line(
+                    [
+                        (start - 12, low + 2),
+                        (start + 13, middle + 4),
+                        (start + 44, middle + 3),
+                    ],
+                    width * 0.6,
+                    SAND,
+                    rng.uniform(0.03, 0.17),
+                )
+
+
 def sky(w):
     y, x = np.mgrid[:381, :940]
     glow = np.clip(np.hypot(x - 546, (y - 240) * 1.09) / 493, 0, 1)
@@ -50,7 +93,7 @@ def sky(w):
     w.amount[:381, :, 3] = 0.16 * (1 - glow) + 0.085 * clouds
     w.amount[:381, :, 2] = 0.015 * (1 - glow) + 0.018 * clouds
     # The sun, low and behind the two boats.
-    w.amount[:381][(x - 552) ** 2 + (y - 210) ** 2 < 87**2] = 0
+    low_sun(w, x, y)
     for x0, y0, length in (
         (168, 89, 181),
         (4, 142, 162),
@@ -203,19 +246,68 @@ def sea(w):
             )
 
 
-def lateen(w, x, y, scale, bright):
-    """Light on one face of the sail, deep folds where the ropes gather."""
+def distant_sail(w):
+    """A high yard, two seams and the cloth drawing tight at the clew."""
+    w.put(
+        "669 345 874 109 882 145 891 195 893 229 888 259 877 294 849 353 "
+        "817 346 783 341 730 338 702 339",
+        ORANGE,
+    )
+    # Late sun along the spar, amber shadow in the belly of the sail.
+    w.put("676 341 868 117 831 181 764 267 718 311", OCHRE)
+    w.put(
+        "682 341 740 294 811 215 858 152 874 112 880 187 876 238 861 286 "
+        "832 338 776 335 734 334 705 337",
+        RED,
+        0.87,
+    )
+    w.put(
+        "705 335 795 281 850 228 877 173 879 228 866 270 840 336 769 336", BRICK, 0.65
+    )
+    w.put("733 332 779 316 828 290 863 256 825 301 794 319", ORANGE, 0.88)
+    w.put(
+        "882 155 890 210 887 252 871 297 848 351 800 342 846 323 875 256 883 201",
+        RUST,
+        0.74,
+    )
+    w.line("735 273 765 301 764 339", w.rng.uniform(1, 2), BRICK, 0.54)
+    w.line("806 188 831 233 837 275 816 345", w.rng.uniform(1, 2.7), BRICK, 0.52)
+    # Pull the loaded brush towards the corner, gathering the cloth.
+    w.line("883 231 865 302 849 351", 7, BRICK, 0.82)
+    w.line("804 337 837 338 849 353", 5, ORANGE, 0.73)
+    w.line("866 292 837 328 809 336", 3, ORANGE)
+    w.line("844 355 813 344 756 339 693 340", 4, RUST, 0.64)
+    # Short glints of sunlight along the hem.
+    for _ in range(48):
+        x = w.rng.uniform(690, 856)
+        y = 345 - (x - 669) * 1.15 + w.rng.uniform(2, 12)
+        reach = w.rng.uniform(4, 17)
+        w.line([(x, y), (x + reach, y - reach * 1.19)], w.rng.uniform(1, 3), SAND, 0.44)
+    # The flag flies from the head of the yard. Lines finish on the rail.
+    w.line("657 358 743 256 810 181 883 98", 5, NAVY)
+    w.line("666 351 759 244 871 109", 2, BRICK)
+    w.line("764 216 756 286 743 397", 6, DARK)
+    w.line("766 224 754 350", 2, OCHRE)
+    w.line("764 219 721 298 683 397", 1.5, NAVY)
+    w.line("766 222 829 294 864 396", 1.8, NAVY)
+    w.line("674 339 694 397", 2, VIOLET)
+    w.line("879 104 899 244 907 384", 2, VIOLET)
+    w.line("849 349 848 395", 2, NAVY)
+    w.put("882 100 861 86 833 91 799 77 832 97 856 92 879 102", COBALT)
+    w.line("884 96 879 104 866 118", 4, NAVY)
+
+
+def lateen(w, x, y):
+    """Light on the near sail, deep folds where the ropes gather."""
 
     def pt(a, b):
-        if not bright:
-            return x + scale * (a - 0.24 * b + 45), y + scale * 1.04 * b
-        return x + a * scale, y + b * scale
+        return x + a, y + b
 
     def form(path, mix, strength: float = 1):
         w.put(list(starmap(pt, path)), mix, strength)
 
     def mark(path, width, mix, strength: float = 1):
-        w.line(list(starmap(pt, path)), scale * width, mix, strength)
+        w.line(list(starmap(pt, path)), width, mix, strength)
 
     form(
         [
@@ -231,7 +323,7 @@ def lateen(w, x, y, scale, bright):
             (153, 321),
             (70, 329),
         ],
-        ORANGE if bright else OCHRE,
+        ORANGE,
         0.88,
     )
     form(
@@ -249,16 +341,16 @@ def lateen(w, x, y, scale, bright):
             (145, 321),
             (73, 329),
         ],
-        RED if bright else SAND,
+        RED,
         0.84,
     )
     form(
         [(45, 317), (373, 73), (261, 192), (191, 253), (122, 294)],
-        SAND if bright else OCHRE,
+        SAND,
     )
     form(
         [(127, 302), (250, 242), (396, 105), (317, 202), (245, 257)],
-        BRICK if bright else SAND,
+        BRICK,
     )
     form(
         [
@@ -271,7 +363,7 @@ def lateen(w, x, y, scale, bright):
             (391, 233),
             (426, 137),
         ],
-        BRICK if bright else ORANGE,
+        BRICK,
     )
     form(
         [
@@ -285,33 +377,13 @@ def lateen(w, x, y, scale, bright):
             (459, 242),
             (480, 192),
         ],
-        RUST if bright else ORANGE,
+        RUST,
         0.79,
     )
     form(
         [(192, 312), (310, 278), (417, 218), (347, 275), (261, 308)],
-        RED if bright else OCHRE,
+        RED,
     )
-    if not bright:
-        form(
-            [
-                (74, 303),
-                (356, 102),
-                (458, 47),
-                (450, 183),
-                (421, 239),
-                (390, 323),
-                (247, 311),
-                (132, 319),
-            ],
-            ORANGE,
-        )
-        form(
-            [(129, 309), (341, 184), (426, 114), (426, 183), (376, 274), (291, 316)],
-            RED,
-            0.81,
-        )
-        form([(202, 318), (346, 270), (457, 210), (426, 350), (316, 329)], BRICK)
     # Seams span the loose part between yard and foot.
     for a in np.arange(0.15, 0.98, 0.063):
         start = 471 * a, 349 * (1 - a)
@@ -319,7 +391,7 @@ def lateen(w, x, y, scale, bright):
         mark(
             [start, (a * 484 + 21, 0.58 * start[1] + 0.42 * end[1]), end],
             w.rng.uniform(1, 3.8),
-            BRICK if bright else RUST,
+            BRICK,
             0.51,
         )
     for _ in range(45):
@@ -347,25 +419,8 @@ def lateen(w, x, y, scale, bright):
     mark([(1, 350), (-10, 412)], 4, NAVY)
     mark([(237, 153), (184, 310), (215, 423)], 2, VIOLET)
     mark([(284, 153), (308, 257), (324, 425)], 3, VIOLET)
-    if bright:
-        form(
-            [(489, -16), (458, -18), (415, -26), (374, -19), (419, -18), (463, -2)], RED
-        )
-        mark([(477, -11), (435, -23), (393, -24)], 3, ORANGE)
-    else:
-        form(
-            [
-                (489, -10),
-                (453, -35),
-                (409, -26),
-                (342, -47),
-                (414, -14),
-                (442, -19),
-                (478, -8),
-            ],
-            COBALT,
-        )
-        mark([(489, -17), (481, -6), (452, 17)], 6, NAVY)
+    form([(489, -16), (458, -18), (415, -26), (374, -19), (419, -18), (463, -2)], RED)
+    mark([(477, -11), (435, -23), (393, -24)], 3, ORANGE)
 
 
 def crew(w):
@@ -523,7 +578,7 @@ def main():
     ground.place(sheet.surface, 0.006, 0.76)
     sheet.surface.dry()
     s = sheet.stroke
-    s("760 317 838 277 899 175", 43, 2.2, 0.61, "57880", FIRE)
+    s("755 319 849 271 870 159", 39, 2.2, 0.61, "57880", FIRE)
     s("-18 375 129 387 312 396 543 386", 28, 0.56, 0.54, "687310")
     s("921 378 771 382 611 388", 19, 0.48, 0.67, "8750")
     s("550 132 424 243 223 307 107 374", 64, 0.26, 0.58, "178630", SIENNA)
@@ -532,8 +587,8 @@ def main():
     s("111 505 314 526 596 533", 31, 1.25, 0.21, "98740")
     s("608 551 463 562 190 566", 14, 0.91, 0.22, "18610", SIENNA)
     picture = Wash(SIZE, INKS, 109)
-    lateen(picture, 612, 155, 0.563, False)
-    lateen(picture, 94, 45, 1, True)
+    distant_sail(picture)
+    lateen(picture, 94, 45)
     crew(picture)
     hull(picture)
     spray(picture)

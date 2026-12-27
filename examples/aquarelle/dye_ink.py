@@ -13,7 +13,7 @@ from math import cos, sin
 import numpy as np
 from _ink_brush import Sketch, Wash
 
-from murex import papers
+from murex import filters, papers
 from murex.aquarelle import palette, tools
 
 SIZE = (940, 700)
@@ -58,11 +58,11 @@ def plumes(wash):
     for fin, n in (("back", 25), ("belly", 33), ("tail", 53)):
         section = np.array([ray(t, fin) for t in np.linspace(0, 1, 7 * n)])
         mix = (0.46, 0.325)
-        wash.put(np.vstack((section[:, -1], section[::-1, -3])), mix, 0.53)
+        wash.put(np.vstack((section[:, -1], section[::-1, -3])), mix, 0.21)
         for t in np.linspace(0.02, 0.98, n // 2):
             p = ray(t, fin)
-            width = wash.rng.uniform(13, 33)
-            wash.line(p[11:], width, mix, 0.96, profile=(0, 0.3, 0.89, 0.98, 0.6))
+            width = wash.rng.uniform(9, 32)
+            wash.line(p[11:], width, mix, 0.96, profile=(0, 0.3, 0.89, 0.98, 0.12))
             if wash.rng.random() < 0.35:
                 wash.line(p[15:] + (p[15:] - p[0]) * 0.027, 6, mix, 0.84)
     wash.line("168 417 182 477 220 538 280 569 310 610", 23, mix, 0.96)
@@ -146,7 +146,7 @@ def body(wash):
     # The head rises towards the light. Pale ribbon along the spine.
     wash.put(
         "66 328 99 314 173 261 251 233 346 235 434 263 481 280 510 290 519 303 "
-        " 527 317 517 344 504 360 442 379 320 418 206 433 148 418 104 395 75 358",
+        "527 317 517 344 504 360 442 379 320 418 206 433 148 418 104 395 75 358",
         (0.07, 0.49),
         curve=True,
     )
@@ -319,43 +319,66 @@ def tracery(w):
         w.line([(x - 7, y - 5), (x, y), (x - 8, y + 6)], rng.uniform(2, 5), DEEP, 0.49)
 
 
+def dampen(wash, scales, fringe):
+    """Wet beyond the tips with clear water so the running blue can fade.
+
+    At the tail root two thin charges meet. Carry the first between the
+    scales, then the second out into the folds. No frisket along this join.
+    """
+    y, x = np.mgrid[: SIZE[1], : SIZE[0]]
+    distance = np.hypot((x - 403) / 441, (y - 329) / 276)
+    moisture = np.clip(
+        0.73 + 0.41 * fringe.field(11) + 0.16 * fringe.field(36), 0.28, 1
+    )
+    contour = (scales.amount.sum(axis=2) > 0).astype(float)
+    overlap = filters.box_blur(filters.box_blur(contour, 9), 13)
+    root = np.exp(-(((x - 526) / 69) ** 2) - ((y - 326) / 71) ** 2)
+    wash.amount *= ((1 - 0.56 * root) * (1 - filters.smoothstep(0.08, 0.94, overlap)))[
+        :, :, None
+    ]
+    # Let small wedges of the warm colour cross into the tail.
+    for i in range(23):
+        t = (i + 0.27) / 23
+        p = ray(t, "tail")
+        wash.line(p[:10], fringe.rng.uniform(2, 9), (0.13, 0.068), 0.58)
+    join = filters.smoothstep(164, 258, x)
+    coverage = filters.smoothstep(0.23, 0.94, overlap)
+    scales.amount *= (1 - join * (1 - coverage) * (0.53 + 0.38 * root))[:, :, None]
+    scales.amount *= (1 - 0.46 * root)[:, :, None]
+    # Pigment stays in the folds. Water reaches past it in soft patches.
+    wet = (wash.amount.sum(axis=2) > 0).astype(float)
+    pool = filters.box_blur(filters.box_blur(wet, 15), 13)
+    dampness = np.clip(pool * 1.7, 0, 1) * (0.35 + 0.25 * moisture)
+    # Leave a wider damp margin around the isolated points too. A fine
+    # tip alone carries too little water to wet the paper on either side.
+    margin = filters.box_blur(filters.box_blur(filters.max_filter(wet, 24), 14), 15)
+    dampness = np.maximum(dampness, (0.23 + 0.12 * moisture) * margin)
+    depth = wet * (0.55 + (0.84 * moisture - 0.41) * np.clip(distance, 0, 1) ** 2)
+    return np.maximum(depth, dampness)
+
+
 def main():
     sheet = Sketch(SIZE, papers.XUAN.with_(color="#fcf7eb"), palette.DYE_BLACK, 13)
     fringe = Wash(SIZE, INKS, 128)
     plumes(fringe)
-    reserve = Wash(SIZE, [palette.DYE_RED], 2)
-    reserve.put(oval(140, 307, 5.3, 4.2), 1)
-    reserve.put(oval(151, 304, 2.1, 1.9), 1)
     wash = Wash(SIZE, INKS, 98)
     fins(wash)
-    # Keep the whole membrane damp. A wet outer band on dry rays would
-    # make a second hard tide line where the water stopped inside the fin.
     tips = np.clip(fringe.amount.sum(axis=2), 0, 1)
     wash.amount *= 1 - 0.67 * tips[:, :, None]
     wash.amount += fringe.amount
     streamers(wash)
-    y, x = np.mgrid[: SIZE[1], : SIZE[0]]
-    distance = np.hypot((x - 403) / 441, (y - 329) / 276)
-    membrane = wash.amount.sum(axis=2) > 0
-    moisture = np.clip(
-        0.78 + 0.35 * fringe.field(11) + 0.14 * fringe.field(36), 0.27, 1
-    )
-    depth = membrane * (0.55 + (0.84 * moisture - 0.41) * np.clip(distance, 0, 1) ** 2)
-    # Stop the running colour at the contour of the fish. Then glaze the
-    # scales and the delicate pectoral fin onto the dry sheet.
     scales = Wash(SIZE, INKS, 113)
     body(scales)
     face(scales)
     pectoral(scales)
     accents(scales, wash)
-    # Ease the charge where so many folds converge at the root of the tail.
-    root = np.exp(-(((x - 539) / 61) ** 2) - ((y - 324) / 76) ** 2)
-    wash.amount *= 1 - 0.48 * root[:, :, None]
-    tools.mask(sheet.surface, scales.amount.sum(axis=2) > 0)
-    sheet.surface.lay(0.052, where=depth)
-    wash.place(sheet.surface, 0.008, 0.77)
+    sheet.surface.lay(0.052, where=dampen(wash, scales, fringe))
+    wash.place(sheet.surface, 0.008, 0.84)
     sheet.surface.dry()
-    tools.peel(sheet.surface)
+    # Reserve only the two glints on the eye.
+    reserve = Wash(SIZE, [palette.DYE_RED], 2)
+    reserve.put(oval(140, 307, 5.3, 4.2), 1)
+    reserve.put(oval(151, 304, 2.1, 1.9), 1)
     tools.mask(sheet.surface, reserve.amount[:, :, 0])
     tracery(scales)
     scales.place(sheet.surface, 0.008, 0.77)

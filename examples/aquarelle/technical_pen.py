@@ -347,41 +347,80 @@ def stems(p):
             703 + i,
             392,
         )
-    p.edge(
-        689,
-        397,
-        666,
-        366,
-        647,
-        318,
-        661,
-        295,
-        684,
-        277,
-        708,
-        287,
-        721,
-        305,
-        718,
-        348,
-        709,
-        397,
-    )
-    p.edge(659, 297, 674, 285, 699, 308, 709, 348, 709, 395)
-    for i in range(21):
-        t = i / 21
-        p.fine(
-            677 + 13 * t, 284, 655 + 61 * t, 318, 665 + 53 * t, 356, 692 + 16 * t, 396
-        )
-    for _ in range(35):
-        t = p.rng.uniform(0, 2 * math.pi)
-        x = 684 + 35 * math.cos(t)
-        y = 330 + 48 * math.sin(t)
-        p.fine(x, y, x + 11 * math.cos(t), y + 13 * math.sin(t))
+    bud(p)
     for _ in range(26):
         y = p.rng.uniform(478, 657)
         x = 385 + (y - 478) * 0.26
         p.fine(x, y, x + 15, y + 7)
+
+
+def bud(p):
+    """A downy bud. Let light fall across the two folded sepals."""
+    rim = arc(
+        690,
+        397,
+        667,
+        365,
+        648,
+        325,
+        650,
+        308,
+        664,
+        293,
+        680,
+        278,
+        693,
+        278,
+        712,
+        292,
+        721,
+        312,
+        718,
+        353,
+        713,
+        375,
+        709,
+        396,
+    )
+    p.bold.stroke(rim)
+    p.edge(
+        660, 297, 672, 290, 685, 291, 698, 310, 706, 327, 708, 352, 705, 382, 698, 395
+    )
+    p.fine(683, 290, 682, 285, 687, 277)
+    p.fine(685, 291, 699, 299, 714, 330, 714, 351)
+    p.fine(692, 281, 704, 290, 710, 299)
+    p.fine(654, 311, 656, 334, 664, 349)
+    p.fine(662, 337, 667, 349, 678, 361)
+    p.fine(667, 304, 675, 296, 682, 294)
+    p.fine(674, 327, 681, 346, 692, 355)
+    p.fine(684, 310, 690, 316, 694, 330)
+    p.fine(697, 321, 701, 342, 700, 352)
+    p.fine(702, 369, 699, 376, 693, 379)
+    p.edge(673, 374, 690, 389, 696, 394, 707, 396)
+    # Short curving hatching under the heavy side, broken by reflected light.
+    rng = Random(909)
+    for i in range(11):
+        x = 663 + i * 3.7
+        y = 358 + 0.69 * (x - 663) + rng.uniform(-17, 3)
+        p.fine(x, y, x + 3, y + 8, 694 + i * 0.86, 396 - rng.uniform(0, 8))
+    for i in range(6):
+        x = 706 + i * 2.1
+        y = rng.uniform(341, 365) - i * 2
+        p.fine(x, y, x + 0.8, y + 8, 702 + i * 1.24, 393 - rng.uniform(0, 11))
+    for _ in range(99):
+        x = rng.uniform(652, 719)
+        y = rng.uniform(281, 382)
+        if ((x - 685 - 0.19 * (y - 319)) / 33) ** 2 + ((y - 323) / 51) ** 2 > 1:
+            continue
+        if 667 < x < 694 and 305 < y < 340:
+            continue
+        p.fine(x, y, x + rng.uniform(-0.6, 1.3), y + rng.uniform(0.3, 2.5))
+    # Plant each bristle on the contour, leaning a little toward the tip.
+    for _ in range(35):
+        x, y = rim[int(p.rng.random() * len(rim))]
+        dx, dy = x - 687, y - 350
+        k = rng.uniform(4, 13) / math.hypot(dx, dy)
+        p.fine(x, y, x + k * dx, y + k * dy - rng.uniform(1, 5))
 
 
 def leaf(p, x, y, dx, dy, w):

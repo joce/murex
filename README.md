@@ -116,7 +116,7 @@ gallery, follow the link in each caption to see how the picture was made.
 <td><img src="examples/aquarelle/output/acrylic_ink.png" alt="Two boats with burnt-orange sails off a sunlit Mediterranean town"></td>
 </tr>
 <tr>
-<td><em><a href="examples/aquarelle/india_ink.py">India ink</a> keeps the bridge trusses sharp under a pale wash.</em></td>
+<td><em><a href="examples/aquarelle/india_ink.py">India ink</a> holds its edge under a pale wash that crosses the bridge and train.</em></td>
 <td><em><a href="examples/aquarelle/acrylic_ink.py">Acrylic ink</a> lets the town show through the sails, then hides the water under the dark hulls.</em></td>
 </tr>
 <tr>
@@ -128,11 +128,11 @@ gallery, follow the link in each caption to see how the picture was made.
 <td><em><a href="examples/aquarelle/technical_pen.py">Fineliner and technical pen</a> give the petals a firm outline and fine, closely hatched shadows.</em></td>
 </tr>
 <tr>
-<td><img src="examples/aquarelle/output/alcohol_marker.png" alt="A red sports car seen low from the front, light glinting on the bonnet"></td>
+<td><img src="examples/aquarelle/output/alcohol_marker.png" alt="A red number 17 racing coupe with wire wheels and a streak of light on the front wing"></td>
 <td><img src="examples/aquarelle/output/fountain_pen.png" alt="Two walkers approach a Tuscan church between tall cypresses"></td>
 </tr>
 <tr>
-<td><em><a href="examples/aquarelle/alcohol_marker.py">Alcohol marker</a> colours blend on the bodywork. A clear blender pushes dye aside for the highlights.</em></td>
+<td><em><a href="examples/aquarelle/alcohol_marker.py">Alcohol marker</a> colours blend on the bodywork. A clear blender pushes dye aside along the front wing.</em></td>
 <td><em><a href="examples/aquarelle/fountain_pen.py">Fountain pen</a> lines darken as the nib slows at each turn.</em></td>
 </tr>
 <tr>
@@ -148,7 +148,7 @@ gallery, follow the link in each caption to see how the picture was made.
 <td><img src="examples/aquarelle/output/gel_pen.png" alt="Three luminous jellyfish trailing long filaments through deep blue water"></td>
 </tr>
 <tr>
-<td><em><a href="examples/aquarelle/gouache.py">White gouache</a> covers the dark water at the bow. Thinner strokes let the blue show through.</em></td>
+<td><em><a href="examples/aquarelle/gouache.py">White gouache</a> breaks into flecks of foam at the bow. Thinner strokes let the blue lake show through the reflections.</em></td>
 <td><em><a href="examples/aquarelle/gel_pen.py">Gel pen</a> lines stay bright across the changing blues of the water.</em></td>
 </tr>
 </table>
