@@ -30,7 +30,8 @@ one of its own:
   See the [watercolour study](#watercolour-study) for a painting in progress.
 
 Each example below comes from a script that places the marks. Murex
-simulates what the tools and the medium do with them.
+simulates what the tools and the medium do with them. In the Aquarelle
+gallery, follow the link in each caption to see how the picture was made.
 
 <table>
 <tr>
@@ -92,6 +93,63 @@ simulates what the tools and the medium do with them.
 <tr>
 <td><em>La grimpeuse</em>, aux trois crayons<em>: sanguine, black and white Conté on brown rag paper.</em></td>
 <td></td>
+</tr>
+<tr>
+<th colspan="2">Painted and drawn with <code>murex.aquarelle</code></th>
+</tr>
+<tr>
+<td colspan="2"><img src="examples/aquarelle/output/water_based_marker.png" alt="Scarlet macaw in profile with a pale hooked bill and blue and gold wing feathers"></td>
+</tr>
+<tr>
+<td colspan="2"><em><a href="examples/aquarelle/water_based_marker.py">Water-based marker</a> strokes blend on the wet crown. Violet deepens the shadows across dry feathers.</em></td>
+</tr>
+<tr>
+<td><img src="examples/aquarelle/output/sumi.png" alt="A grey heron watches the water beside two seed heads"></td>
+<td><img src="examples/aquarelle/output/dye_ink.png" alt="A red and blue fighting fish spreads its long, ruffled fins"></td>
+</tr>
+<tr>
+<td><em><a href="examples/aquarelle/sumi.py">Sumi</a> spreads softly at the shoulder. A drier brush picks out the wing feathers.</em></td>
+<td><em><a href="examples/aquarelle/dye_ink.py">Dye ink</a> separates on absorbent paper as blue travels beyond the red.</em></td>
+</tr>
+<tr>
+<td><img src="examples/aquarelle/output/india_ink.png" alt="A steam train crosses a high steel bridge above a river"></td>
+<td><img src="examples/aquarelle/output/acrylic_ink.png" alt="Two boats with burnt-orange sails off a sunlit Mediterranean town"></td>
+</tr>
+<tr>
+<td><em><a href="examples/aquarelle/india_ink.py">India ink</a> keeps the bridge trusses sharp under a pale wash.</em></td>
+<td><em><a href="examples/aquarelle/acrylic_ink.py">Acrylic ink</a> lets the town show through the sails, then hides the water under the dark hulls.</em></td>
+</tr>
+<tr>
+<td><img src="examples/aquarelle/output/brush_pen.png" alt="A tiger with amber eyes, black stripes and a white muzzle"></td>
+<td><img src="examples/aquarelle/output/technical_pen.png" alt="A bee approaches a poppy above its curved stem and unopened bud"></td>
+</tr>
+<tr>
+<td><em><a href="examples/aquarelle/brush_pen.py">Brush pen</a> strokes swell into stripes and taper away at the cheeks.</em></td>
+<td><em><a href="examples/aquarelle/technical_pen.py">Fineliner and technical pen</a> give the petals a firm outline and fine, closely hatched shadows.</em></td>
+</tr>
+<tr>
+<td><img src="examples/aquarelle/output/alcohol_marker.png" alt="A red sports car seen low from the front, light glinting on the bonnet"></td>
+<td><img src="examples/aquarelle/output/fountain_pen.png" alt="Two walkers approach a Tuscan church between tall cypresses"></td>
+</tr>
+<tr>
+<td><em><a href="examples/aquarelle/alcohol_marker.py">Alcohol marker</a> colours blend on the bodywork. A clear blender pushes dye aside for the highlights.</em></td>
+<td><em><a href="examples/aquarelle/fountain_pen.py">Fountain pen</a> lines darken as the nib slows at each turn.</em></td>
+</tr>
+<tr>
+<td><img src="examples/aquarelle/output/dip_pen.png" alt="A humpback breaches above turquoise waves in front of a red sun"></td>
+<td><img src="examples/aquarelle/output/rollerball.png" alt="A windmill with lattice sails beside a boathouse, reflected in blue water"></td>
+</tr>
+<tr>
+<td><em><a href="examples/aquarelle/dip_pen.py">Dip pen</a> tines part under pressure. Fine lines along the throat give way to broad strokes on the flippers.</em></td>
+<td><em><a href="examples/aquarelle/rollerball.py">Rollerball</a> lines stay fine along the spars. The dye feathers where the strokes cross in the reeds.</em></td>
+</tr>
+<tr>
+<td><img src="examples/aquarelle/output/gouache.png" alt="A steam ferry crosses a mountain lake at dusk, its lit windows reflected in the water"></td>
+<td><img src="examples/aquarelle/output/gel_pen.png" alt="Three luminous jellyfish trailing long filaments through deep blue water"></td>
+</tr>
+<tr>
+<td><em><a href="examples/aquarelle/gouache.py">White gouache</a> covers the dark water at the bow. Thinner strokes let the blue show through.</em></td>
+<td><em><a href="examples/aquarelle/gel_pen.py">Gel pen</a> lines stay bright across the changing blues of the water.</em></td>
 </tr>
 </table>
 
@@ -315,8 +373,9 @@ calculations that alters a picture is a breaking change, recorded in the
 
 The scripts in [fusain](examples/fusain), [huile](examples/huile) and
 [aquarelle](examples/aquarelle) write pictures to the `output/` folder
-beside them. Run them from the root of the repository. The Sargent study
-needs Pillow, included in the development dependencies.
+beside them. Run them from the root of the repository. Some Aquarelle
+examples use Pillow for wash masks and stencils. It's included in the
+development dependencies.
 
 ```bash
 python examples/fusain/quickstart.py      # the drawing above
@@ -325,6 +384,7 @@ python examples/huile/quickstart.py       # the painting above
 python examples/huile/demo.py             # huile's figures of brushes, knives, surfaces and the rest
 python examples/huile/bruegel_winter.py   # the winter village: 21,000 strokes, in about two minutes
 uv run python examples/aquarelle/ponte_panada.py  # the watercolour study above
+uv run python examples/aquarelle/water_based_marker.py  # the scarlet macaw
 ```
 
 ## What comes next
