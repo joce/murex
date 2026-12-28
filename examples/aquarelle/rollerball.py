@@ -13,10 +13,9 @@ from __future__ import annotations
 import math
 from random import Random
 
-import numpy as np
 from _pen_study import Hand, arc, board, save
 
-from murex.aquarelle import HeldPen, pens, tools
+from murex.aquarelle import HeldPen, pens
 
 HUB = (389, 282)
 ANGLES = [math.radians(32 + 90 * i) for i in range(4)]
@@ -54,20 +53,6 @@ class Drawing:
                 a + dx,
                 b + dy + self.rng.uniform(-jitter, jitter),
             )
-
-
-def sails(sheet):
-    """Reserve paper for the canvas, the wooden stocks and the hub."""
-    y, x = np.indices((660, 880))
-    dx, dy = x - HUB[0], y - HUB[1]
-    mask = (abs(dx) < 24) & (abs(dy) < 22) & (abs(dx) + abs(dy) < 33)
-    for a in ANGLES:
-        u = dx * math.cos(a) + dy * math.sin(a)
-        v = dy * math.cos(a) - dx * math.sin(a)
-        spar = (u > 0) & (u < 294) & (np.abs(v) < 7)
-        cloth = (u > 74) & (u < 292) & (v > -10) & (v < 51 + u * 0.038)
-        mask |= spar | cloth
-    tools.mask(sheet, mask)
 
 
 def axle(p):
@@ -150,133 +135,129 @@ def blade(p, a):
 
 
 def cap(p):
-    # A broken thatch comb over an iron ring. Sun on the right flank.
-    p.curve(
-        263,
-        303,
-        285,
-        280,
-        307,
-        245,
-        332,
-        237,
-        367,
-        212,
-        403,
-        204,
-        444,
-        212,
-        465,
-        224,
-        490,
-        248,
-        518,
-        263,
-        540,
-        298,
-    )
-    p.curve(276, 296, 297, 268, 322, 247, 346, 234, 396, 212, 455, 222, 493, 256)
-    p.curve(285, 293, 334, 258, 404, 235, 447, 226, 478, 238)
-    p(263, 296, 389, 309, 540, 292, 544, 303, 391, 321, 258, 308, 263, 296)
-    for i in range(5):
-        p(264, 296 + i * 2, 389, 310 + i * 2, 542, 293 + i * 2)
-    for i in range(31):
-        t = i / 31
-        x = 283 + 105 * t
-        y = 291 - 80 * math.sqrt(t) + p.rng.uniform(-2, 4)
-        p.curve(x + 17 * (1 - t), y, x - 3, 0.61 * y + 117, x - 4, 297 + 10 * t)
-    p.curve(401, 207, 423, 224, 440, 264, 444, 303)
-    for i in range(15):
-        t = i / 15
-        y = 222 + 48 * t + p.rng.uniform(-6, 5)
-        p.curve(435 + 70 * t, y, 449 + 62 * t, 267 + 12 * t, 455 + 65 * t, 302 - 10 * t)
-    for _ in range(36):
-        x = p.rng.uniform(295, 480)
-        y = p.rng.uniform(264, 293)
-        p(x, y, x + 11, y + 4, x + 18, y + 1)
-    p(392, 207, 391, 151, 372, 148, 344, 145, 357, 162, 379, 163, 393, 168)
+    """Work around the four stocks, leaving light between the battens."""
+    p.curve(260, 307, 287, 273, 308, 246, 320, 242)
+    p.curve(348, 225, 367, 212, 403, 204, 424, 208)
+    p.curve(480, 238, 514, 263, 542, 299)
+    p.curve(275, 295, 300, 265, 319, 252)
+    p.curve(346, 232, 391, 213, 421, 216)
+    p(395, 208, 392, 154, 369, 147, 344, 144, 355, 162, 377, 163, 393, 168)
     p.curve(391, 163, 375, 158, 363, 159, 352, 151)
-    p(314, 245, 302, 250, 289, 274, 268, 282, 260, 309)
+    # The thatch is darkest on the left. Stop just shy of the stocks.
+    r = p.rng.uniform
+    for i in range(27):
+        x = 274 + 3.4 * i + p.skip(-0.8, 0.8)
+        top = max(296 - 1.18 * (x - 270), 249 + (x - 319) * 0.62)
+        p.curve(x + 4, top + r(-2, 4), x, (top + 297) / 2, x - 5, 298 + r(-2, 3))
+    for i in range(16):
+        x = 349 + 3 * i + p.skip(-0.7, 0.9)
+        p(x, 222 - (x - 349) * 0.34, x - 3, 239, x - 3, 243 + (x - 349) * 0.32)
+    p.curve(357, 240, 379, 233, 413, 225)
+    for i in range(18):
+        t = i / 17
+        x = 439 + t * 78 + p.skip(-1.2, 1)
+        p.curve(
+            x,
+            230 + 49 * t + r(-6, 5),
+            x + 4,
+            270 + 17 * t,
+            x + 11,
+            302 - 7 * t + p.skip(-4, 4),
+        )
+    p(418, 269, 427, 292, 429, 296)
+    p(421, 263, 430, 289, 433, 302)
+    p(427, 257, 439, 284, 442, 304)
+    p(431, 247, 445, 286, 448, 305)
+    p(436, 246, 447, 273, 456, 301)
+    p(434, 269, 447, 274, 459, 273, 469, 279)
+    for i in range(6):
+        p(261, 296 + 2 * i, 310, 302 + 2 * i, 363 - i, 306 + i * 2)
+        p(388, 311 + 2 * i, 412 + i * 2, 309 + 1.7 * i)
+        p(448 + i * 2.9, 306 + 2 * i, 540, 292 + 2 * i)
 
 
 def gallery(p):
-    # Timber gallery, with braces let into the masonry.
+    """Lift and resume each long rail on either side of the sails."""
+
     def rail(x):
         return 392 - 0.118 * abs(x - 368)
 
     for d in (0, 14, 33, 36, 40, 43):
-        p(
-            191,
-            rail(191) + d,
-            297,
-            rail(297) + d,
-            366,
-            rail(366) + d,
-            512,
-            rail(512) + d,
-            611,
-            rail(611) + d,
-        )
-    for x in range(194, 613, 13):
+        x = 258 - d * 0.69
+        p(191, rail(191) + d, x, rail(x) + d)
+        a, b = 336 - d * 0.57, 454 + d * 1.32
+        p(a, rail(a) + d, 366, rail(366) + d, b, rail(b) + d)
+        p(543 + d * 1.27, 370 + d, 611, rail(611) + d)
+    for x in [195, 209, 222, *range(333, 451, 13), 573, 588, 601, 612]:
         y = rail(x)
-        p(x, y + 36, x + 1, y - 4, x + 3, y + 22)
-    for i in range(10):
-        x = 199 + 40 * i
-        dx = 37 if i < 4 else -38
+        p(x, y + (19 if x > 550 else 36), x + 1, y - 3, x + 3, y + 22)
+    p(229, 374, 230, 396)
+    p(241, 374, 243, 388)
+    p(321, 406, 320, 427)
+    p(457, 385, 459, 416)
+    p(470, 398, 473, 416)
+    p(487, 406, 490, 417)
+    p(559, 366, 558, 383)
+    for x in (310, 348, 393, 435, 478, 515):
+        dx = 25 if x < 366 else -32
         y = rail(x) + 44
-        p(x, y, x + dx * 0.5, y + 19, x + dx, y + 39, x + dx, y + 34, x + 6, y)
-    p(192, 373, 194, 410, 246, 417)
-    p(607, 364, 608, 410, 587, 417)
-    p(606, 366, 609, 410, 565, 416, 551, 424)
+        p(x, y, x + dx, y + 31, x + dx, y + 25, x + 7, y)
+    p(192, 373, 194, 410, 221, 415)
+    p(607, 364, 608, 403, 596, 401)
 
 
 def tower(p):
     cap(p)
-    p(274, 309, 262, 392, 237, 534, 362, 542, 547, 530, 521, 306)
+    p(274, 309, 267, 355)
+    p(282, 311, 275, 345)
     p(391, 323, 383, 409, 361, 540)
-    p(531, 304, 547, 408, 563, 530, 546, 531)
-    p(282, 310, 272, 392, 246, 531)
-    # The same pitch of hatch above and below the open gallery.
-    for i in range(22):
-        x = 285 + i * 4.7
-        p(x, 315 + i * 0.22, x - 12, 373 + i * 0.43)
-        p(
-            x - 21,
-            433 + p.rng.uniform(-3, 4),
-            x - 25,
-            472,
-            x - 32,
-            525 + p.rng.uniform(-4, 7),
+    p(266, 498, 254, 536, 362, 542, 547, 530, 537, 447)
+    p(531, 305, 542, 360)
+    p(521, 309, 529, 351)
+    p(550, 455, 563, 530, 546, 531)
+    # Sloping ends of the hatch follow the pitch of the lower left stock.
+    for i in range(17):
+        x = 286 + i * 4.5
+        p(x, 314 + i * 0.44, x - 5, 347 - i * 1.45)
+    for i in range(14):
+        x = 330 + i * 4.2
+        p(x + 4, max(322, 390 - i * 6.4), x, 387)
+    for i in range(21):
+        x = 259 + i * 5 + p.skip(-0.65, 0.95)
+        y = max(435, 516 - i * 8) + p.rng.uniform(-2, 4)
+        p.curve(
+            x + (529 - y) * 0.16,
+            y,
+            x + (529 - y) * p.skip(0.058, 0.102),
+            (529 + y) / 2,
+            x,
+            529 + p.rng.uniform(-4, 7),
         )
-    p.hatch(534, 311, 26, 214, 10, -3, 4)
-    p.hatch(394, 323, 2, 18, 126, -13, 24)
-    for _ in range(39):
-        x = p.rng.uniform(397, 495)
-        y = p.rng.uniform(331, 522)
-        if 394 < y < 487 or 452 < x < 486:
-            continue
-        p(x, y, x + 13, y - 2, x + 15, y - 8, x + 24, y - 8)
+    p.hatch(532, 311, 5, 43, 10, -3, 4)
+    p.hatch(395, 324, 2, 16, 43, -3, 10)
+    p.hatch(483, 311, 2, 16, 38, -4, 9)
     p(404, 537, 412, 456, 450, 453, 448, 534)
     p.hatch(416, 457, -7, 78, 30, -2, 14)
     p(412, 457, 407, 449, 455, 446, 458, 452, 405, 456)
     p(451, 533, 462, 531, 463, 497)
     p(262, 522, 307, 527, 351, 531, 403, 528)
     p(454, 522, 504, 517, 551, 517)
-    for x, y in ((419, 353), (485, 477)):
-        p(x - 1, y, x + 23, y - 3, x + 25, y + 24, x - 3, y + 27, x - 1, y)
-        p(x + 11, y, x + 11, y + 26)
-        p(x, y + 12, x + 25, y + 10)
-        p.hatch(x + 1, y + 3, -2, 18, 8, 0, 4)
-        p(x - 7, y + 29, x + 6, y + 31, x + 32, y + 26)
-        p(x - 6, y - 3, x + 12, y - 6, x + 28, y - 5)
+    p(418, 370, 418, 350, 431, 348)
+    p.hatch(421, 352, -2, 12, 6, 0, 3)
+    p(484, 477, 508, 474, 510, 501, 482, 504, 484, 477)
+    p(496, 477, 496, 503)
+    p(485, 489, 510, 487)
+    p.hatch(486, 480, -2, 18, 8, 0, 4)
+    p(478, 506, 491, 508, 517, 503)
+    p(479, 474, 497, 471, 513, 472)
     gallery(p)
 
 
 def weather(p):
     # Ragged cumulus building behind the mill.
     p.curve(
-        518,
-        183,
+        543,
+        173,
         564,
         153,
         608,
@@ -319,8 +300,8 @@ def weather(p):
     p.curve(688, 204, 697, 215, 707, 199)
     p.curve(733, 181, 740, 178, 748, 179, 759, 172, 771, 173)
     p.curve(792, 190, 800, 186, 806, 182, 817, 185, 826, 184)
-    bank(p, -22, 242)
-    bank(p, 558, 899)
+    bank(p, -22, 178)
+    bank(p, 633, 899)
     for x, h in [(42, 55), (63, 117), (99, 83), (125, 52)]:
         p.curve(x + 23, 462, x + 14, 434, x + 7, 446 - h * 0.47, x, 434 - h)
         for _ in range(14):
@@ -344,16 +325,33 @@ def weather(p):
 
 def bank(p, left, right):
     # Flat reed beds with a low stone wall, cleats and posts along the bank.
-    for i in range(7):
+    # Follow the falling sail on the near bank. On the far bank, the
+    # lifted sail lets the last few ripples run right up to the mill.
+    if left < 0:
+        starts = (left,) * 7
+        stops = (211, 204, 186, 197, 173, 184, 179)
+        p(133, 449, 159, 451, 168, 448, 206, 446)
+        p(151, 469, 172, 466, 177, 468, 188, 467)
+        p(144, 438, 182, 432, 210, 434, 217, 432)
+        p(142, 494, 162, 493, 185, 498)
+        p(163, 502, 180, 503, 196, 511)
+    else:
+        starts = (644, 623, 641, 615, 612, 602, 568)
+        stops = (right,) * 7
+        p(555, 495, 578, 490, 601, 492, 626, 486)
+        p(574, 503, 607, 498, 669, 501)
+        p(608, 479, 619, 474, 647, 474)
+        p(623, 459, 635, 462, 661, 456)
+    for i, (start, stop) in enumerate(zip(starts, stops, strict=True)):
         y = 440 + i * 8
         p.curve(
-            left,
+            start,
             y,
             left + 99,
             y + p.rng.uniform(-6, 6),
             right - 51,
             y - 6,
-            right,
+            stop,
             y - 4,
         )
     for _ in range(88):
@@ -361,10 +359,9 @@ def bank(p, left, right):
         y = p.rng.uniform(429, 493)
         u = p.rng.uniform(4, 25)
         p(x, y, x + 6, y - 2, x + 12, y + 2, x + u, y - 3)
-        if x < 181 or x > 632:
-            p(x + 13, y, x + 5, y - 8, x + 19, y - 4, x + 32, y - 6)
+        p(x + 13, y, x + 5, y - 8, x + 19, y - 4, x + 32, y - 6)
     for i in range(8):
-        x = left + 16 + i * 31
+        x = left + 16 + i * (25 if left < 0 else 31)
         y = p.rng.uniform(460, 482)
         p(x, y, x - 1, y - 18, x + 2, y - 22, x + 4, y)
     for _ in range(12):
@@ -465,7 +462,7 @@ def foreshore(p):
 
 def water(p):
     # A dyke, broken reflections and a foreground of windblown reeds.
-    p.curve(-30, 504, 141, 518, 236, 524)
+    p.curve(-30, 504, 141, 518, 208, 524)
     p.curve(558, 523, 678, 514, 740, 513, 861, 519, 932, 513)
     p.curve(-31, 532, 72, 538, 135, 537, 212, 542)
     p.curve(608, 538, 712, 538, 795, 534, 931, 536)
@@ -502,7 +499,6 @@ def water(p):
 def main():
     sheet = board(3.5, color="#f9f5e8", thickness=1.1)
     p = Drawing(sheet)
-    sails(sheet)
     weather(p)
     sheet.dry()
     p.pen.dip(load=0.48)
@@ -513,7 +509,6 @@ def main():
     p.pen.dip(load=0.46)
     water(p)
     sheet.dry()
-    tools.peel(sheet)
     p.pen.dip(load=0.77)
     for a in ANGLES:
         blade(p, a)

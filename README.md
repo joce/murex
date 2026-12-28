@@ -29,9 +29,10 @@ one of its own:
   of [a drawing in soluble pencil](docs/aquarelle/README.md#drawing-and-painting-together).
   See the [watercolour study](#watercolour-study) for a painting in progress.
 
-Each example below comes from a script that places the marks. Murex
-simulates what the tools and the medium do with them. In the Aquarelle
-gallery, follow the link in each caption to see how the picture was made.
+Each example below comes from a script. In the Aquarelle gallery, the
+scripts guide brushes, pens and markers across the paper. Murex determines
+where their colour lands and how it spreads. Each picture is the dry
+render from a single sheet. Follow the link in its caption to see the strokes.
 
 <table>
 <tr>

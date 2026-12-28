@@ -2,597 +2,760 @@
 
     uv run python examples/aquarelle/acrylic_ink.py
 
-Let the town and the sea dry first. Trail a blue shadow across the quay
-and build it up to a dark band on the hull. The fine lines of the coast
-also show through the thin parts of the sails. All ink recipes, dimensions,
-charges, pressure profiles and drying conditions are artistic estimates.
+Work the town and the sea first and let them dry. Carry a thin charge
+of orange right across the roofs, a much heavier blue over the waves.
+Leave gaps for the sun and its reflection. The ink recipes, measurements,
+charges, pressure profiles and drying conditions here are artistic estimates.
 """
 
-from itertools import starmap
-from math import sin
-
 import numpy as np
-from _ink_brush import Sketch, Wash
+from _landscape import Landscape
 
 from murex import papers
 from murex.aquarelle import Ink, palette
 
-SIZE = (940, 700)
 BLUE = palette.ACRYLIC_PHTHALO_BLUE
 SIENNA = palette.ACRYLIC_BURNT_SIENNA
 FIRE = Ink("#ec4820", opacity=0.67, binder="acrylic")
 GOLD = Ink("#ffae32", opacity=0.6, binder="acrylic")
 TURQUOISE = Ink("#11a7ae", opacity=0.55, binder="acrylic")
-INKS = (BLUE, SIENNA, FIRE, GOLD, TURQUOISE)
-SKY = (0.067, 0, 0, 0, 0.025)
-AZURE = (0.24, 0, 0, 0, 0.23)
-SEA = (0.036, 0, 0, 0.013, 0.55)
-COBALT = (0.88, 0, 0, 0, 0.015)
-VIOLET = (0.6, 0.26, 0.036, 0, 0)
-NAVY = (1.72, 0.51, 0.01, 0, 0)
-DARK = (2.4, 1.24, 0, 0, 0)
-RUST = (0.11, 0.38, 0.54, 0.23, 0)
-BRICK = (0, 0.21, 0.65, 0.2, 0)
-RED = (0, 0.04, 1.04, 0.18, 0)
-ORANGE = (0, 0, 0.37, 0.55, 0)
-OCHRE = (0, 0.031, 0.05, 0.51, 0)
-SAND = (0, 0.008, 0.03, 0.115, 0)
-PAPER = (0, 0, 0, 0, 0)
+WHITE = Ink("#f5f4ed", opacity=0.94, binder="acrylic")
+
+SKY = [(TURQUOISE, 2), (BLUE, 1)]
+SEA = [(TURQUOISE, 7), (BLUE, 1)]
+AZURE = [(BLUE, 1), (TURQUOISE, 1)]
+NAVY = [(BLUE, 4), (SIENNA, 1)]
+DARK = [(BLUE, 2), (SIENNA, 1)]
+RUST = [(SIENNA, 4), (FIRE, 2), (BLUE, 0.25)]
+BRICK = [(FIRE, 5), (SIENNA, 1)]
+ORANGE = [(GOLD, 4), (FIRE, 1)]
+FOAM = [(WHITE, 10), (TURQUOISE, 1)]
 
 
-def low_sun(w, x, y):
-    """Save the centre of the sun, let a few broken strokes cross its rim."""
-    # Drag colour across the thin cloud in the direction of the wind.
-    radius = np.hypot(x - 550, y - 209) + 5 * w.mottle[:381]
-    thin = np.clip((radius - 74) / 24, 0, 1)
-    thin = thin**2 * (3 - 2 * thin)
-    w.amount[:381] *= thin[:, :, None]
-    # Cloud lines. Their warm shadow in front of the sun gives way to a
-    # sliver of light just beyond it.
-    rng = np.random.default_rng(109)
-    for x0, y0, reach, breadth in (
-        (552, 151, 109, 6),
-        (581, 181, 124, 3),
-        (557, 240, 155, 9),
-        (573, 258, 92, 4),
+def sky(s):
+    # Paint round the low sun. Run the big brushes in an arc at
+    # the top of the sheet. Pick up their edges again further down.
+    s("-36 154 63 87 196 36 357 -39", 134, 0.31, 0.31, "789941", SKY)
+    s("-53 72 33 13 181 -36", 119, 0.39, 0.33, "5988", AZURE)
+    s("-36 261 68 178 141 117 216 89", 105, 0.14, 0.31, "98610", TURQUOISE)
+    s("943 161 909 62 838 -30", 124, 0.32, 0.31, "3989", SKY)
+    s("979 242 928 162 864 68 788 23", 83, 0.19, 0.31, "69850", TURQUOISE)
+    s("120 28 309 2 462 7 654 -10 862 3", 126, 0.33, 0.31, "1789673", GOLD)
+    s("846 78 696 66 561 70 394 67 191 91 72 154", 119, 0.62, 0.32, "28988740", GOLD)
+    s("600 -13 519 6 358 87 220 147 110 159", 93, 0.19, 0.31, "696842", GOLD)
+    s("48 230 182 165 321 144 424 131 502 89", 107, 0.28, 0.37, "1588891", GOLD)
+    s("135 252 260 222 343 199 411 190 480 166", 110, 0.44, 0.31, "0588960", GOLD)
+    s("248 319 351 263 419 253 473 248 515 273", 92, 0.28, 0.31, "798720", GOLD)
+    s(
+        "557 100 625 120 662 179 676 232 641 285 567 306",
+        79,
+        0.35,
+        0.35,
+        "6899782",
+        GOLD,
+    )
+    s("573 108 612 143 643 199 624 254 595 278", 33, 0.21, 0.285, "1887980", GOLD)
+    s("668 51 687 106 700 161 699 238 651 302", 63, 0.44, 0.34, "0788840", GOLD)
+    s("667 8 733 71 764 171 742 232 706 277", 121, 0.47, 0.32, "588887", GOLD)
+    s("930 233 850 187 810 118 754 51", 109, 0.39, 0.32, "285798", GOLD)
+    s("967 310 820 257 740 264 665 322", 101, 0.23, 0.32, "49886", GOLD)
+    s("129 307 342 338 525 300 675 319", 76, 0.31, 0.32, "478975", GOLD)
+    s("568 162 605 152 684 148 771 137", 9, 0.17, 0.31, "056970", ORANGE)
+    s("579 242 657 233 735 215", 6, 0.13, 0.32, "05930", ORANGE)
+    # A bank of hills glimpsed in the strait between the boats.
+    s(
+        "225 373 360 333 409 345 471 318 508 317 572 342 620 311 759 343",
+        58,
+        0.43,
+        0.27,
+        "588646983",
+        SKY,
+    )
+    s(
+        "255 384 351 364 466 375 547 361 596 370 670 347 820 368",
+        51,
+        0.62,
+        0.31,
+        "9988675",
+        AZURE,
+    )
+
+
+def clouds(s, rng):
+    # Slant the clouds with the pennants.
+    for x, y, d in (
+        (-8, 147, 128),
+        (49, 103, 236),
+        (687, 56, 146),
+        (784, 130, 188),
+        (552, 175, 109),
+        (562, 241, 144),
     ):
-        for _ in range(17):
-            start = x0 + rng.uniform(0, reach * 0.62)
-            end = start + rng.uniform(0.28, 0.97) * reach
-            offset = rng.normal(0, breadth * 0.44)
-            low = y0 - 0.086 * (start - x0) + offset
-            high = y0 - 0.086 * (end - x0) + offset
-            width = rng.uniform(0.5, breadth)
-            middle = (low + high) * 0.5 + rng.normal(0, 2)
-            w.line(
-                [(start, low), (start * 0.55 + end * 0.45, middle), (end, high)],
-                width,
-                PAPER,
-                rng.uniform(0.34, 0.91),
+        for _ in range(6):
+            u = x + rng.normal(0, d * 0.145)
+            v = y + rng.normal(0, 7)
+            k = rng.uniform(0.48, 1.26) * d
+            s(
+                [(u, v), (u + 0.44 * k, v - 10), (u + k, v - k * 0.14)],
+                rng.uniform(4, 28),
+                rng.uniform(0.39, 2.7),
+                rng.uniform(0.18, 0.37),
+                "378740",
+                WHITE,
             )
-            if start < 626:
-                w.line(
-                    [
-                        (start - 12, low + 2),
-                        (start + 13, middle + 4),
-                        (start + 44, middle + 3),
-                    ],
-                    width * 0.6,
-                    SAND,
-                    rng.uniform(0.03, 0.17),
-                )
 
 
-def sky(w):
-    y, x = np.mgrid[:381, :940]
-    glow = np.clip(np.hypot(x - 546, (y - 240) * 1.09) / 493, 0, 1)
-    top = (381 - y) / 381
-    clouds = np.maximum(0, w.mottle[:381] + 0.15 * w.field(19)[:381])
-    w.amount[:381, :, 0] = 0.16 * (top * glow) ** 2
-    w.amount[:381, :, 4] = 0.12 * top * glow
-    w.amount[:381, :, 3] = 0.16 * (1 - glow) + 0.085 * clouds
-    w.amount[:381, :, 2] = 0.015 * (1 - glow) + 0.018 * clouds
-    # The sun, low and behind the two boats.
-    low_sun(w, x, y)
-    for x0, y0, length in (
-        (168, 89, 181),
-        (4, 142, 162),
-        (701, 52, 103),
-        (853, 115, 187),
+def houses(s, rng):
+    """Broken rows of amber and cream, shadow on one side of each house."""
+    for x, y in (
+        (-6, 241),
+        (26, 232),
+        (55, 276),
+        (104, 299),
+        (184, 292),
+        (203, 272),
+        (239, 294),
+        (274, 315),
+        (305, 302),
+        (341, 327),
+        (654, 302),
+        (685, 330),
+        (723, 313),
+        (754, 324),
+        (799, 295),
+        (833, 305),
+        (871, 290),
+        (908, 269),
+        (938, 251),
     ):
-        for _ in range(65):
-            x1 = w.rng.normal(x0, length * 0.36)
-            y1 = w.rng.normal(y0, 12) - (x1 - x0) * 0.086
-            d = w.rng.uniform(22, length)
-            w.line(
-                [(x1, y1), (x1 + d * 0.54, y1 - 5), (x1 + d, y1 - 9)],
-                w.rng.uniform(1, 19),
-                PAPER,
-                w.rng.uniform(0.16, 0.75),
-            )
-    for i in (0, 1):
-        x = np.arange(-5, 963, 13)
-        y = 292 + 42 * i + 21 * np.sin(x * 0.019) - 29 * np.cos(x * 0.007)
-        y += w.rng.normal(0, 5, x.shape)
-        w.put(
-            [*zip(x, y, strict=True), (954, 389), (-13, 389)],
-            SKY if i == 0 else AZURE,
-            0.71,
+        base = rng.uniform(366, 377)
+        w = rng.uniform(25, 41)
+        s(
+            [(x, base), (x + 1, y)],
+            w,
+            rng.uniform(1.4, 3.8),
+            0.36,
+            "99889",
+            GOLD if rng.random() < 0.47 else WHITE,
         )
-
-
-def houses(w):
-    """Little blocks of hard shadow on the lighthouse, tower and quayside."""
-    rng = w.rng
-    for lower in (False, True):
-        x = -20
-        while x < 965:
-            width = rng.integers(19, 49)
-            if x < 360 or x > 651:
-                rise = max(0, 247 - x) * 0.47 + max(0, x - 775) * 0.5
-                y = 369 - rng.uniform(10, 51) - (0 if lower else 18 + rise * 0.8)
-                x1 = x + width
-                w.put(
-                    [(x, y), (x1, y + 3), (x1, 395), (x, 390)],
-                    PAPER if rng.random() < 0.45 else SAND,
-                )
-                w.put(
-                    [
-                        (x, y),
-                        (x + 0.36 * width, y + 7),
-                        (x + 0.36 * width, 392),
-                        (x, 390),
-                    ],
-                    VIOLET if lower else AZURE,
-                    0.81,
-                )
-                w.put(
-                    [
-                        (x - 3, y + 2),
-                        (x + width * 0.35, y - rng.uniform(6, 22)),
-                        (x1 + 4, y + 3),
-                        (x + width * 0.34, y + 6),
-                    ],
-                    BRICK if rng.random() < 0.61 else OCHRE,
-                )
-                for k in np.arange(y + 16, 385, 18):
-                    for a in (0.41, 0.75):
-                        u = x + width * a
-                        w.line(
-                            [(u, k), (u + 1, k + rng.uniform(4, 12))],
-                            rng.uniform(3, 7),
-                            NAVY if lower else COBALT,
-                            profile=(1, 0.88),
-                        )
-            x += width - 1
-    w.put("140 377 138 199 173 198 179 380", SAND)
-    w.put("138 202 151 205 154 366 140 373", COBALT)
-    w.put("132 204 136 187 155 154 178 194 183 204", BRICK)
-    w.put("155 154 163 195 181 204", ORANGE)
-    w.line("156 161 155 136", 3, NAVY)
-    w.line("149 146 161 145", 3, NAVY)
-    for x in (146, 158, 168):
-        w.line([(x, 231), (x, 211)], 6, NAVY, profile=(1, 1, 0.68))
-    for y in (204, 235, 241, 278):
-        w.line([(132, y), (176, y - 1)], 4, NAVY)
-    w.put("66 346 66 284 84 275 122 283 126 364", PAPER)
-    t = np.linspace(np.pi, 2 * np.pi, 23)
-    w.put(np.column_stack((95 + 32 * np.cos(t), 284 + 39 * np.sin(t))), AZURE)
-    w.line("64 281 72 258 90 244", 13, COBALT)
-    w.line("95 249 96 231", 4, BRICK)
-    w.line("65 286 116 285", 5, NAVY)
-    w.line("75 290 78 360", 8, SKY)
-    for x in (77, 89, 102, 114):
-        w.line([(x, 299), (x, 313)], 5, COBALT, profile=(1, 0.98))
-        w.line([(x, 329), (x, 347)], 5, VIOLET, profile=(1, 0.65))
-    w.line("62 322 103 325 126 323", 5, OCHRE)
-    for x in (19, 45, 115, 186, 212, 762, 818, 874, 901, 934):
-        y = 336 - max(0, x - 755) * 0.4
-        for _ in range(4):
-            dx = rng.uniform(-10, 10)
-            w.line(
-                [
-                    (x + dx, y + 35),
-                    (x + dx + 2, y - 26),
-                    (x + dx + 4, y - rng.uniform(56, 115)),
-                ],
-                rng.uniform(7, 22),
-                NAVY if rng.random() < 0.7 else VIOLET,
-            )
-    w.line("-20 381 136 379 238 387 348 385", 11, NAVY)
-    w.line("741 384 933 382 978 382", 16, VIOLET)
-
-
-def sea(w):
-    rng = w.rng
-    y, x = np.mgrid[380:700, :940]
-    glare = np.exp(-(((x - 542) / (66 + 0.44 * (y - 380))) ** 2))
-    broad = 0.28 + 0.49 * (y - 380) / 320 + 0.21 * w.field(16)[380:]
-    w.amount[380:] = 0
-    w.amount[380:, :, 0] = np.maximum(0.028, broad**2) * (1 - 0.92 * glare)
-    w.amount[380:, :, 4] = 0.51 * (1 - 0.83 * glare)
-    for _ in range(1840):
-        x0 = rng.uniform(-96, 963)
-        y0 = rng.uniform(383, 732)
-        scale = (y0 - 255) / 320
-        u = abs(x0 - 530) / 185
-        if u < 1 and rng.random() < 0.58:
-            mix = [PAPER, PAPER, SAND, OCHRE, SEA, AZURE][rng.integers(6)]
-        else:
-            mix = [SEA, AZURE, COBALT, NAVY, SKY, PAPER][rng.integers(6)]
-        width = rng.uniform(8, 123) * scale
-        dy = rng.normal(0, 4) * scale
-        w.line(
-            [
-                (x0, y0),
-                (x0 + 0.38 * width, y0 + dy - 2),
-                (x0 + 0.84 * width, y0 + dy + 2),
-                (x0 + width, y0 + dy),
-            ],
-            rng.uniform(1, 12) * scale,
-            mix,
-            rng.uniform(0.44, 1),
+        s(
+            [(x - w * 0.38, y), (x - w * 0.41, y + 28), (x - w * 0.34, base)],
+            w * 0.41,
+            1.51,
+            0.33,
+            "7896",
+            BLUE,
         )
-    # Amber streaks from the far right sail and the roofs.
-    for x0, height in ((66, 107), (125, 86), (786, 154), (838, 121)):
-        for _ in range(46):
-            a = rng.normal(x0, 26)
-            b = 390 + rng.uniform(0, height)
-            w.line(
-                [(a, b), (a + rng.uniform(11, 64), b + rng.uniform(-4, 3))],
-                rng.uniform(1, 7),
-                BRICK if rng.random() < 0.42 else OCHRE,
-                0.86,
-            )
-
-
-def distant_sail(w):
-    """A high yard, two seams and the cloth drawing tight at the clew."""
-    w.put(
-        "669 345 874 109 882 145 891 195 893 229 888 259 877 294 849 353 "
-        "817 346 783 341 730 338 702 339",
-        ORANGE,
-    )
-    # Late sun along the spar, amber shadow in the belly of the sail.
-    w.put("676 341 868 117 831 181 764 267 718 311", OCHRE)
-    w.put(
-        "682 341 740 294 811 215 858 152 874 112 880 187 876 238 861 286 "
-        "832 338 776 335 734 334 705 337",
-        RED,
-        0.87,
-    )
-    w.put(
-        "705 335 795 281 850 228 877 173 879 228 866 270 840 336 769 336", BRICK, 0.65
-    )
-    w.put("733 332 779 316 828 290 863 256 825 301 794 319", ORANGE, 0.88)
-    w.put(
-        "882 155 890 210 887 252 871 297 848 351 800 342 846 323 875 256 883 201",
-        RUST,
-        0.74,
-    )
-    w.line("735 273 765 301 764 339", w.rng.uniform(1, 2), BRICK, 0.54)
-    w.line("806 188 831 233 837 275 816 345", w.rng.uniform(1, 2.7), BRICK, 0.52)
-    # Pull the loaded brush towards the corner, gathering the cloth.
-    w.line("883 231 865 302 849 351", 7, BRICK, 0.82)
-    w.line("804 337 837 338 849 353", 5, ORANGE, 0.73)
-    w.line("866 292 837 328 809 336", 3, ORANGE)
-    w.line("844 355 813 344 756 339 693 340", 4, RUST, 0.64)
-    # Short glints of sunlight along the hem.
-    for _ in range(48):
-        x = w.rng.uniform(690, 856)
-        y = 345 - (x - 669) * 1.15 + w.rng.uniform(2, 12)
-        reach = w.rng.uniform(4, 17)
-        w.line([(x, y), (x + reach, y - reach * 1.19)], w.rng.uniform(1, 3), SAND, 0.44)
-    # The flag flies from the head of the yard. Lines finish on the rail.
-    w.line("657 358 743 256 810 181 883 98", 5, NAVY)
-    w.line("666 351 759 244 871 109", 2, BRICK)
-    w.line("764 216 756 286 743 397", 6, DARK)
-    w.line("766 224 754 350", 2, OCHRE)
-    w.line("764 219 721 298 683 397", 1.5, NAVY)
-    w.line("766 222 829 294 864 396", 1.8, NAVY)
-    w.line("674 339 694 397", 2, VIOLET)
-    w.line("879 104 899 244 907 384", 2, VIOLET)
-    w.line("849 349 848 395", 2, NAVY)
-    w.put("882 100 861 86 833 91 799 77 832 97 856 92 879 102", COBALT)
-    w.line("884 96 879 104 866 118", 4, NAVY)
-
-
-def lateen(w, x, y):
-    """Light on the near sail, deep folds where the ropes gather."""
-
-    def pt(a, b):
-        return x + a, y + b
-
-    def form(path, mix, strength: float = 1):
-        w.put(list(starmap(pt, path)), mix, strength)
-
-    def mark(path, width, mix, strength: float = 1):
-        w.line(list(starmap(pt, path)), width, mix, strength)
-
-    form(
-        [
-            (0, 349),
-            (471, 0),
-            (483, 85),
-            (494, 194),
-            (478, 275),
-            (444, 366),
-            (392, 351),
-            (313, 329),
-            (247, 322),
-            (153, 321),
-            (70, 329),
-        ],
-        ORANGE,
-        0.88,
-    )
-    form(
-        [
-            (2, 348),
-            (130, 252),
-            (125, 306),
-            (234, 258),
-            (370, 69),
-            (471, 0),
-            (451, 117),
-            (402, 198),
-            (313, 303),
-            (246, 322),
-            (145, 321),
-            (73, 329),
-        ],
-        RED,
-        0.84,
-    )
-    form(
-        [(45, 317), (373, 73), (261, 192), (191, 253), (122, 294)],
-        SAND,
-    )
-    form(
-        [(127, 302), (250, 242), (396, 105), (317, 202), (245, 257)],
-        BRICK,
-    )
-    form(
-        [
-            (462, 6),
-            (467, 103),
-            (457, 171),
-            (419, 242),
-            (338, 312),
-            (374, 246),
-            (391, 233),
-            (426, 137),
-        ],
-        BRICK,
-    )
-    form(
-        [
-            (484, 115),
-            (488, 228),
-            (451, 349),
-            (435, 344),
-            (453, 302),
-            (428, 325),
-            (382, 326),
-            (459, 242),
-            (480, 192),
-        ],
-        RUST,
-        0.79,
-    )
-    form(
-        [(192, 312), (310, 278), (417, 218), (347, 275), (261, 308)],
-        RED,
-    )
-    # Seams span the loose part between yard and foot.
-    for a in np.arange(0.15, 0.98, 0.063):
-        start = 471 * a, 349 * (1 - a)
-        end = a * 437, 347 - 28 * sin(a * 3.72)
-        mark(
-            [start, (a * 484 + 21, 0.58 * start[1] + 0.42 * end[1]), end],
-            w.rng.uniform(1, 3.8),
+        s(
+            [(x - w * 0.67, y + 6), (x - 5, y - 6), (x + w * 0.61, y + 4)],
+            14,
+            1.81,
+            0.33,
+            "29894",
             BRICK,
-            0.51,
         )
-    for _ in range(45):
-        a = w.rng.uniform(0.16, 0.9)
-        b = 471 * a
-        h = 349 * (1 - a)
-        p = w.rng.uniform(1, 46)
-        mark(
-            [(b - 8, h + 20), (b + 11, h + 21), (b + p, h + 29 + p)],
-            w.rng.uniform(1, 7),
-            SAND if w.rng.random() < 0.6 else RUST,
-            0.54,
-        )
-    # The long spar, the mast, sheets and pennant.
-    mark([(-22, 368), (171, 221), (324, 111), (489, -14)], 9, NAVY)
-    mark([(2, 351), (161, 237), (479, -4)], 2, DARK)
-    mark([(1, 358), (147, 245), (479, 1)], 3, BRICK)
-    mark([(7, 350), (156, 320), (261, 321), (418, 355), (471, 364)], 5, BRICK)
-    mark([(244, 139), (256, 235), (272, 431)], 10, DARK)
-    mark([(248, 132), (263, 289), (276, 407)], 3, OCHRE)
-    mark([(243, 128), (405, 263), (484, 414)], 2, NAVY)
-    mark([(260, 142), (158, 265), (1, 411)], 2, NAVY)
-    mark([(483, -12), (486, 208), (533, 408)], 2, VIOLET)
-    mark([(478, -11), (468, 205), (436, 363), (487, 428)], 3, VIOLET)
-    mark([(1, 350), (-10, 412)], 4, NAVY)
-    mark([(237, 153), (184, 310), (215, 423)], 2, VIOLET)
-    mark([(284, 153), (308, 257), (324, 425)], 3, VIOLET)
-    form([(489, -16), (458, -18), (415, -26), (374, -19), (419, -18), (463, -2)], RED)
-    mark([(477, -11), (435, -23), (393, -24)], 3, ORANGE)
+        for h in range(y + 15, 369, 19):
+            u = x + rng.uniform(-3, 3)
+            s(
+                [(u, h), (u + 1, h + rng.uniform(6, 13))],
+                rng.uniform(4, 8),
+                2.74,
+                0.38,
+                "985",
+                NAVY,
+            )
+    s("-7 377 118 380 250 377 372 384", 13, 1.48, 0.28, "876970", NAVY)
+    s("640 380 743 378 856 381 959 374", 12, 1.67, 0.3, "598679", NAVY)
 
 
-def crew(w):
-    # Three figures leaning into the turn. One hand reaches up for the sheet.
-    w.put("345 471 351 443 361 431 383 414 400 419 396 438 379 464", NAVY)
-    w.put("350 463 370 432 389 419 397 432 375 441 368 459", SKY)
-    w.line("389 426 414 413 427 376", 9, DARK, profile=(1, 1, 0.7))
-    w.line("389 426 415 416 426 378", 4, RUST)
-    w.line("427 374 420 412 458 458", 2, NAVY, profile=(1, 1, 1))
-    w.line("387 427 403 436 432 411", 8, DARK)
-    for x, y, lean, jacket in ((201, 423, -8, VIOLET), (429, 412, 7, RED)):
-        w.put(
-            [
-                (x - 13, y + 43),
-                (x + lean - 8, y + 9),
-                (x + lean + 9, y + 10),
-                (x + 14, y + 43),
-            ],
-            jacket,
+def campanile(s, rng):
+    # Long cypress strokes against the little houses.
+    for x, y in (
+        (15, 228),
+        (38, 202),
+        (52, 236),
+        (114, 221),
+        (195, 233),
+        (214, 207),
+        (230, 264),
+        (806, 229),
+        (828, 253),
+        (899, 204),
+        (919, 163),
+        (939, 152),
+    ):
+        s(
+            [(x, 378), (x - 3, 317), (x + 3, y)],
+            rng.uniform(16, 29),
+            3.8,
+            0.32,
+            "8967310",
+            DARK,
         )
-        w.line(
-            [(x - 14, y + 41), (x + lean - 8, y + 13), (x + lean + 2, y + 9)], 9, DARK
-        )
-        w.line(
-            [(x + lean + 7, y + 11), (x + lean + 19, y + 25), (x + lean + 39, y + 18)],
-            8,
+        s(
+            [(x - 3, 362), (x + 2, 288), (x + 6, y + 12)],
+            rng.uniform(7, 13),
+            3.1,
+            0.26,
+            "997410",
             NAVY,
         )
-        w.line([(x - 6, y + 22), (x + 1, y + 35), (x + 17, y + 32)], 5, ORANGE)
-    for x, y in ((193, 423), (393, 409), (436, 412)):
-        w.put(
+    # Tower and belfry.
+    s("160 375 158 295 155 195", 39, 2, 0.37, "98899", GOLD)
+    s("144 196 145 252 147 368", 16, 1.97, 0.35, "79889", BLUE)
+    s("130 205 151 194 158 169 157 155", 22, 2.1, 0.34, "39770", BRICK)
+    s("156 162 164 184 180 205", 23, 2.2, 0.35, "4981", FIRE)
+    s("132 202 148 202 182 205", 9, 2.1, 0.36, "8891", RUST)
+    s("156 159 155 137", 3, 2.75, 0.41, "795", DARK)
+    s("149 147 163 145", 3, 3, 0.36, "698", DARK)
+    for x in (145, 156, 168):
+        s([(x, 233), (x - 1, 218), (x + 1, 211)], 7, 3.6, 0.38, "9897", NAVY)
+    for y in (206, 235, 241, 278):
+        s([(133, y), (151, y + 1), (178, y - 1)], 5, 3.2, 0.32, "39684", NAVY)
+    # Sunlit wall and a little blue dome in front.
+    s("96 370 92 276", 59, 3.8, 0.35, "89998", WHITE)
+    s("68 285 76 262 96 248 116 260 123 283", 19, 2, 0.35, "39896", BLUE)
+    s("76 282 91 265 116 279", 30, 1.58, 0.38, "6997", TURQUOISE)
+    s("94 252 96 231", 4, 2, 0.39, "976", BRICK)
+    s("61 285 78 287 123 284", 7, 2.81, 0.33, "6996", NAVY)
+    s("70 286 73 359", 11, 0.9, 0.31, "998", BLUE)
+    for x in (77, 89, 101, 114):
+        s([(x, 298), (x + 1, 313)], 6, 2.61, 0.36, "786", BLUE)
+        s([(x, 329), (x - 1, 347)], 6, 3.56, 0.35, "795", NAVY)
+    s("62 322 101 324 126 321", 6, 1.49, 0.38, "4984", GOLD)
+
+
+def quayside(s):
+    # Interrupt the darks under the eaves with little touches of sun.
+    s("131 206 151 196 155 157", 5, 2.6, 0.34, "4891", RUST)
+    s("156 156 165 183 179 203", 5, 1.9, 0.27, "3875", GOLD)
+    s("159 208 164 209 177 205", 4, 2.7, 0.38, "5886", GOLD)
+    s("137 231 154 233 173 232", 3, 2.9, 0.34, "5856", RUST)
+    s("138 245 141 281 138 354", 6, 2.4, 0.26, "379820", BLUE)
+    s("157 243 158 282 156 344", 7, 2.69, 0.31, "79982", GOLD)
+    s("173 202 175 243 174 314", 5, 2.35, 0.32, "7781", GOLD)
+    s("171 254 178 250 179 233", 3, 2.18, 0.35, "5791", WHITE)
+    s("63 280 69 260 89 250", 7, 2.7, 0.26, "9962", NAVY)
+    s("95 248 104 260 108 278", 5, 1.96, 0.31, "1760", FOAM)
+    s("62 288 94 293 126 287", 4, 2.9, 0.31, "7884", GOLD)
+    s("118 316 90 319 66 317", 4, 1.92, 0.29, "5872", BLUE)
+    s("80 355 95 357 121 354", 5, 2.8, 0.33, "5985", GOLD)
+    for x in (82, 95, 107, 119):
+        s([(x, 294), (x + 1, 311), (x, 350)], 4, 2.4, 0.33, "8799", WHITE)
+    for x, y in (
+        (5, 315),
+        (137, 333),
+        (207, 336),
+        (241, 322),
+        (270, 341),
+        (311, 326),
+        (340, 354),
+        (653, 337),
+        (689, 350),
+        (717, 321),
+        (772, 342),
+        (836, 319),
+        (865, 337),
+        (900, 305),
+        (927, 318),
+    ):
+        s([(x - 2, 375), (x, y)], 20, 2.51, 0.34, "99986", GOLD if x % 3 else WHITE)
+        s([(x - 9, y), (x - 10, 374)], 7, 2.75, 0.35, "8989", BLUE)
+        s(
+            [(x - 15, y + 1), (x - 5, y - 7), (x + 12, y - 1)],
+            8,
+            2.53,
+            0.34,
+            "2883",
+            FIRE,
+        )
+        s([(x - 14, y + 3), (x + 9, y + 2)], 4, 2.8, 0.33, "8983", RUST)
+        for v in range(y + 8, 372, 15):
+            s([(x, v), (x + 1, v + 8)], 5, 3.38, 0.38, "996", DARK)
+            s([(x + 7, v - 2), (x + 6, v + 6)], 3, 1.96, 0.31, "879", SIENNA)
+    s("6 370 49 369 96 376 166 373", 6, 3.52, 0.35, "95692", NAVY)
+    s("157 377 230 380 302 375 363 375", 7, 2.93, 0.36, "685792", NAVY)
+    s("640 375 706 378 806 375 886 379 954 374", 9, 3.7, 0.36, "499686", NAVY)
+    s("720 380 760 381 788 378", 3, 2.33, 0.27, "2976", GOLD)
+    s("859 381 888 378 927 379", 4, 2.49, 0.29, "9753", GOLD)
+
+
+def sea(s):
+    # The sea gets bluer and the strokes get wider as they come closer.
+    # Let sunlight fall between the two sets of pulls.
+    s("-23 397 182 410 329 402 525 396", 58, 1.28, 0.33, "896882", SEA)
+    s("978 397 890 396 761 409 569 394", 48, 1.16, 0.37, "987892", SEA)
+    s("641 429 751 425 840 436 987 425", 70, 1.48, 0.32, "18889", TURQUOISE)
+    s("-62 479 157 445 310 454 402 430 568 432", 81, 1.36, 0.33, "889670", TURQUOISE)
+    s("520 484 310 484 147 508 -17 509", 87, 0.94, 0.35, "28987", AZURE)
+    s("972 482 766 494 695 476 532 490", 83, 1.2, 0.34, "87980", SEA)
+    s("596 514 663 535 807 529 964 563", 98, 1.48, 0.33, "27989", AZURE)
+    s("0 559 146 577 381 535 498 546", 95, 1.32, 0.34, "98892", SEA)
+    s("-27 615 193 630 331 613 484 587", 105, 0.98, 0.31, "87860", BLUE)
+    s("981 632 827 602 678 602 552 581", 104, 1.57, 0.31, "87963", SEA)
+    s("504 653 330 673 112 681 -33 662", 117, 1.6, 0.34, "39898", SEA)
+    s("492 703 644 684 750 669 992 701", 121, 1.62, 0.34, "67899", AZURE)
+
+
+def chop(s, rng):
+    for _ in range(185):
+        x = rng.uniform(-52, 952)
+        y = rng.uniform(390, 716)
+        k = (y - 241) / 350
+        d = rng.uniform(29, 126) * k
+        ink = (SEA, AZURE, BLUE, NAVY, TURQUOISE)[rng.integers(5)]
+        s(
             [
-                (x - 9, y - 3),
-                (x + 6, y - 3),
-                (x + 12, y + 6),
-                (x + 7, y + 7),
-                (x + 5, y + 14),
-                (x - 5, y + 15),
-                (x - 9, y + 8),
+                (x, y),
+                (x + d * 0.38, y + rng.normal(-2, 4) * k),
+                (x + d, y + rng.normal(0, 4) * k),
             ],
-            RUST,
+            rng.uniform(4, 18) * k,
+            rng.uniform(0.6, 3),
+            rng.uniform(0.21, 0.39),
+            "089510",
+            ink,
         )
-        w.line(
-            [(x - 7, y + 10), (x - 9, y + 3), (x - 7, y - 4), (x + 7, y - 3)], 10, DARK
-        )
-        w.line([(x - 11, y + 1), (x + 3, y - 1), (x + 19, y - 3)], 5, NAVY)
-        w.line([(x - 9, y - 4), (x + 1, y - 6), (x + 11, y - 5)], 2, RED)
 
 
-def hull(w):
-    w.put(
-        "58 436 126 452 222 465 360 468 488 459 556 445 647 400 "
-        "606 469 529 506 260 514 151 494 105 479",
-        NAVY,
-        curve=True,
-    )
-    w.put(
-        "76 445 187 471 361 478 504 467 619 423 579 460 469 490 257 493 142 479",
-        PAPER,
-        curve=True,
-    )
-    w.line("52 436 204 461 362 465 493 455 590 421 649 389", 10, BRICK)
-    w.line("135 469 287 484 453 477 578 446", 8, SEA)
-    w.line("609 445 574 483 505 505 268 514 135 487", 18, DARK)
-    w.line("649 385 626 436 581 482", 9, DARK)
-    w.line("574 431 677 362", 5, NAVY)
-    w.line("56 433 72 474 107 483", 6, DARK)
-    w.line("85 448 77 412 135 426 231 449", 4, NAVY)
-    w.line("85 449 216 468 433 469 565 438", 4, DARK)
-    for x in (159, 180, 455, 489, 522):
-        y = 470 - abs(x - 322) ** 2 * 0.00035
-        w.line([(x, y), (x + 1, y + 12)], 8, NAVY, profile=(0.76, 1, 0.67))
-    w.put("665 393 852 394 920 373 886 417 726 428 682 415", NAVY)
-    w.line("665 393 742 410 852 400 905 385", 6, ORANGE)
-    w.line("860 398 909 383 923 373", 9, RED)
-    w.line("682 397 767 402 876 390", 3, PAPER)
-    w.line("667 382 730 388 855 382", 2, VIOLET)
-    w.line("768 401 777 371", 9, NAVY)
-    w.line("791 395 800 378", 8, RUST)
-    w.line("179 487 331 496 447 485", 3, ORANGE)
-    w.line("188 471 224 478 358 481 484 467", 4, SEA)
-
-
-def spray(w):
-    rng = w.rng
-    # Broken reflections leave gaps of the first layer between strokes.
-    for x0, y0, dx, length in (
-        (320, 510, 125, 210),
-        (788, 421, 69, 154),
-        (465, 502, 75, 117),
-    ):
-        for _ in range(133):
+def reflections(s, rng):
+    # Reflected warmth to port of each sail, travelling with the chop.
+    for x, y, h, k in ((72, 385, 118, 0.58), (781, 436, 145, 0.77), (366, 521, 210, 1)):
+        for _ in range(68):
+            a = rng.normal(x, 77 * k)
             t = rng.random()
-            x = rng.normal(x0, dx * 0.48)
-            y = y0 + length * t
-            ink = (
-                [NAVY, DARK, VIOLET, COBALT][rng.integers(4)]
-                if t < 0.23
-                else [RUST, RED, BRICK, ORANGE, OCHRE][rng.integers(5)]
-            )
-            w.line(
+            b = y + h * t
+            d = rng.uniform(36, 128) * k
+            if t < 0.21:
+                ink = (NAVY, BLUE, DARK)[rng.integers(3)]
+            else:
+                ink = (FIRE, BRICK, GOLD, ORANGE)[rng.integers(4)]
+            s(
                 [
-                    (x - 17, y + 1),
-                    (x, y + rng.normal(0, 3)),
-                    (x + rng.uniform(14, 53), y - 4),
+                    (a - d * 0.42, b + 4),
+                    (a, b + rng.normal(0, 3)),
+                    (a + d * 0.64, b - 5),
                 ],
-                rng.uniform(1, 9),
+                rng.uniform(3, 16) * k,
+                rng.uniform(0.68, 3.2),
+                rng.uniform(0.22, 0.39),
+                "189640",
                 ink,
-                rng.uniform(0.1, 0.91),
             )
-    for x0, y0 in (
-        (37, 503),
-        (120, 495),
-        (534, 509),
-        (586, 492),
-        (635, 469),
-        (885, 415),
+    for _ in range(68):
+        a = rng.normal(548, 63)
+        b = rng.uniform(388, 716)
+        k = (b - 224) / 386
+        s(
+            [
+                (a, b),
+                (a + 20 * k, b - 4 * k),
+                (a + rng.uniform(36, 102) * k, b + 2 * k),
+            ],
+            rng.uniform(2, 10) * k,
+            rng.uniform(0.4, 3),
+            0.32,
+            "19780",
+            GOLD if rng.random() < 0.42 else WHITE,
+        )
+
+
+def glints(s, rng):
+    # Flecks of gold under the houses, tiny falls of blue in the glare.
+    for x, y, spread, height, k in (
+        (122, 412, 96, 17, 0.45),
+        (480, 405, 93, 11, 0.5),
+        (820, 472, 108, 42, 0.86),
+        (711, 621, 158, 58, 1),
+        (198, 606, 124, 61, 1.2),
+        (442, 642, 104, 50, 0.97),
     ):
-        for _ in range(78):
-            x = rng.normal(x0, 37)
-            y = rng.normal(y0, 9)
-            w.line(
-                [(x - 13, y + 2), (x, y - 1), (x + rng.uniform(4, 16), y + 3)],
-                rng.uniform(1, 7),
-                PAPER if rng.random() < 0.7 else SKY,
+        for _ in range(53):
+            u, v = rng.normal(x, spread), rng.normal(y, height)
+            d = rng.uniform(16, 74) * k
+            tint = (TURQUOISE, FOAM, WHITE, BLUE, NAVY, ORANGE, FIRE, GOLD)[
+                rng.integers(8)
+            ]
+            s(
+                [
+                    (u - d * 0.64, v + 3 * k),
+                    (u, v + rng.normal(0, 2) * k),
+                    (u + d * 0.38, v - rng.uniform(-2, 6) * k),
+                ],
+                rng.uniform(2, 7) * k,
+                rng.uniform(1.24, 4.7),
+                rng.uniform(0.21, 0.38),
+                rng.choice(("06920", "5980", "288731")),
+                tint,
             )
-    for x, y, size in (
+
+
+def distant_sail(s):
+    # The hem is turned away from the sun, the belly filled out by wind.
+    s("668 345 733 286 823 186 872 111", 29, 1.21, 0.35, "2488990", ORANGE)
+    s("685 340 769 283 833 210 872 117", 49, 1.45, 0.31, "1698810", FIRE)
+    s("878 127 864 211 812 281 717 330", 52, 1.56, 0.34, "1778870", BRICK)
+    s("879 152 876 228 835 298 749 325", 47, 0.74, 0.35, "1889970", FIRE)
+    s("868 262 844 314 817 330 753 328", 40, 0.78, 0.34, "279873", BRICK)
+    s("886 181 890 227 878 294 848 349", 18, 1.4, 0.32, "068986", RUST)
+    s("876 241 866 285 840 337 806 333", 26, 1.53, 0.28, "078964", RUST)
+    s("806 334 835 337 849 351", 14, 1.34, 0.32, "4984", ORANGE)
+    s("841 353 819 342 762 336 686 343", 6, 1.64, 0.31, "389720", SIENNA)
+    s("685 333 721 308 761 252 844 155", 9, 0.86, 0.25, "287640", GOLD)
+    s("735 273 765 301 764 339", 3, 1.7, 0.34, "1671", RUST)
+    s("806 188 831 233 837 275 816 345", 3, 1.94, 0.38, "2992", RUST)
+    # Flag, yard, mast and shrouds.
+    s("890 101 864 89 833 94 797 75", 9, 2.38, 0.37, "1795820", BLUE)
+    s("657 358 743 256 810 181 883 98", 6, 3.96, 0.38, "698795", NAVY)
+    s("666 351 759 244 871 109", 3, 2, 0.31, "67870", BRICK)
+    s("764 216 756 286 743 397", 8, 4.13, 0.43, "79985", DARK)
+    s("768 223 758 305 746 384", 3, 2, 0.36, "7761", GOLD)
+    s("764 219 721 298 683 397", 2.7, 3.25, 0.44, "887", NAVY)
+    s("766 222 829 294 864 396", 3, 3.6, 0.44, "9887", NAVY)
+    s("674 339 694 397", 3, 3, 0.38, "6997", BLUE)
+    s("879 104 899 244 907 384", 3.2, 2.8, 0.45, "7987", NAVY)
+    s("849 349 848 395", 3, 3.2, 0.45, "896", NAVY)
+
+
+def lateen(s):
+    """Follow the tension in the cloth up to the head of the yard."""
+    s("104 389 208 317 348 221 472 132 563 48", 30, 0.7, 0.34, "06798961", ORANGE)
+    s(
+        "551 64 499 137 401 211 305 265 203 339 121 385",
+        39,
+        0.89,
+        0.36,
+        "08987840",
+        FIRE,
+    )
+    s(
+        "552 76 502 149 387 241 290 301 194 356 121 384",
+        39,
+        0.32,
+        0.34,
+        "088899760",
+        ORANGE,
+    )
+    s("153 374 237 345 362 272 487 181 552 85", 49, 0.6, 0.31, "05998872", FIRE)
+    s("222 349 306 320 386 275 505 160 553 69", 54, 0.67, 0.36, "17978850", BRICK)
+    s(
+        "193 362 277 335 372 311 451 239 524 157 560 61",
+        44,
+        0.65,
+        0.34,
+        "038655930",
+        ORANGE,
+    )
+    s("555 66 545 165 485 246 410 305 289 347", 52, 1.22, 0.36, "08789980", FIRE)
+    s("258 358 354 331 429 294 510 204 548 116", 46, 0.7, 0.34, "0489850", BRICK)
+    s("370 349 433 305 513 240 548 173 559 101", 57, 1.35, 0.34, "2788971", FIRE)
+    s("561 104 565 188 534 249 471 306 373 350", 43, 0.77, 0.31, "0379871", ORANGE)
+    s("556 67 572 152 573 230 539 298 472 355", 32, 0.72, 0.35, "16977973", FIRE)
+    s("556 78 559 167 535 230 480 311 428 355", 22, 1.63, 0.32, "18978830", RUST)
+    s(
+        "558 55 572 119 580 207 581 255 561 330 539 405",
+        24,
+        1.65,
+        0.35,
+        "168897880",
+        BRICK,
+    )
+    s("540 400 541 349 563 293 582 224", 30, 0.92, 0.31, "3699980", RUST)
+    s("493 380 520 354 548 313 577 259", 38, 0.91, 0.34, "389886", FIRE)
+    s("418 362 473 341 515 304 559 262", 39, 1.36, 0.33, "479981", ORANGE)
+    s("432 368 481 336 546 297", 29, 0.7, 0.28, "58893", BRICK)
+    s("359 355 450 360 524 380 538 401", 31, 0.43, 0.34, "0689970", FIRE)
+    # The bottom edge just catches the rooftops.
+    s(
+        "108 392 192 365 302 355 363 354 435 370 528 392",
+        24,
+        0.31,
+        0.31,
+        "178698851",
+        FIRE,
+    )
+    s("91 395 177 373 257 366 356 366 443 377 541 410", 7, 1.41, 0.29, "19756972", RUST)
+    s("129 379 226 348 288 336", 7, 0.81, 0.22, "24710", GOLD)
+    s("260 350 339 331 392 297 454 243", 10, 0.54, 0.24, "246870", GOLD)
+    s("463 357 495 351 548 299", 9, 2.18, 0.28, "39810", FIRE)
+    s("278 266 337 240 417 197 466 138", 11, 0.7, 0.26, "05680", GOLD)
+    # Stitches and creases, drawing together at the corner.
+    for p in (
+        "203 317 221 339 207 365",
+        "259 278 276 299 269 366",
+        "313 233 333 269 339 317 324 365",
+        "376 188 403 220 415 295 385 367",
+        "441 144 465 182 471 255 436 367",
+        "503 93 529 141 528 234 474 382",
+    ):
+        s(p, 3, 1.5, 0.36, "794760", RUST)
+    s("389 189 405 186 424 210 431 236", 6, 0.99, 0.25, "18910", GOLD)
+    s("428 151 454 150 475 168 499 210", 9, 1.4, 0.24, "19740", RUST)
+    s("436 145 459 141 479 153 496 181", 6, 1.3, 0.26, "19910", ORANGE)
+    s("505 94 529 89 547 118", 5, 1.48, 0.35, "39610", GOLD)
+
+
+def rigging(s):
+    # Spare brush tips for the shrouds. One whipping line dips to the crew.
+    s("70 415 212 304 385 179 499 98 584 29", 10, 4.25, 0.4, "78974784", NAVY)
+    s("98 397 256 281 368 201 571 42", 4, 2.63, 0.37, "458670", BRICK)
+    s("341 182 350 284 364 471", 11, 4.71, 0.45, "798986", DARK)
+    s("344 179 357 335 370 466", 4, 2.5, 0.39, "878985", GOLD)
+    s("334 172 390 227 477 301 543 413 578 450", 3.4, 4, 0.46, "678784", NAVY)
+    s("342 186 286 259 188 364 94 448", 3, 3.8, 0.46, "897896", NAVY)
+    s("577 33 581 233 608 361 628 427", 3.3, 3, 0.44, "899868", NAVY)
+    s("574 34 565 224 531 405 575 455", 3, 2.93, 0.46, "967867", RUST)
+    s("95 392 84 456", 5, 2.93, 0.34, "686", NAVY)
+    s("332 193 285 308 282 383 307 464", 3.6, 3, 0.42, "999663", NAVY)
+    s("376 192 406 293 420 452", 4, 3.4, 0.37, "89984", NAVY)
+    # Two flicks for the flutter of the pennant.
+    s("584 29 559 34 515 24 465 26", 15, 2.51, 0.38, "398850", FIRE)
+    s("570 32 533 19 506 19", 6, 1.54, 0.3, "9861", GOLD)
+
+
+def crew(s):
+    # A sailor hauling on the sheet, two more leaning in.
+    s("348 473 361 440 389 419", 29, 3.19, 0.37, "69987", NAVY)
+    s("358 457 371 438 393 425", 15, 3.16, 0.38, "8788", TURQUOISE)
+    s("389 426 414 413 427 376", 10, 4.16, 0.42, "7978", DARK)
+    s("391 428 417 415 428 380", 6, 1.48, 0.37, "8964", RUST)
+    s("427 374 420 412 458 458", 3.2, 4.21, 0.41, "8987", NAVY)
+    s("387 427 403 436 432 411", 9, 3.91, 0.39, "6982", DARK)
+    for x, y, lean, jacket in ((201, 423, -8, NAVY), (429, 412, 7, FIRE)):
+        s([(x, y + 47), (x + lean, y + 10)], 25, 3.31, 0.36, "9896", jacket)
+        s(
+            [(x - 14, y + 41), (x + lean - 8, y + 13), (x + lean + 2, y + 9)],
+            11,
+            4,
+            0.39,
+            "8995",
+            DARK,
+        )
+        s(
+            [(x + lean + 7, y + 11), (x + lean + 19, y + 25), (x + lean + 39, y + 18)],
+            9,
+            3.65,
+            0.35,
+            "6781",
+            NAVY,
+        )
+        s(
+            [(x - 6, y + 22), (x + 1, y + 35), (x + 17, y + 32)],
+            6,
+            1.53,
+            0.37,
+            "3795",
+            ORANGE,
+        )
+    for x, y in ((193, 423), (393, 409), (436, 412)):
+        s([(x, y - 3), (x + 2, y + 7), (x + 1, y + 15)], 19, 2.2, 0.36, "8895", RUST)
+        s(
+            [(x - 6, y + 11), (x - 9, y + 3), (x - 6, y - 5), (x + 7, y - 3)],
+            10,
+            3.3,
+            0.41,
+            "69975",
+            DARK,
+        )
+        s(
+            [(x - 11, y + 1), (x + 3, y - 1), (x + 19, y - 3)],
+            6,
+            3.96,
+            0.39,
+            "69784",
+            NAVY,
+        )
+        s(
+            [(x - 9, y - 4), (x + 1, y - 7), (x + 11, y - 5)],
+            3,
+            2.5,
+            0.33,
+            "19710",
+            FIRE,
+        )
+        s([(x + 4, y + 5), (x + 10, y + 8)], 5, 2.42, 0.34, "993", ORANGE)
+
+
+def hulls(s):
+    # A whole belly of blue across the dry waves.
+    s(
+        "58 436 121 470 206 484 349 489 472 481 563 457 639 399",
+        39,
+        4.8,
+        0.48,
+        "169898820",
+        BLUE,
+    )
+    s(
+        "64 442 137 476 268 497 432 493 551 478 624 433 646 397",
+        39,
+        6.1,
+        0.51,
+        "189789970",
+        NAVY,
+    )
+    s(
+        "609 447 563 481 508 500 333 511 203 503 139 481 86 460",
+        31,
+        5.4,
+        0.47,
+        "58996852",
+        DARK,
+    )
+    s("100 467 148 487 240 505 329 509 430 506 513 498", 22, 4.9, 0.42, "1698792", NAVY)
+    s("646 391 623 436 576 479 517 501", 16, 5.6, 0.46, "579890", DARK)
+    s("56 433 72 470 107 482", 8, 4.16, 0.4, "6894", DARK)
+    s("85 448 77 412 135 426 231 449", 5, 4.61, 0.4, "798970", NAVY)
+    s("588 425 635 391 677 362", 7, 3.92, 0.42, "9982", NAVY)
+    s("666 393 713 406 801 413 864 404 918 376", 28, 4.92, 0.42, "1798850", NAVY)
+    s("678 397 716 417 774 421 858 416 906 395", 16, 5.74, 0.4, "489971", DARK)
+    s("768 401 777 371", 10, 4.16, 0.37, "899", NAVY)
+    s("791 395 800 378", 9, 3.31, 0.41, "889", RUST)
+    s("666 382 725 390 855 382", 3, 2.83, 0.39, "59787", NAVY)
+
+
+def rails(s):
+    s("81 447 184 471 334 481 501 468 567 443 626 412", 15, 2.53, 0.39, "4987860", FOAM)
+    s("139 472 275 483 450 478 566 448", 9, 2.89, 0.38, "678840", TURQUOISE)
+    s("173 487 333 496 452 486", 5, 2.6, 0.33, "59720", ORANGE)
+    s(
+        "54 435 144 454 231 463 382 466 490 457 574 427 650 388",
+        12,
+        3.2,
+        0.4,
+        "598798878",
+        BRICK,
+    )
+    s("576 423 495 450 385 464 222 461 95 441", 5, 1.67, 0.29, "6975692", GOLD)
+    s("84 449 208 468 355 472 503 460 567 436", 5, 4.18, 0.39, "6974984", DARK)
+    for x, y in ((159, 463), (180, 468), (455, 463), (489, 459), (522, 451)):
+        s([(x, y), (x + 1, y + 14)], 8, 3.83, 0.42, "798", NAVY)
+    s("665 393 742 410 852 400 905 385", 8, 2.76, 0.37, "78973", ORANGE)
+    s("860 398 909 383 923 373", 10, 2.46, 0.39, "9985", FIRE)
+    s("682 397 767 402 876 390", 4, 2.84, 0.42, "78841", WHITE)
+
+
+def highlights(s):
+    # Light catches caps and noses and the hand high on the rope.
+    for x, y in ((193, 423), (393, 409), (436, 412)):
+        s(
+            [(x + 5, y + 1), (x + 9, y + 7), (x + 4, y + 8)],
+            5,
+            2.7,
+            0.32,
+            "7982",
+            ORANGE,
+        )
+        s([(x - 9, y), (x - 3, y + 1), (x + 15, y - 2)], 4, 3.6, 0.37, "9842", DARK)
+        s([(x - 7, y - 4), (x + 1, y - 8), (x + 9, y - 6)], 4, 3, 0.29, "2871", FIRE)
+    s("426 384 429 377 425 375", 6, 2.8, 0.36, "6985", GOLD)
+    s("405 440 412 436 426 415", 4, 2.44, 0.32, "9484", ORANGE)
+    s("362 449 368 438 383 432", 6, 2.9, 0.28, "2970", FOAM)
+    s("421 457 431 445 441 453", 9, 2.74, 0.29, "6871", FIRE)
+    s("191 437 205 447 226 444", 5, 2.81, 0.33, "7582", RUST)
+
+
+def spray(s, rng):
+    for x, y in ((38, 502), (119, 493), (544, 505), (587, 489), (634, 465), (887, 412)):
+        for _ in range(24):
+            a = rng.normal(x, 34)
+            b = rng.normal(y, 8)
+            d = rng.uniform(5, 49)
+            rise = rng.uniform(-4, 10)
+            s(
+                [
+                    (a - d * 0.64, b + rng.normal(0, 3)),
+                    (a, b - rise * 0.6 + rng.normal(0, 3)),
+                    (a + d * rng.uniform(0.15, 0.67), b - rise),
+                ],
+                rng.uniform(1.5, 7.8),
+                rng.uniform(1.4, 4.31),
+                rng.uniform(0.204, 0.38),
+                rng.choice(("1880", "8982", "07630", "369773")),
+                (WHITE, FOAM, WHITE, TURQUOISE)[rng.integers(4)],
+            )
+        for _ in range(9):
+            a = rng.normal(x, 26)
+            b = rng.normal(y - 9, 8)
+            s(
+                [(a, b), (a + rng.uniform(1, 7), b - rng.uniform(1, 5))],
+                rng.uniform(2, 5),
+                3.35,
+                0.39,
+                "895",
+                WHITE,
+            )
+    # A few sharp crests among longer ripples in the foreground.
+    for _ in range(86):
+        x = rng.uniform(-45, 948)
+        y = rng.uniform(532, 719)
+        d = rng.uniform(12, 94)
+        s(
+            [
+                (x, y),
+                (x + 0.46 * d, y + rng.normal(-2, 4)),
+                (x + d, y + rng.uniform(-9, 4)),
+            ],
+            rng.uniform(1, 7),
+            rng.uniform(0.86, 3.36),
+            rng.uniform(0.21, 0.35),
+            rng.choice(("4960", "199271", "19754")),
+            FOAM,
+        )
+    for x, y, k in (
         (68, 80, 1.1),
         (115, 93, 0.64),
-        (109, 66, 0.38),
+        (109, 66, 0.48),
         (725, 105, 0.65),
         (748, 81, 0.52),
     ):
-        w.line(
+        s(
             [
-                (x - 21 * size, y - 3 * size),
-                (x - 9 * size, y - 4 * size),
-                (x, y + 2 * size),
-                (x + 6 * size, y - 6 * size),
-                (x + 16 * size, y - 9 * size),
+                (x - 21 * k, y - 3 * k),
+                (x - 9 * k, y - 4 * k),
+                (x, y + 2 * k),
+                (x + 6 * k, y - 6 * k),
+                (x + 16 * k, y - 9 * k),
             ],
-            4 * size,
+            5 * k,
+            3.51,
+            0.4,
+            "179690",
             NAVY,
         )
 
 
 def main():
-    sheet = Sketch(
-        SIZE, papers.HOT_PRESSED.with_(color="#fff9e7", sizing=0.63), BLUE, 217
+    sheet = Landscape(
+        (940, 700), papers.HOT_PRESSED.with_(color="#fff9e7", sizing=0.63), BLUE, 217
     )
-    ground = Wash(SIZE, INKS, 210)
-    sky(ground)
-    houses(ground)
-    sea(ground)
-    ground.place(sheet.surface, 0.006, 0.76)
-    sheet.surface.dry()
     s = sheet.stroke
-    s("755 319 849 271 870 159", 39, 2.2, 0.61, "57880", FIRE)
-    s("-18 375 129 387 312 396 543 386", 28, 0.56, 0.54, "687310")
-    s("921 378 771 382 611 388", 19, 0.48, 0.67, "8750")
-    s("550 132 424 243 223 307 107 374", 64, 0.26, 0.58, "178630", SIENNA)
-    s("115 472 264 494 412 490 548 477 611 436", 37, 3.9, 0.46, "479975")
-    s("671 397 714 406 845 403 900 378", 18, 2.8, 0.48, "58897")
-    s("111 505 314 526 596 533", 31, 1.25, 0.21, "98740")
-    s("608 551 463 562 190 566", 14, 0.91, 0.22, "18610", SIENNA)
-    picture = Wash(SIZE, INKS, 109)
-    distant_sail(picture)
-    lateen(picture, 94, 45)
-    crew(picture)
-    hull(picture)
-    spray(picture)
-    picture.place(sheet.surface, 0.008, 0.54)
+    rng = np.random.default_rng(210)
+    sky(s)
+    sheet.surface.dry()
+    clouds(s, rng)
+    houses(s, rng)
+    sheet.surface.dry()
+    campanile(s, rng)
+    quayside(s)
+    sheet.surface.dry()
+    sea(s)
+    sheet.surface.dry()
+    chop(s, rng)
+    reflections(s, rng)
+    sheet.surface.dry()
+    glints(s, rng)
+    sheet.surface.dry()
+    distant_sail(s)
+    lateen(s)
+    sheet.surface.dry()
+    rigging(s)
+    crew(s)
+    hulls(s)
+    sheet.surface.dry()
+    rails(s)
+    highlights(s)
+    spray(s, rng)
     sheet.finish("acrylic_ink.png")
 
 
