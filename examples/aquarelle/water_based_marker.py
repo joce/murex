@@ -2,10 +2,9 @@
 
     uv run python examples/aquarelle/water_based_marker.py
 
-Friskets keep the colours of the wing separate, leaving paper for the
-barbs and the glints on the eye and bill. Work quickly into the red of the
-crest. Come back to the dry drawing with blue-violet across the feathers
-for the shadow of each row on the next.
+Pull pairs of strokes out from the cheek to a common point. Run flame
+into gold while wet. Once dry, use a fine marker for the dark shafts
+and finish the shadows in blue-violet. Spare the paper at the eye.
 
 All drawing coordinates, dye recipes, loads and timings are estimates.
 """
@@ -14,594 +13,725 @@ from itertools import starmap
 from pathlib import Path
 
 import numpy as np
-from _stencils import Stencil, curve, hatch, line, marker, shade
+from _markers import Markers, curve
 
 from murex import Air, Surface, papers
-from murex.aquarelle import markers, tools
+from murex.aquarelle import markers
 
-SIZE = (900, 675)
-PAPER, CREAM, ROSE, GOLD, FIRE, SCARLET, RUBY, PLUM, BLUE, TEAL, SLATE, NIGHT = range(
-    12
-)
-DYES = {
-    CREAM: ("#f4d4aa", 0.64),
-    ROSE: ("#df8374", 0.74),
-    GOLD: ("#ffce19", 1),
-    FIRE: ("#ff6918", 0.94),
-    SCARLET: ("#f72939", 1.07),
-    RUBY: ("#be2552", 1.1),
-    PLUM: ("#73355a", 1.25),
-    BLUE: ("#224ca6", 1.1),
-    TEAL: ("#07bdda", 1),
-    SLATE: ("#656181", 1.05),
-    NIGHT: ("#363948", 2.5),
-}
+CREAM = ("#f4d4aa", 0.64)
+ROSE = ("#df8374", 0.67)
+GOLD = ("#ffce19", 1)
+SUN = ("#ffdf48", 0.67)
+FIRE = ("#ff6918", 0.94)
+SCARLET = ("#f72939", 1.07)
+RUBY = ("#be2552", 0.91)
+PLUM = ("#853969", 0.72)
+VIOLET = ("#423466", 0.75)
+BLUE = ("#224ca6", 1.1)
+TEAL = ("#07bdda", 1)
+SLATE = ("#656181", 0.97)
+NIGHT = ("#363948", 2.5)
 
 
-def plume(s, x, y, dx, dy, w, colors, bend=0.0):
-    """Splay the barbs on either side of a bowed stem."""
-    dark, body, light = colors
-    rng = s.rng
-    root = np.array([x, y])
-    stem = np.array([dx, dy])
-    across = np.array([-dy, dx]) / np.hypot(dx, dy)
-
-    def at(t, side=0):
-        return root + t * stem + (bend * 4 * t * (1 - t) + side * w) * across
-
-    def spine(start, end, side):
-        return [at(t, side) for t in np.linspace(start, end, 5)]
-
-    s.stroke(dark, w, spine(0, 1, 0), (0, 0.95, 1, 0.77, 0.49, 0))
-    s.stroke(body, w * 0.79, spine(0.02, 0.99, -0.07), (0, 0.91, 1, 0.7, 0.4, 0))
-    s.stroke(light, w * 0.32, spine(0.01, 0.89, -0.19), (0, 0.95, 1, 0.5, 0.75, 0))
-    for _ in range(9):
-        a = rng.uniform(0.09, 0.76)
-        side = rng.uniform(-0.43, 0.43)
-        b = a + rng.uniform(0.18, 0.32)
-        edge = side * np.sin(b * np.pi) ** 0.5 if b < 1 else 0
-        color = rng.choice([light, body] if side < 0 else [body, dark])
-        s.stroke(
-            int(color),
-            rng.uniform(1, 4),
-            [at(a, side), at((a + b) / 2, side), at(b, edge)],
-        )
-    s.stroke(dark, 1.2, spine(0.14, 0.90, 0.04))
-
-
-def wind(s):
-    """The long fringe, then shorter upturned feathers at the crown."""
-    s.shape(
-        SCARLET,
-        (
-            "-8,679 128,533 187,408 241,277 260,173 397,82 522,48 "
-            "619,64 678,109 711,153 713,196 637,309 620,370 "
-            "607,460 577,548 547,631 524,705"
-        ),
-    )
-    reds = (PLUM, RUBY, SCARLET)
-    flame = (RUBY, SCARLET, FIRE)
-    sun = (SCARLET, FIRE, GOLD)
-    rng = s.rng
-    # Down and flight feathers behind the more sharply lit crest.
-    for i in range(46):
-        u = i / 45
-        plume(
-            s,
-            420 + 150 * u,
-            392 + 63 * u,
-            -11 + 30 * u + rng.normal(0, 21),
-            330 + rng.normal(0, 56),
-            rng.uniform(22, 58),
-            flame if i % 4 else reds,
-            -24,
-        )
-    for i in range(42):
-        u = i / 41
-        plume(
-            s,
-            328 + 63 * u,
-            263 - 141 * u,
-            -221 + 39 * u + rng.normal(0, 19),
-            173 - 74 * u + rng.normal(0, 34),
-            rng.uniform(24, 65),
-            reds if i % 3 else flame,
-            5,
-        )
-    s.rng = rng = np.random.default_rng(13)
-    for j in range(7):
-        for i in range(16):
-            u = i / 15
-            x = 356 + 165 * u + 6 * j
-            y = 399 - j * 35 - 17 * u
-            dx = -263 + 293 * u + 14 * j
-            dy = 103 + 153 * u + 9 * j
-            tones = reds if rng.random() < 0.64 else flame
-            plume(
-                s,
-                x,
-                y,
-                dx + rng.normal(0, 23),
-                dy + rng.normal(0, 33),
-                rng.uniform(32, 74),
-                tones,
-                -20 + u * 25,
-            )
-    for j in range(5):
-        for i in range(13):
-            u = i / 12
-            x = 455 + 116 * u + 8 * j
-            y = 291 - 41 * j - 87 * u
-            dx = -224 + 204 * u - 5 * j
-            dy = 130 - 34 * j / 5 + 38 * u
-            colors = flame if j > 3 or rng.random() > 0.62 else reds
-            plume(
-                s,
-                x,
-                y,
-                dx + rng.normal(0, 15),
-                dy + rng.normal(0, 27),
-                rng.uniform(30, 56),
-                colors,
-                -19,
-            )
-    for j in range(5):
-        for i in range(13):
-            u = i / 12
-            x = 508 + 194 * u
-            y = 143 - 14 * j + 47 * u**2 - 13 * np.sin(u * np.pi)
-            dx = -235 + 123 * u
-            dy = 61 - 17 * j - 74 * u
-            colors = sun if j == 4 and rng.random() < 0.58 else flame
-            plume(
-                s,
-                x,
-                y,
-                dx + rng.normal(0, 25),
-                dy + rng.normal(0, 12),
-                rng.uniform(17, 33),
-                colors,
-                10 - 4 * j + 10 * u,
-            )
-    # Long guard feathers at the edge of the ruff catch the light.
-    for i in range(59):
-        u = i / 58
-        plume(
-            s,
-            556 - 88 * u,
-            339 + 34 * u,
-            101 - 97 * u + rng.normal(0, 19),
-            172 + rng.normal(0, 34),
-            rng.uniform(19, 42),
-            reds if i < 41 and i % 4 else flame,
-            -8,
-        )
-    for i in range(56):
-        u = i / 55
-        plume(
-            s,
-            372 + 193 * u,
-            121 - 34 * u,
-            -144 - 138 * u + rng.normal(0, 21),
-            88 - 127 * u + rng.normal(0, 14),
-            rng.uniform(8, 22),
-            sun if i > 43 else flame,
-            9,
-        )
-
-
-def covert(s, shade_cut, x, y, dx, dy, w, colors):
-    """A broad feather. Clip the shadow to the side away from the sun."""
-    dark, body, light = colors
-    origin = np.array([x, y])
-    stem = np.array([dx, dy])
-    across = np.array([dy, -dx]) / np.hypot(dx, dy)
-    rng = s.rng
-
-    def at(t, v):
-        return origin + stem * t + across * (w * v + t * (1 - t) * 30)
-
-    outline = list(
-        starmap(
-            at,
-            (
-                (0, -0.32),
-                (0.56, -0.53),
-                (0.87, -0.41),
-                (1, -0.16),
-                (0.95, 0.2),
-                (0.69, 0.44),
-                (0.04, 0.27),
-            ),
-        )
-    )
-    s.shape(dark, outline, 0.86)
-    shade_cut.shape(0, outline)
-    shade_cut.stroke(
-        1,
-        8,
-        [
-            at(0.36, -0.37),
-            at(0.59, -0.51),
-            at(0.91, -0.39),
-            at(1, -0.16),
-            at(0.88, 0.3),
-            at(0.82, 0.39),
-        ],
-    )
-    s.shape(
-        body,
-        list(
-            starmap(
-                at,
-                (
-                    (0.02, -0.28),
-                    (0.46, -0.37),
-                    (0.79, -0.38),
-                    (0.96, -0.16),
-                    (0.89, 0.23),
-                    (0.61, 0.38),
-                    (0.06, 0.21),
-                ),
-            )
-        ),
-    )
-    s.stroke(
-        light,
-        w * 0.43,
-        [at(0.14, 0.14), at(0.48, 0.12), at(0.77, 0.15), at(0.94, -0.12)],
-    )
-    for _ in range(11):
-        v = rng.uniform(-0.37, 0.35)
-        t = rng.uniform(0.34, 0.76)
-        s.stroke(
-            body if rng.random() < 0.43 else dark if v < 0 else light,
-            rng.uniform(1, 4),
-            [at(t - 0.32, v * 0.64), at(t, v), at(t + 0.20, v * 0.84)],
-        )
-    s.stroke(
-        dark, 2.4, [at(0.25, -0.11), at(0.61, -0.06), at(0.84, -0.12), at(0.98, -0.15)]
-    )
-    if rng.random() < 0.37:
-        s.stroke(CREAM, 2, [at(0.6, 0.05), at(0.86, 0.09), at(0.96, -0.10)])
-
-
-def wing(s, shadows):
-    s.shape(BLUE, "-5,524 168,424 248,419 358,446 399,535 446,683 -5,685")
-    rng = s.rng
-    colors = (
-        (NIGHT, BLUE, TEAL),
-        (NIGHT, BLUE, TEAL),
-        (FIRE, GOLD, CREAM),
-        (FIRE, GOLD, GOLD),
-        (PLUM, RUBY, SCARLET),
-        (RUBY, SCARLET, FIRE),
-    )
-    for row, tones in enumerate(colors):
-        n = 8 if row < 3 else 7
-        for i in range(n):
-            u = i / (n - 1)
-            angle = u * np.pi * 0.8 + 0.45
-            x = 227 - (231 - 18 * row) * np.cos(angle)
-            y = 669 - 39 * row - (146 - 11 * row) * np.sin(angle)
-            dx = -112 + 138 * u
-            dy = 175 - 12 * row - 102 * (1 - u)
-            covert(
-                s,
-                shadows,
-                x + rng.normal(0, 8),
-                y + rng.normal(0, 8),
-                dx,
-                dy,
-                rng.uniform(74, 104) - 3 * row,
-                tones,
-            )
-    for i in range(16):
-        u = i / 15
-        plume(
-            s,
-            207 + 163 * u,
-            376 + 43 * u,
-            -136 + 110 * u,
-            49 + 38 * u + rng.uniform(-20, 17),
-            rng.uniform(32, 59),
-            (PLUM, RUBY, SCARLET) if i % 3 else (RUBY, SCARLET, FIRE),
-            -8,
-        )
-
-
-def horn(s):
-    # Lower mandible and its reflected lights.
-    s.shape(NIGHT, "546,298 606,251 715,298 704,392 669,434 618,435 581,416 563,365")
-    s.shape(SLATE, "547,313 592,292 611,318 626,383 606,409 575,391")
-    s.shape(NIGHT, "565,349 562,318 593,294 607,329 617,388 606,402 586,394")
-    for tone, w, points in (
-        (SLATE, 14, "642,325 648,379 632,407 597,396"),
-        (ROSE, 4, "606,312 624,372 616,401 590,398 576,379"),
-        (SLATE, 7, "682,357 665,396 637,411"),
-        (CREAM, 2, "657,373 649,390 634,400"),
-        (SLATE, 11, "577,397 596,420 650,426 677,417"),
-        (CREAM, 2, "601,424 646,429 670,417"),
-    ):
-        s.stroke(tone, w, points)
-    # The upper bill curls through almost half a circle.
-    s.shape(
-        NIGHT,
-        (
-            "608,272 637,213 688,182 755,201 803,240 831,307 824,377 "
-            "793,436 727,488 734,449 731,397 703,360 665,347 636,312"
-        ),
-    )
-    s.shape(
-        ROSE,
-        (
-            "620,273 642,214 694,189 751,203 798,243 828,303 820,364 "
-            "793,410 740,458 741,391 718,350 672,338 647,306"
-        ),
-    )
-    s.shape(
-        CREAM,
-        (
-            "625,267 649,218 701,191 759,212 799,247 822,310 807,368 "
-            "791,335 766,328 720,343 677,333 648,301"
-        ),
-    )
-    s.shape(
-        SLATE,
-        (
-            "633,266 647,238 677,264 693,301 754,336 783,375 742,428 "
-            "729,374 690,349 655,327"
-        ),
-    )
-    s.shape(
-        NIGHT,
-        (
-            "628,273 644,245 661,257 667,289 707,330 747,346 766,405 "
-            "739,466 738,389 705,351 670,343"
-        ),
-    )
-    for tone, w, points in (
-        (ROSE, 16, "666,235 721,218 768,231 802,268"),
-        (ROSE, 13, "660,255 680,266 706,303 764,317"),
-        (ROSE, 7, "679,255 720,284 730,305"),
-        (PAPER, 19, "685,212 728,212 772,228 806,264"),
-        (PAPER, 5, "700,233 747,232 772,241"),
-        (PAPER, 4, "678,226 691,218 712,218"),
-        (PAPER, 10, "806,272 813,305 811,330"),
-        (SLATE, 11, "773,255 803,300 810,370 787,417 737,475"),
-        (NIGHT, 6, "803,278 820,319 816,364 795,405"),
-        (PAPER, 3, "797,288 806,340 800,383 776,422"),
-        (NIGHT, 9, "742,331 766,348 787,375 782,412 736,477"),
-        (SLATE, 15, "679,318 732,343 757,369 748,406"),
-        (ROSE, 2, "683,316 739,351 748,376"),
-        (CREAM, 3, "746,473 785,423 805,384"),
-        (PLUM, 7, "700,199 732,198 777,216"),
-    ):
-        s.stroke(tone, w, points)
-    for _ in range(47):
-        x = s.rng.uniform(675, 785)
-        y = 240 + (x - 676) * 0.38 + s.rng.uniform(-19, 13)
-        s.stroke(
-            CREAM if x > 756 else ROSE,
-            s.rng.uniform(0.5, 2.3),
-            [(x, y), (x + 6, y + 7), (x + 11, y + 16)],
-        )
-
-
-def face(s):
-    """Warm red skin between the narrow ladders of hair."""
-    s.shape(
-        PLUM,
-        (
-            "431,206 464,139 526,114 606,131 652,166 705,199 660,220 "
-            "630,264 613,299 574,330 549,340 514,292 458,266"
-        ),
-    )
-    s.shape(
-        ROSE,
-        (
-            "442,205 470,143 530,121 604,136 648,170 693,195 652,213 "
-            "621,261 605,297 556,334 523,287 476,265"
-        ),
-    )
-    s.shape(
-        CREAM,
-        (
-            "449,202 467,150 531,124 605,139 644,174 676,198 634,222 "
-            "606,273 558,319 537,281 487,255"
-        ),
-    )
-    s.shape(PAPER, "461,173 504,142 545,134 596,145 632,187 610,231 545,262 489,237")
-    for tone, w, path in (
-        (ROSE, 12, "447,184 465,219 512,249 546,271 582,280 604,270"),
-        (ROSE, 9, "469,169 487,205 520,230 588,249 618,235"),
-        (ROSE, 5, "519,139 554,142 602,167 622,194"),
-        (ROSE, 5, "507,163 501,181 512,207 548,230"),
-        (RUBY, 5, "549,137 578,142 613,167 655,180"),
+def cheek(m):
+    """Rosy skin. Draw the rows of tiny hairs only after the blush dries."""
+    for dye, w, p in (
+        (CREAM, 24, "472,177 496,152 533,130 588,140 636,171 668,193"),
+        (CREAM, 27, "478,155 484,211 530,254 572,267 613,248 646,206"),
+        (CREAM, 28, "468,197 492,241 539,277 562,301 593,289 619,256"),
+        (CREAM, 17, "485,155 518,140 576,148 615,168 627,191 620,219"),
+        (ROSE, 9, "469,168 482,212 517,245 567,266 607,256"),
+        (ROSE, 5, "487,150 530,126 585,133 627,159 657,183"),
+        (ROSE, 12, "460,190 471,234 510,266 538,288 563,319 602,293"),
+        (ROSE, 13, "689,202 647,216 622,254 600,293 566,325"),
+        (ROSE, 6, "510,163 502,181 514,209 552,232"),
+        (ROSE, 5, "548,137 578,142 613,167 657,182"),
         (ROSE, 5, "548,305 582,289 609,279"),
-        (PLUM, 4, "524,274 546,280 557,311 573,322"),
         (ROSE, 4, "646,187 634,209 617,219 591,223"),
     ):
-        s.stroke(tone, w, path)
-    for path in (
-        "449,192 452,216 484,242 509,250 549,276 576,284 606,272",
-        "470,175 473,210 502,228 531,249 571,263 612,255",
-        "496,164 496,188 513,215 559,237 613,236",
+        m.line(dye, w, p)
+    m.sheet.dry()
+    for p in (
+        "472,194 483,227 509,246 559,277 600,275",
+        "482,165 490,202 514,226 569,253 612,243",
+        "496,164 496,188 513,215 559,237 599,233",
         "463,230 498,259 532,280 551,306 565,316",
         "540,289 568,301 592,294 611,283",
     ):
-        p = curve(path, 5)
-        for j in range(0, len(p) - 2, 2):
-            bar = p[j : j + 3].copy()
-            bar[-1] += np.array([2, 5])
-            s.stroke(PLUM if s.rng.random() < 0.62 else RUBY, s.rng.uniform(2, 5), bar)
-    for _ in range(35):
-        x, y = s.rng.normal((483, 174), (19, 23))
-        s.stroke(ROSE, s.rng.uniform(0.8, 2), [(x, y), (x - 2, y + 8), (x + 5, y + 16)])
-    # Sparse vermilion and black commas encroaching on the bare cheek.
-    for i in range(24):
-        u = i / 23
-        plume(
-            s,
-            495 - 28 * u,
-            129 + 108 * u,
-            -96 + 53 * u,
-            2 + 66 * u + s.rng.normal(0, 11),
-            s.rng.uniform(9, 24),
-            (PLUM, RUBY, SCARLET),
-            -5,
-        )
-    for i in range(28):
-        u = i / 27
-        plume(
-            s,
-            584 + 99 * u,
-            123 + 72 * u,
-            31 + s.rng.uniform(-9, 11),
-            1 + 13 * u,
-            s.rng.uniform(6, 15),
-            (RUBY, SCARLET, FIRE),
-            -4,
-        )
-    for i in range(42):
-        u = i / 41
-        x = 445 + 126 * u
-        y = 229 + 114 * u
-        s.stroke(
-            int(s.rng.choice([RUBY, PLUM, SCARLET])),
-            s.rng.uniform(1, 5),
-            [(x + 12, y + 4), (x - 8, y + 8), (x - 25, y + s.rng.uniform(13, 46))],
-        )
-    for i in range(32):
-        u = i / 31
-        x = 456 + 84 * u
-        y = 178 - 56 * u
-        s.stroke(
-            int(s.rng.choice([RUBY, PLUM, ROSE])),
-            s.rng.uniform(1, 3),
-            [(x + 26, y - 7), (x + 10, y - 13), (x - 27, y + s.rng.uniform(-15, 14))],
-        )
-    s.oval(PLUM, 665, 204, 14, 8)
-    s.oval(NIGHT, 667, 205, 11, 6)
-    s.stroke(ROSE, 2, "651,207 655,202 665,201 672,204")
-
-
-def eye(s):
-    for tone, w, p in (
-        (ROSE, 17, "517,178 544,159 576,159 600,170 614,202"),
-        (SLATE, 11, "525,179 539,168 563,163 595,175 604,195"),
-        (PLUM, 6, "522,174 548,161 576,161 602,177"),
-        (PLUM, 7, "527,183 541,202 563,215 587,218 602,205"),
-        (ROSE, 4, "528,195 551,215 570,220 595,217"),
-        (PAPER, 7, "535,202 557,214 580,215 595,209"),
+        path = curve(p, 5)
+        for j in range(0, len(path) - 2, 2):
+            bar = path[j : j + 3].copy()
+            bar[-1] += [2, m.rng.uniform(3, 7)]
+            m.line(PLUM if m.rng.random() < 0.64 else ROSE, 3, bar)
+    for dye, w, p in (
+        (RUBY, 2, "542,136 565,141 602,160 626,173 655,180"),
+        (PLUM, 3, "475,175 480,211 499,229"),
+        (PLUM, 4, "477,237 510,255 538,277 549,298"),
+        (RUBY, 2, "491,248 531,279 552,312 568,323"),
+        (PLUM, 4, "566,331 596,307 614,286 631,249 653,220 684,205"),
+        (PLUM, 8, "653,207 662,202 674,203 679,207"),
+        (NIGHT, 7, "654,207 660,210 670,210 680,206"),
+        (NIGHT, 3, "657,207 667,205 676,207"),
     ):
-        s.stroke(tone, w, p)
-    s.shape(NIGHT, "529,178 553,162 578,166 595,180 601,201 588,211 564,211 544,200")
-    s.oval(PLUM, 568, 188, 26, 24)
-    s.oval(GOLD, 568, 188, 24, 22)
-    s.oval(CREAM, 568, 190, 22, 20)
-    for theta in np.linspace(0, 2 * np.pi, 45):
-        d = np.array([1.06 * np.cos(theta), np.sin(theta)])
-        origin = np.array([568, 189])
-        s.stroke(
+        m.line(dye, w, p)
+
+
+def eye(m):
+    """Leave a window reflected in the pupil and a white rim on the lid."""
+
+    def arc(dye, w, r, a, b):
+        u = np.linspace(a, b, 15)
+        m.line(
+            dye, w, np.column_stack((569 + r * 1.07 * np.cos(u), 188 + r * np.sin(u)))
+        )
+
+    for dye, w, p in (
+        (ROSE, 14, "517,178 544,159 576,159 600,170 614,202"),
+        (SLATE, 7, "525,179 539,168 563,163 595,175 604,195"),
+        (PLUM, 4, "522,174 548,161 576,161 602,177"),
+        (PLUM, 4, "528,184 541,202 563,215 587,218 602,205"),
+        (ROSE, 2, "528,195 551,215 570,220 595,217"),
+        (ROSE, 2, "519,161 554,150 590,155 614,183"),
+    ):
+        m.line(dye, w, p)
+    arc(GOLD, 7, 19, 0, 6.35)
+    arc(CREAM, 4, 15, 0, 6.35)
+    m.sheet.dry()
+    for theta in np.linspace(0, 2 * np.pi, 35, endpoint=False):
+        d = np.array([1.07 * np.cos(theta), np.sin(theta)])
+        m.line(
             ROSE if theta < np.pi else SLATE,
-            s.rng.uniform(1, 3),
-            [origin + d * r for r in (12, 18, s.rng.uniform(19, 22))],
+            1.5,
+            [np.array([569, 188]) + d * r for r in (14, m.rng.uniform(17, 22))],
         )
-    s.oval(NIGHT, 570, 187, 15, 16)
-    s.stroke(NIGHT, 9, "532,177 554,167 575,169 589,176 601,194")
-    s.stroke(SLATE, 5, "557,188 560,180 567,177 577,181")
-    s.oval(PAPER, 578, 182, 3, 3)
-    s.oval(PAPER, 576, 179, 4, 4)
-    s.oval(PAPER, 585, 183, 2, 2)
-    s.stroke(PAPER, 3, "552,190 560,200 570,204 576,202")
+    arc(NIGHT, 4, 24, -3.12, 1.13)
+    arc(PLUM, 2, 23, 1.08, 3.3)
+    arc(NIGHT, 8, 10, -0.10, 4.79)
+    arc(SLATE, 4, 14, 3.1, 4.72)
+    m.line(NIGHT, 10, "560,191 565,188 570,190 576,193 569,198 563,196")
+    m.line(NIGHT, 8, "558,190 565,182 570,180")
+    m.line(NIGHT, 3, "582,186 584,191 581,198")
+    m.line(NIGHT, 4, "583,177 585,182 584,186")
+    m.line(NIGHT, 7, "531,176 549,168 566,165 586,170 597,182 601,202 592,210")
+    m.line(NIGHT, 5, "543,174 532,178 540,189 546,193 540,178")
+    m.line(NIGHT, 2, "523,178 542,166 567,162 594,173 607,192")
+    m.line(NIGHT, 2, "589,214 599,209 604,199")
+    m.line(PLUM, 2, "526,183 548,208 571,216 594,209")
+    m.line(PLUM, 2, "527,166 554,155 582,159 603,174 611,192")
+    m.line(SLATE, 2, "574,177 571,176 565,180 561,187")
+    m.line(NIGHT, 2, "571,181 572,186 576,188 582,186")
 
 
-def draw():
-    s = Stencil(SIZE)
-    shadows = Stencil(SIZE)
-    wind(s)
-    wing(s, shadows)
-    horn(s)
-    face(s)
-    eye(s)
-    # Cast shadow beneath the cheek and along the bill.
-    shadows.shape(1, "489,275 530,310 559,332 598,389 632,419 648,457 603,435 501,365")
-    for _ in range(22):
-        x = s.rng.uniform(397, 579)
-        y = 263 + 0.51 * (x - 402)
-        shadows.stroke(
-            1, s.rng.uniform(3, 12), [(x, y), (x - 39, y + 53), (x - 79, y + 138)]
+def horn(m):
+    """The two blades of the beak. Keep slits of paper between the sweeps."""
+    for dye, w, p in (
+        (CREAM, 15, "638,244 671,214 712,199 758,209 804,248 821,293"),
+        (CREAM, 24, "648,251 678,232 716,223 756,233 787,258 803,294 799,336"),
+        (CREAM, 32, "660,251 700,247 742,254 773,276 789,328 776,375"),
+        (CREAM, 36, "664,261 692,286 738,292 764,311 771,379"),
+        (CREAM, 20, "689,299 731,320 761,347 768,390"),
+        (ROSE, 8, "662,239 698,221 742,220 783,239 803,266"),
+        (ROSE, 17, "661,256 680,267 707,302 757,318 788,344 791,381 771,424"),
+        (ROSE, 8, "643,241 673,217 709,207"),
+        (ROSE, 6, "679,250 714,279 730,306"),
+        (SLATE, 35, "636,262 671,303 718,329 759,362 752,427"),
+        (SLATE, 28, "697,345 736,363 750,399 741,452"),
+        (SLATE, 16, "780,272 801,307 806,353 793,400 762,445"),
+    ):
+        m.line(dye, w, p)
+    m.sheet.dry()
+    for _ in range(31):
+        x = m.rng.uniform(675, 778)
+        y = 245 + (x - 676) * 0.31 + m.rng.uniform(-16, 16)
+        m.line(ROSE, 1.5, [(x, y), (x + 7, y + 9), (x + 12, y + m.rng.uniform(12, 26))])
+    for dye, w, p in (
+        (SLATE, 38, "625,281 611,314 591,347 606,394 656,407 684,383 698,348"),
+        (SLATE, 34, "643,299 634,347 649,389 665,340"),
+        (SLATE, 19, "583,318 569,339 582,391 611,418 656,425 679,411"),
+        (ROSE, 5, "603,310 618,351 622,384 614,400 599,401"),
+        (PLUM, 9, "568,337 606,301 631,252 650,219 661,214"),
+        (PLUM, 6, "681,201 715,192 754,202 781,218"),
+        (ROSE, 4, "662,289 686,313 735,342 752,370"),
+    ):
+        m.line(dye, w, p)
+    m.sheet.dry()
+    for w, p in (
+        (21, "576,335 604,309 625,273 644,253 656,276 669,306 707,334 738,357"),
+        (27, "580,325 582,365 595,390 606,385 595,326"),
+        (14, "570,340 578,384 597,403 631,409 666,399 682,348"),
+        (22, "630,275 620,298 634,341 640,378 631,400"),
+        (23, "639,273 645,293 665,337 673,360 665,384"),
+        (14, "688,336 700,375 687,405 665,424"),
+        (8, "566,343 575,394 598,422 628,434 662,431 685,413 706,377 705,354"),
+        (7, "585,401 610,418 645,423 678,413"),
+        (13, "640,268 661,312 701,342 732,355 750,380 744,437"),
+        (12, "690,337 717,359 736,392 742,444 733,475"),
+        (8, "745,336 765,350 787,377 783,409 751,462"),
+        (14, "736,349 758,373 764,401 748,454 737,472"),
+        (4, "745,437 739,462 729,484"),
+        (3, "754,439 758,411 754,385 742,366"),
+        (3, "739,447 729,395 709,365 692,358"),
+        (4, "702,364 691,402 672,426 642,435"),
+        (3, "590,319 603,330 614,362 610,386"),
+        (3, "564,336 580,322 600,304 630,264 644,242"),
+        (
+            6,
+            (
+                "677,204 714,191 755,201 798,234 823,280 831,316 "
+                "823,370 796,420 767,454 727,487"
+            ),
+        ),
+        (4, "769,445 802,396 816,360 816,318 804,282"),
+        (5, "730,487 738,450 735,403 725,376 704,361"),
+        (2, "773,261 796,293 806,326 806,370"),
+        (3, "659,272 680,306 713,321 741,338"),
+    ):
+        m.line(NIGHT, w, p)
+    m.line(SLATE, 3, "741,329 774,351 794,380 786,416")
+    m.line(PLUM, 2, "692,229 733,224 770,235 790,249")
+    m.line(ROSE, 3, "798,242 817,283 824,327")
+    m.line(ROSE, 5, "642,247 658,254 683,277 703,303 754,319")
+    m.line(SLATE, 3, "652,259 670,287 691,314 739,338")
+    m.line(SLATE, 5, "638,285 643,302 652,328")
+    m.line(SLATE, 3, "611,322 624,364 620,388 609,400 586,393")
+    m.line(SLATE, 2, "610,409 638,406 654,385 660,355")
+    m.line(SLATE, 3, "802,362 815,316 811,295")
+    for p in (
+        "641,265 627,295 633,305",
+        "622,297 646,316 652,334",
+        "650,337 652,356 646,378 631,402",
+        "649,380 642,394 623,407",
+        "582,384 598,392 612,394 621,376",
+        "610,328 615,360 621,380",
+        "577,384 599,412 636,418 654,411",
+        "621,423 655,427 676,414",
+        "690,340 728,361 747,391",
+        "764,395 753,437 734,476",
+    ):
+        m.line(NIGHT, 2, p, 153)
+
+
+def covert(m, feather, colors):
+    """Shade a round feather in hooked sweeps, then follow its shaft."""
+    x, y, tx, ty, w = feather
+    base, light, shade, edge = colors
+    dx, dy = tx - x, ty - y
+    unit = w / np.hypot(dx, dy)
+
+    def at(t, v):
+        side = unit * (v - 0.61 * t * (1 - t))
+        return x + dx * t + dy * side, y + dy * t - dx * side
+
+    def pull(dye, width, *points):
+        m.line(dye, width, list(starmap(at, points)), speed=m.rng.uniform(125, 197))
+
+    pull(
+        light,
+        28,
+        (0, 0.17),
+        (0.55, 0.23),
+        (0.79, 0.18),
+        (0.83, -0.02),
+        (0.68, -0.17),
+        (0.1, -0.13),
+    )
+    pull(
+        light,
+        24,
+        (0, 0.29),
+        (0.56, 0.33),
+        (0.84, 0.22),
+        (0.9, 0.03),
+        (0.83, -0.23),
+        (0.47, -0.34),
+        (0.11, -0.29),
+    )
+    pull(light, 16, (0.07, 0), (0.43, 0), (0.81, 0.03))
+    pull(base, 22, (0.04, -0.3), (0.61, -0.36), (0.85, -0.27), (0.96, -0.06))
+    pull(
+        base, 16, (0.11, 0.42), (0.47, 0.45), (0.81, 0.33), (0.98, 0.05), (0.97, -0.16)
+    )
+    m.sheet.dry()
+    pull(shade, 14, (0.06, -0.39), (0.53, -0.45), (0.84, -0.36), (0.99, -0.16))
+    pull(
+        edge,
+        6,
+        (0.02, -0.38),
+        (0.59, -0.5),
+        (0.92, -0.33),
+        (1, -0.12),
+        (0.94, 0.20),
+        (0.77, 0.38),
+        (0.31, 0.49),
+    )
+    pull(shade, 3, (0.12, 0.11), (0.49, 0.19), (0.83, 0.035), (0.98, -0.12))
+    for i in range(6):
+        t = m.rng.uniform(0.54, 0.93)
+        v = m.rng.uniform(0.15, 0.36) * (-1 if i % 2 else 1)
+        pull(
+            base if i % 2 else shade,
+            2,
+            (t - 0.36, v * 0.95),
+            (t - 0.17, v * 1.18),
+            (t, v * 0.47),
         )
-    return s, shadows
+
+
+def wing(m):
+    """The folded wing. Work down from the small red coverts to the flights."""
+    red = (SCARLET, FIRE, RUBY, PLUM)
+    yellow = (GOLD, ("#ffdd53", 0.52), FIRE, PLUM)
+    blue = (BLUE, TEAL, ("#244681", 1.06), NIGHT)
+    m.line(SCARLET, 36, "-10,454 88,421 153,390 230,383 349,412 394,486")
+    for colors, row in (
+        (
+            red,
+            (
+                (82, 420, -6, 504, 88),
+                (151, 406, 58, 450, 81),
+                (197, 387, 129, 484, 85),
+                (257, 371, 196, 451, 85),
+                (294, 385, 254, 493, 90),
+                (331, 401, 319, 479, 80),
+                (367, 420, 371, 539, 85),
+                (394, 494, 424, 603, 64),
+            ),
+        ),
+        (
+            yellow,
+            (
+                (34, 472, -47, 581, 92),
+                (88, 456, 19, 571, 88),
+                (160, 467, 105, 558, 101),
+                (223, 444, 173, 577, 84),
+                (271, 466, 249, 563, 88),
+                (316, 471, 313, 608, 87),
+                (355, 520, 378, 631, 81),
+                (410, 570, 464, 698, 85),
+            ),
+        ),
+        (
+            blue,
+            (
+                (39, 560, -29, 626, 78),
+                (114, 547, 71, 630, 88),
+                (179, 562, 152, 638, 78),
+                (249, 554, 237, 666, 90),
+                (308, 592, 315, 655, 75),
+                (365, 610, 381, 697, 81),
+            ),
+        ),
+    ):
+        for feather in row:
+            covert(m, feather, colors)
+    for p in (
+        "-12,610 19,616 62,644 108,623 150,644 184,637 216,663",
+        "236,678 287,631 318,653 373,682",
+        "-13,630 51,654 102,643 157,657 213,677 273,659 345,676 403,696",
+        "-22,682 29,668 112,672 182,686 245,693 329,682",
+    ):
+        m.line(BLUE, 38, p)
+    m.sheet.dry()
+    for p in (
+        "26,505 55,486 84,460 93,439",
+        "86,452 109,477 124,482 150,472 166,451",
+        "165,422 174,446 196,455 220,438",
+        "205,446 219,474 243,492 265,489 290,466",
+        "297,471 316,482 340,467",
+        "333,490 345,526 372,540 396,522 401,484",
+        "7,570 30,572 53,550",
+        "59,537 78,557 104,559 131,542",
+        "134,545 142,565 168,577 196,562",
+        "210,536 225,560 251,565 276,546",
+        "266,558 278,593 309,607 343,585",
+        "340,585 355,617 369,631 398,627 409,617",
+        "391,552 402,590 426,604 444,593 447,568",
+    ):
+        m.line(VIOLET, 4, p)
+    # The deep, cool stripe turns behind the golden coverts.
+    for dye, width, p in (
+        (BLUE, 18, "50,559 34,598 1,617 -12,610"),
+        (BLUE, 17, "115,552 104,598 78,628 49,623 34,602"),
+        (BLUE, 16, "192,573 185,608 154,633 131,629 109,604"),
+        (BLUE, 16, "272,574 268,617 247,653 222,646 206,619"),
+        (BLUE, 13, "345,609 348,635 320,650 292,638"),
+        (VIOLET, 7, "-8,620 20,602 57,552"),
+        (NIGHT, 5, "33,589 36,618 59,630 96,615 116,564"),
+        (NIGHT, 5, "108,595 122,624 149,636 187,621 202,568"),
+        (NIGHT, 6, "193,590 201,638 224,665 263,655 282,601"),
+        (NIGHT, 5, "273,605 287,643 311,656 339,647 348,626"),
+        (VIOLET, 7, "391,625 374,662 363,689"),
+        (VIOLET, 3, "15,609 29,615 61,643 109,649"),
+        (BLUE, 5, "137,647 161,635 180,626 193,606"),
+        (BLUE, 4, "287,655 306,666 339,656 364,629"),
+        (VIOLET, 4, "168,560 177,575 188,570 207,547"),
+        (RUBY, 3, "389,519 383,552 391,582 411,605"),
+        (RUBY, 3, "412,600 432,592 447,563 437,532"),
+        (PLUM, 3, "354,418 327,459 327,498 347,532 377,539"),
+        (RUBY, 3, "278,468 316,486 344,468"),
+        (VIOLET, 5, "278,588 304,605 327,599 338,582"),
+    ):
+        m.line(dye, width, p, 159)
+    for dye, p in (
+        (RUBY, "-8,548 41,503 82,479"),
+        (FIRE, "41,524 92,506 120,481"),
+        (FIRE, "61,533 93,522 132,487"),
+        (RUBY, "123,542 150,506 185,453"),
+        (FIRE, "147,569 175,537 193,491 211,469"),
+        (RUBY, "243,556 253,532 254,504"),
+        (FIRE, "303,594 292,563 303,496"),
+        (FIRE, "383,611 364,563 368,547"),
+        (FIRE, "453,671 430,653 415,610"),
+        (VIOLET, "4,631 29,597 60,563"),
+        (BLUE, "26,636 61,608 77,583 84,562"),
+        (BLUE, "98,623 128,604 155,566"),
+        (VIOLET, "126,625 148,601 154,576"),
+        (BLUE, "169,626 195,603 212,560"),
+        (VIOLET, "208,656 226,626 236,579"),
+        (BLUE, "304,645 305,631 300,611"),
+        (VIOLET, "384,690 366,674 369,653 365,621"),
+    ):
+        points = curve(p, 12)
+        m.line(dye, 2, p, 163)
+        for i in (-1, 1):
+            ends = points[1:].copy()
+            ends[:, 0] += i * np.linspace(2, 9, len(ends))
+            m.line(dye, 1.3, ends, 190)
+    m.sheet.dry()
+
+
+def plumage(m):
+    """Open the silhouette with long pulls along the lie of the feathers."""
+    for dye, w, p in (
+        (SUN, 21, "649,119 542,82 404,54 279,49"),
+        (GOLD, 32, "685,143 608,99 466,76 320,75"),
+        (FIRE, 20, "698,184 611,110 532,94 362,94 319,101"),
+        (SUN, 17, "679,127 599,81 495,62 358,59"),
+        (FIRE, 6, "637,117 540,83 430,72 321,66"),
+        (GOLD, 17, "704,184 686,131 613,81 585,76"),
+        (GOLD, 26, "495,100 357,123 269,150 257,161"),
+        (FIRE, 28, "539,106 402,129 288,167 217,217"),
+        (GOLD, 34, "505,117 402,152 283,200 202,239"),
+        (SCARLET, 38, "473,146 398,174 274,225 194,250"),
+        (FIRE, 32, "473,172 361,220 265,266 192,300"),
+        (SCARLET, 39, "470,189 409,215 274,249 200,299"),
+        (GOLD, 34, "459,215 394,243 239,304 164,346"),
+        (SCARLET, 42, "462,243 347,280 236,332 143,389"),
+        (RUBY, 42, "452,263 344,315 236,363 168,411"),
+        (SCARLET, 35, "480,248 406,300 332,353 215,399"),
+        (SCARLET, 40, "485,262 415,324 365,376 285,414"),
+        (RUBY, 40, "505,271 423,348 353,414"),
+        (SCARLET, 37, "524,292 438,364 382,450"),
+        (GOLD, 34, "521,324 455,402 430,472 433,536"),
+        (SCARLET, 38, "491,317 445,372 418,438 401,487"),
+        (SUN, 36, "475,387 452,471 455,565 484,692"),
+        (GOLD, 40, "486,418 481,495 501,581 519,696"),
+        (SUN, 36, "493,343 505,476 530,588 553,702"),
+        (GOLD, 39, "528,313 536,451 568,565 584,687"),
+        (SCARLET, 40, "549,333 560,426 592,547 607,687"),
+        (GOLD, 28, "553,345 579,435 604,524"),
+        (FIRE, 24, "566,377 607,440 643,517"),
+        (GOLD, 14, "619,425 651,458 677,515"),
+    ):
+        m.line(dye, w, p)
+    m.sheet.dry()
+
+
+def plume(m, feather, colors):
+    """Two sides converge on the same tip, broken by finer forked barbs."""
+    x, y, tx, ty, bow = feather
+    light, middle, dark = colors
+    dx, dy = tx - x, ty - y
+    length = np.hypot(dx, dy)
+    w = 11 if length > 131 else 7
+
+    def at(t, offset=0.0):
+        side = (bow * 4 * t * (1 - t) + offset) / length
+        return x + t * dx - dy * side, y + t * dy + dx * side
+
+    def pull(dye, width, *points):
+        m.line(dye, width, points, speed=m.rng.uniform(126, 193))
+
+    pull(
+        light,
+        16,
+        at(0.01, w * 0.44),
+        at(0.24, w),
+        at(0.62, w * 0.83),
+        at(0.84, w * 0.44),
+    )
+    pull(
+        middle, 12, at(0, -w * 0.21), at(0.28, -w * 0.63), at(0.61, -w * 0.46), at(0.91)
+    )
+    pull(
+        dark, 7, at(0.07, -w * 0.93), at(0.36, -w * 1.35), at(0.72, -w * 0.84), at(0.94)
+    )
+    pull(light, 5, at(0.27, w * 1.61), at(0.62, w * 1.39), at(0.82, w * 0.87), at(0.99))
+    pull(middle, 4, at(0.34, w * 0.3), at(0.65, w * 0.24), at(1))
+    pull(dark, 2, at(0.17), at(0.54), at(0.78), at(1.04))
+    for i in range(3):
+        u = m.rng.uniform(0.18, 0.69)
+        side = m.rng.uniform(0.74, 1.4) * w * (1 if i else -1)
+        pull(
+            dark if i == 0 else middle,
+            2,
+            at(u, side),
+            at(u + 0.09, side * 0.89),
+            at(u + 0.27, side * 0.38),
+        )
+
+
+def wind(m):
+    """A sunlit crest over a dark ruff."""
+    light = (SUN, ("#ffab25", 0.76), SCARLET)
+    hot = (FIRE, SCARLET, RUBY)
+    cool = (SCARLET, RUBY, PLUM)
+    shade = (RUBY, PLUM, VIOLET)
+    for colors, feathers in (
+        (
+            light,
+            (
+                (555, 89, 223, 44, 11),
+                (477, 79, 248, 90, 9),
+                (543, 93, 279, 103, 9),
+                (655, 127, 439, 30, -3),
+                (687, 159, 558, 49, 3),
+                (682, 151, 600, 43, 12),
+            ),
+        ),
+        (
+            hot,
+            (
+                (487, 109, 202, 134, 14),
+                (446, 109, 184, 190, 14),
+                (424, 139, 235, 147, 5),
+                (555, 119, 365, 130, 6),
+                (638, 148, 486, 62, 12),
+                (706, 193, 568, 96, 3),
+                (717, 201, 641, 104, 7),
+            ),
+        ),
+        (
+            cool,
+            (
+                (463, 145, 157, 244, 15),
+                (469, 157, 254, 198, -8),
+                (331, 169, 123, 292, 1),
+                (358, 201, 182, 259, -1),
+                (358, 195, 165, 313, -19),
+                (411, 203, 151, 352, -11),
+                (321, 246, 85, 372, -4),
+                (352, 243, 150, 316, 4),
+            ),
+        ),
+        (
+            hot,
+            (
+                (459, 166, 274, 242, -4),
+                (365, 176, 168, 266, 5),
+                (376, 226, 227, 317, -7),
+                (290, 294, 72, 397, 8),
+            ),
+        ),
+        (
+            cool,
+            (
+                (463, 199, 279, 258, -11),
+                (475, 218, 223, 365, -22),
+                (417, 262, 182, 391, -22),
+                (294, 316, 105, 422, 0),
+                (362, 344, 193, 426, -18),
+                (412, 303, 248, 443, -5),
+            ),
+        ),
+        (
+            shade,
+            (
+                (480, 232, 313, 304, -4),
+                (486, 247, 294, 387, -12),
+                (468, 278, 342, 406, -8),
+                (489, 271, 382, 435, 9),
+                (495, 272, 435, 429, 10),
+                (509, 280, 468, 422, 1),
+            ),
+        ),
+        (
+            (SUN, FIRE, RUBY),
+            (
+                (464, 337, 292, 426, -18),
+                (483, 310, 404, 487, 8),
+                (513, 328, 449, 524, 7),
+                (473, 399, 481, 645, 13),
+                (485, 447, 513, 721, -7),
+                (503, 401, 555, 677, -7),
+            ),
+        ),
+        (
+            (("#ff821b", 0.71), SCARLET, PLUM),
+            (
+                (488, 338, 427, 532, 12),
+                (512, 338, 477, 590, -2),
+                (517, 385, 544, 664, -4),
+                (540, 401, 585, 707, -3),
+                (570, 409, 621, 688, -11),
+                (586, 422, 632, 573, 6),
+            ),
+        ),
+        (
+            (SUN, FIRE, SCARLET),
+            (
+                (526, 321, 581, 560, 7),
+                (557, 361, 653, 556, -4),
+                (609, 422, 700, 539, -8),
+                (516, 371, 499, 574, -4),
+            ),
+        ),
+        (
+            shade,
+            (
+                (487, 268, 548, 405, -8),
+                (515, 297, 583, 457, 3),
+                (531, 321, 567, 506, -8),
+                (550, 328, 624, 513, -2),
+                (553, 356, 662, 531, 3),
+                (561, 369, 644, 553, -10),
+            ),
+        ),
+    ):
+        for feather in feathers:
+            plume(m, feather, colors)
+        m.sheet.dry()
+
+
+def collar(m):
+    """Fan little tufts across the temple and into the shadow of the bill."""
+    for dye, width, path in (
+        (PLUM, 5, "418,145 461,132 505,115 538,117"),
+        (RUBY, 3, "474,128 514,116 546,121"),
+        (PLUM, 1.6, "491,123 530,121 542,127"),
+        (RUBY, 5, "485,135 460,134 422,148"),
+        (PLUM, 3, "512,126 483,129 441,147 405,153"),
+        (PLUM, 1.6, "523,136 501,129 472,136"),
+        (RUBY, 1.6, "515,139 490,133 451,144"),
+        (VIOLET, 5, "399,173 458,149 486,145 498,148"),
+        (PLUM, 3, "471,147 490,148 499,154"),
+        (PLUM, 1.6, "495,159 487,154 466,151 434,164"),
+        (RUBY, 3, "415,188 465,163 485,162"),
+        (RUBY, 1.6, "456,162 477,157 487,167"),
+        (PLUM, 5, "473,175 451,171 410,196 379,207"),
+        (PLUM, 1.6, "483,179 467,172 442,179"),
+        (VIOLET, 3, "476,185 452,188 394,224"),
+        (RUBY, 5, "468,190 448,194 397,225"),
+        (PLUM, 1.6, "481,198 461,190 440,201"),
+        (PLUM, 5, "470,205 446,212 418,230 374,259"),
+        (VIOLET, 3, "476,209 452,213 415,242"),
+        (RUBY, 1.6, "480,219 465,213 433,229"),
+        (RUBY, 5, "456,219 469,241 494,266 527,295 551,322 569,334"),
+        (PLUM, 5, "465,221 439,234 416,260"),
+        (VIOLET, 3, "477,227 449,234 435,244"),
+        (PLUM, 1.6, "475,232 452,239 423,271"),
+        (VIOLET, 5, "471,244 457,247 434,270 420,296"),
+        (PLUM, 3, "481,248 465,251 451,265"),
+        (RUBY, 1.6, "491,249 473,254 464,267"),
+        (PLUM, 8, "490,263 476,272 461,304"),
+        (RUBY, 3, "500,263 486,266 470,284"),
+        (VIOLET, 1.6, "508,266 489,270 477,293"),
+        (PLUM, 5, "502,278 491,289 481,320"),
+        (VIOLET, 3, "516,278 500,289 490,303"),
+        (RUBY, 1.6, "520,277 512,282 507,293"),
+        (VIOLET, 5, "520,291 511,303 505,334"),
+        (PLUM, 3, "530,294 519,301 513,317"),
+        (PLUM, 1.6, "535,298 520,304 518,327"),
+        (PLUM, 5, "538,310 529,321 527,351"),
+        (VIOLET, 3, "545,311 537,319 533,338"),
+        (RUBY, 1.6, "549,313 540,323 542,337"),
+        (RUBY, 5, "561,327 549,336 545,361"),
+        (VIOLET, 1.6, "570,326 556,333 547,348"),
+        (PLUM, 3, "564,331 556,344 560,362"),
+        (RUBY, 3, "481,109 532,111 564,127"),
+        (RUBY, 1.6, "525,109 576,127"),
+        (FIRE, 5, "526,96 568,115 602,132"),
+        (RUBY, 3, "582,124 606,135 621,148"),
+        (RUBY, 1.6, "571,118 599,129 623,151"),
+        (RUBY, 5, "575,104 622,128 654,161"),
+        (FIRE, 3, "602,113 650,146 668,167"),
+        (RUBY, 3, "640,140 659,162 685,176"),
+        (RUBY, 1.6, "646,155 671,178 693,190"),
+        (FIRE, 3, "663,156 691,178 711,197"),
+    ):
+        m.line(dye, width, path, 165 if width < 3 else 139)
+    m.sheet.dry()
+
+
+def shafts(m):
+    """Use a fine marker to pick out the wisps at the tips of the feathers."""
+    for dye, p in (
+        (FIRE, "209,44 317,45 432,57 558,91"),
+        (FIRE, "256,77 324,65 411,68 477,79"),
+        (RUBY, "228,98 317,86 424,81 521,89"),
+        (SCARLET, "436,31 501,61 587,93 653,137"),
+        (RUBY, "488,46 544,69 642,122 705,184"),
+        (RUBY, "594,38 638,79 690,146 714,193"),
+        (RUBY, "201,135 293,110 392,99 529,97"),
+        (SCARLET, "225,154 311,121 434,106"),
+        (RUBY, "160,204 245,166 331,140 403,119"),
+        (PLUM, "145,238 237,192 322,162 457,124"),
+        (RUBY, "107,299 219,220 314,186 467,165"),
+        (RUBY, "130,327 193,279 275,243 351,217"),
+        (PLUM, "88,364 166,293 267,261 357,213"),
+        (PLUM, "131,363 230,315 303,289 409,237"),
+        (PLUM, "63,407 154,366 223,337 338,279"),
+        (PLUM, "84,427 157,387 238,349 294,310"),
+        (VIOLET, "145,437 201,397 298,360 409,283"),
+        (RUBY, "258,407 321,383 382,340"),
+        (VIOLET, "279,428 333,383 444,277"),
+        (VIOLET, "342,416 416,330 462,277"),
+        (VIOLET, "375,451 421,349 475,281"),
+        (PLUM, "401,512 417,429 467,326"),
+        (VIOLET, "441,541 449,461 498,311"),
+        (RUBY, "486,647 470,534 475,477 500,374"),
+        (RUBY, "526,699 491,507 506,406"),
+        (RUBY, "578,679 541,513 521,368"),
+        (PLUM, "601,682 565,486 538,367"),
+        (VIOLET, "631,592 595,469 555,385"),
+        (VIOLET, "660,562 613,457 562,391"),
+        (PLUM, "682,548 625,452 598,414"),
+        (SCARLET, "701,537 648,465 610,425"),
+    ):
+        m.line(dye, 2, p, 193)
+        points = curve(p, 18)
+        # Flyaway barbs spread apart as they leave the shafts.
+        for i in (0, 1):
+            end = m.rng.integers(len(points) // 2, len(points) + 1)
+            spread = np.linspace(1, 0, end - i)
+            offset = m.rng.uniform(-13, 13, size=2)
+            hair = points[i:end] + spread[:, None] * offset
+            m.line(dye, 1.3, hair, 221)
+    m.sheet.dry()
 
 
 def main():
-    s, shadows = draw()
-    page = Surface(
-        *SIZE,
+    sheet = Surface(
+        900,
+        675,
         papers.HOT_PRESSED.with_(color="#fff9e9"),
         px_per_mm=8,
         seed=8,
         air=Air(temperature=38, humidity=0.23, speed=4),
     )
-    pens = {tone: marker(markers.WATER_BASED, *recipe) for tone, recipe in DYES.items()}
-    # Cross the orange of the uppermost feathers with two dyes while
-    # the water of the first is still standing, before the dry glazes.
-    orange = s.opening(FIRE)
-    tools.mask(page, ~orange)
-    hatch(page, pens[FIRE], orange, speed=158)
-    for tone, path in (
-        (GOLD, "245,48 387,54 532,85 613,115"),
-        (GOLD, "273,65 371,68 485,78 570,101"),
-        (SCARLET, "281,143 432,100 554,106"),
-        (SCARLET, "391,85 541,91 637,128 690,181"),
-        (GOLD, "649,159 558,117 447,104 355,134"),
-        (GOLD, "468,389 516,506 524,625 535,670"),
-    ):
-        line(page, pens[tone], path)
-    page.dry()
-    tools.peel(page)
-    red = s.opening(SCARLET)
-    tools.mask(page, ~red)
-    # Let the flame and carmine mingle on the damp contour.
-    hatch(page, pens[SCARLET], red, speed=147)
-    for color, points in (
-        (FIRE, "228,143 373,88 527,83 643,115"),
-        (FIRE, "189,232 319,143 511,97"),
-        (FIRE, "258,211 397,161 473,149"),
-        (RUBY, "175,359 310,293 421,207"),
-        (RUBY, "274,360 397,311 456,256"),
-        (RUBY, "462,330 511,367 569,456"),
-        (RUBY, "576,407 608,458 593,564"),
-    ):
-        line(page, pens[color], points)
-    page.dry()
-    tools.peel(page)
-    for tone, pen in pens.items():
-        if tone not in (SCARLET, FIRE):
-            shade(page, pen, s.opening(tone), upright=tone in (TEAL, GOLD, SLATE))
-    violet = marker(markers.WATER_BASED, "#3c337b", 0.45)
-    shade(page, violet, shadows.opening(1) & ~s.opening(PAPER))
-    # Loose strokes across the dry nape trace the lie of the feathers.
-    cool = marker(markers.WATER_BASED, "#5c416c", 0.21)
-    for path in (
-        "423,210 354,243 313,274 242,313",
-        "423,220 338,249 263,310 213,347",
-        "461,249 414,272 305,369 239,390",
-        "466,261 411,285 328,371 273,408",
-        "484,276 446,301 417,354 373,410",
-        "497,289 471,324 451,375 406,430",
-        "520,306 508,368 521,430 537,477",
-        "544,334 563,401 570,469",
-        "560,361 571,397 604,454",
-        "620,276 658,324 742,365 747,413",
-    ):
-        line(page, cool, path)
-    page.dry()
+    m = Markers(sheet, markers.WATER_BASED)
+    plumage(m)
+    wing(m)
+    wind(m)
+    shafts(m)
+    cheek(m)
+    collar(m)
+    eye(m)
+    horn(m)
+    sheet.dry()
     out = Path(__file__).parent / "output"
     out.mkdir(exist_ok=True)
-    page.save(str(out / "water_based_marker.png"))
+    sheet.save(str(out / "water_based_marker.png"))
 
 
 if __name__ == "__main__":

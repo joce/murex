@@ -2,7 +2,7 @@
 
     uv run python examples/aquarelle/gouache.py
 
-One pass for the colour of the sky. Then work from the top down with
+Blend the sky with a wet mop. Then work from the top down with
 flats, pointed rounds and a rigger. Leave the brush quite dry for the
 broken edges on the mountains and the waves. Load it generously for
 the lights on the ship, more thinly for their reflections.
@@ -21,7 +21,6 @@ from murex.aquarelle import (
     HeldBrush,
     Watercolour,
     gouache,
-    lay_wash,
     paint,
 )
 
@@ -134,13 +133,56 @@ class Easel:
 
 
 def sunset(e):
-    # The only wash. Drag broad strokes through the dried colour.
-    y, x = np.mgrid[: SIZE[1], : SIZE[0]]
-    sky = np.clip((y - 0.05 * x) / 268, 0, 1)
-    for tone, centre in ((DUSK, 0.03), (MAUVE, 0.5), (BLUSH, 0.77), (PEACH, 1)):
-        strength = np.clip(1 - np.abs(sky - centre) / 0.44, 0, 1)
-        lay_wash(
-            e.page, PAINT[tone], depth=0.009, load=0.65, where=strength * (y < 342)
+    # Catch the wet edge on the return journey, moving up from the
+    # band of warm light behind the pass to the cool vault of the sky.
+    for i, (tone, heights, load) in enumerate(
+        (
+            (PEACH, (245, 267, 283, 310), 0.76),
+            (PEACH, (180, 213, 231, 235), 0.66),
+            (BLUSH, (182, 205, 204, 247), 0.46),
+            (MAUVE, (102, 115, 158, 166), 0.41),
+            (MAUVE, (71, 129, 129, 124), 0.47),
+            (DUSK, (44, 59, 96, 92), 0.38),
+            (DUSK, (45, 4, 32, 67), 0.61),
+            (INDIGO, (-34, -21, -22, 8), 0.33),
+        )
+    ):
+        path = tuple(zip((-84, 256, 618, 995), heights, strict=True))
+        e(
+            tone,
+            152,
+            path if i % 2 else path[::-1],
+            tip="mop",
+            wet=0.56,
+            load=load,
+            pressure=(0.71, 0.56, 0.73),
+            seed=36 + i,
+        )
+    # Sunset through windblown cloud. Lose and find the edges with a
+    # lightly loaded round, drawn sideways into the still damp colour.
+    for i, (tone, size, path, strength) in enumerate(
+        (
+            (BLUSH, 61, (-12, 127, 168, 117, 346, 136), 0.25),
+            (MAUVE, 53, (842, 103, 662, 111, 391, 129), 0.31),
+            (MAUVE, 48, (498, 146, 617, 158, 803, 148), 0.27),
+            (BLUSH, 50, (385, 155, 509, 174, 664, 176), 0.26),
+            (PEACH, 19, (640, 183, 582, 181, 530, 174), 0.55),
+            (BLUSH, 12, (743, 155, 608, 176, 553, 177), 0.63),
+            (PEACH, 16, (-54, 127, 38, 133, 164, 138), 0.66),
+            (PEACH, 9, (459, 188, 524, 193, 641, 195), 0.8),
+            (CORAL, 7, (679, 143, 725, 136, 818, 128), 0.36),
+            (GOLD, 7, (498, 195, 582, 202, 615, 200), 0.35),
+        )
+    ):
+        e(
+            tone,
+            size,
+            path,
+            tip="round",
+            pressure=(0.04, 0.81, 0.03),
+            wet=0.257,
+            load=strength,
+            seed=64 + i,
         )
     e.dry()
     for tone, x, y, width, h, rise, wet in (
@@ -171,6 +213,32 @@ def sunset(e):
             load=0.84,
             tip="round",
             pressure=(0.12, 0.8, 0.37),
+        )
+    # Pick out the folds in the middle cloud and the last warm gaps.
+    for i, (tone, width, path, load) in enumerate(
+        (
+            (DUSK, 39, (311, 47, 522, 72, 852, 77), 0.68),
+            (MAUVE, 28, (412, 85, 631, 84, 709, 76), 0.44),
+            (DUSK, 15, (652, 78, 718, 75, 867, 74), 0.87),
+            (MAUVE, 28, (-51, 92, 59, 106, 126, 108), 0.6),
+            (BLUSH, 22, (-76, 106, 46, 122, 162, 127), 0.75),
+            (BLUSH, 23, (366, 145, 547, 159, 686, 166), 0.77),
+            (MAUVE, 23, (567, 145, 639, 148, 696, 133), 0.48),
+            (PEACH, 8, (516, 156, 598, 161, 647, 161), 0.75),
+            (PEACH, 16, (429, 169, 551, 190, 656, 181), 0.82),
+            (GOLD, 5, (494, 187, 554, 192, 628, 187), 0.91),
+            (CORAL, 3, (544, 194, 579, 195, 608, 192), 0.45),
+        )
+    ):
+        e(
+            tone,
+            width,
+            path,
+            wet=0.17,
+            load=load,
+            angle=-4,
+            pressure=(0.12, 0.74, 0.22),
+            seed=344 + i,
         )
     e.dry()
 

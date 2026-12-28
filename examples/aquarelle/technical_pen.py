@@ -16,9 +16,8 @@ from random import Random
 
 import numpy as np
 from _pen_study import Hand, arc, board, save
-from PIL import Image, ImageDraw
 
-from murex.aquarelle import HeldPen, pens, tools
+from murex.aquarelle import HeldPen, pens
 
 
 def oval(x, y, w, h):
@@ -30,7 +29,6 @@ def oval(x, y, w, h):
 
 class Plate:
     def __init__(self, sheet):
-        self.sheet = sheet
         self.bold = Hand(sheet, HeldPen(pens.FINELINER, load=0.86), 125)
         self.thin = Hand(sheet, HeldPen(pens.TECHNICAL_PEN, load=0.39), 145)
         self.rng = Random(180)
@@ -41,7 +39,7 @@ class Plate:
     def fine(self, *coords):
         self.thin.stroke(arc(*coords))
 
-    def petal(self, rim, foot, bend, n):
+    def petal(self, rim, foot, bend, n, *, back=False):
         """Follow each fold from its lip to a different place near the base."""
         line = arc(*rim)
         self.bold.stroke(line)
@@ -62,6 +60,8 @@ class Plate:
                 if depth > 0.38
                 else self.rng.uniform(0.12, 0.43)
             )
+            if back:
+                stop = min(0.88, 1.28 * stop)
             mark = path[: max(2, round(len(path) * stop))]
             self.thin.stroke(mark)
             if depth > 0.52:
@@ -69,7 +69,8 @@ class Plate:
                 self.thin.stroke([(a + 2, b + 1) for a, b in mark[: max(2, end)]])
             if i % 2 and depth < 0.75:
                 start = round(len(path) * self.rng.uniform(0.65, 0.91))
-                self.thin.stroke(path[min(len(path) - 2, start) :])
+                if not back:
+                    self.thin.stroke(path[min(len(path) - 2, start) :])
 
 
 def sample(line, n):
@@ -82,16 +83,9 @@ def sample(line, n):
     return zip(np.interp(u, d, x), np.interp(u, d, y), strict=True)
 
 
-def petal_mask(rim, foot):
-    """A paper reserve fitted to one lobe of the flower."""
-    mask = Image.new("1", (880, 660))
-    ImageDraw.Draw(mask).polygon(arc(*rim) + arc(*foot)[::-1], fill=1)
-    return np.asarray(mask)
-
-
 def bloom(p):
-    # A narrow reserve between the petals and the stamens keeps the
-    # interior luminous. Peel the paper one overlapping petal at a time.
+    # Start the folds of the far petals at their broken rims, lifting the
+    # pen at each turn of the nearer ones. Leave the throat in the light.
     lip = (
         77,
         238,
@@ -160,8 +154,8 @@ def bloom(p):
         607,
         260,
     )
-    left = (88, 249, 57, 222, 98, 194, 142, 206, 173, 179, 204, 219, 240, 207, 264, 247)
-    base = (154, 286, 224, 301, 291, 275)
+    left = (77, 237, 57, 222, 98, 194, 142, 206, 173, 179, 206, 217, 239, 207, 250, 218)
+    base = (123, 248, 150, 237, 173, 269, 217, 263, 238, 277)
     right = (
         392,
         209,
@@ -183,19 +177,14 @@ def bloom(p):
         266,
         482,
         292,
-        447,
-        306,
+        452,
+        305,
     )
-    right_base = (346, 256, 395, 287, 423, 331)
-    front = petal_mask(lip, foot)
-    y, x = np.indices(front.shape)
-    ring = ((x - 330) / 110) ** 2 + ((y - 263) / 72) ** 2 < 1
-    sides = petal_mask(left, base) | petal_mask(right, right_base)
-    tools.mask(p.sheet, front | ring | sides)
+    right_base = (409, 202, 433, 227, 449, 243, 466, 265, 424, 292)
     p.petal(
         (
-            104,
-            216,
+            119,
+            194,
             139,
             151,
             171,
@@ -220,12 +209,13 @@ def bloom(p):
             95,
             478,
             105,
-            470,
-            148,
+            472,
+            132,
         ),
-        (211, 262, 289, 260, 353, 248, 437, 235),
+        (160, 184, 192, 196, 221, 206, 300, 185, 365, 183, 402, 172, 436, 133),
         (-12, -11),
         82,
+        back=True,
     )
     p.edge(148, 195, 163, 179, 207, 161)
     p.fine(184, 164, 213, 145, 231, 119, 239, 110)
@@ -233,16 +223,12 @@ def bloom(p):
     p.fine(267, 94, 278, 118, 293, 131, 315, 175)
     p.fine(298, 77, 331, 80, 359, 56, 386, 75, 412, 76)
     p.fine(414, 79, 428, 95, 451, 106, 467, 127)
-    tools.peel(p.sheet, ~(front | ring))
     p.petal(left, base, (-5, 7), 36)
     p.petal(right, right_base, (18, -11), 53)
     p.fine(71, 232, 98, 204, 132, 224, 162, 215)
     p.fine(437, 192, 485, 177, 530, 194, 555, 176)
     p.edge(435, 253, 464, 248, 503, 219, 541, 222, 564, 207)
-    core = ((x - 331) / 46) ** 2 + ((y - 260) / 40) ** 2 < 1
-    tools.peel(p.sheet, ~(front | core))
-    centre(p, front)
-    tools.peel(p.sheet)
+    centre(p)
     foreground(p, lip, foot)
 
 
@@ -279,16 +265,16 @@ def foreground(p, lip, foot):
         )
 
 
-def centre(p, front):
+def centre(p):
     """A ribbed capsule, radiating stigma and a ring of fine stamens."""
     for i in range(47):
         t = math.pi * (0.03 + 1.94 * i / 47)
         c, s = math.cos(t), -math.sin(t)
         x = 332 + 89 * c + p.rng.uniform(-17, 16)
         y = 262 + 54 * s + p.rng.uniform(-12, 13)
-        if y > 303 or (x < 293 and y > 272):
+        if y > 301 or (x < 298 and y > 272) or (x > 385 and y > 286):
             continue
-        p.fine(332 + 43 * c, 271 + 27 * s, 331 + c * 62, 266 + 35 * s, x, y)
+        p.fine(332 + 48 * c, 263 + 39 * s, 331 + c * 62, 266 + 46 * s, x, y)
         p.bold.stroke(oval(x, y, p.rng.uniform(2, 4), p.rng.uniform(4, 8)))
         p.fine(x - 1, y - 3, x + 2, y + 3)
     for _ in range(107):
@@ -297,7 +283,6 @@ def centre(p, front):
         y = 266 + p.rng.uniform(41, 73) * math.sin(t)
         if y < 280:
             p.edge(x, y, x + 0.65, y + p.rng.uniform(0.4, 1.9))
-    tools.peel(p.sheet, ~front)
     for i in range(14):
         t = i / 13
         x = 294 + 74 * t
@@ -449,16 +434,18 @@ def leaf(p, x, y, dx, dy, w):
                     point(a + 0.085, 0.23 * r),
                 )
             )
-            for j in range(5):
-                t = j / 5
-                u, v = point(b - (b - a - 0.08) * t, r * (1 - 0.69 * t))
-                hand = p.edge if (j % 4 == 0 and side == -1) else p.fine
-                hand(
-                    *point(a + t * 0.088, 0),
-                    *point(a + 0.056 + 0.019 * t, r * (0.64 - 0.37 * t)),
-                    u,
-                    v,
-                )
+            # A vein from the rib, with shorter branches curling away
+            # toward the teeth. Alternate which side catches the light.
+            p.fine(*point(a, 0), *point(a + 0.055, 0.49 * r), *point(b, r))
+            if abs(r) > 0.32:
+                for j in range(4 if side < 0 else 2):
+                    t = j / 5
+                    p.fine(
+                        *point(a + 0.04 * t, 0),
+                        *point(a + 0.052 + 0.031 * t, (0.31 - 0.22 * t) * r),
+                        *point(a + 0.073 + 0.045 * t, (0.71 - 0.46 * t) * r),
+                    )
+                p.fine(*point(a + 0.044, 0.43 * r), *point(a + 0.045, 0.74 * r))
         contour.append(point(1, 0))
         p.bold.stroke(arc(*[v for xy in contour for v in xy]))
 
@@ -467,24 +454,21 @@ def bee(p):
     """Two articulated wings behind the furry thorax."""
     p.edge(632, 144, 581, 120, 514, 88, 490, 58, 504, 31, 542, 39, 589, 72, 640, 142)
     p.edge(635, 143, 603, 104, 607, 53, 630, 19, 650, 50, 654, 106, 644, 136)
-    for x, y in [
-        (496, 56),
-        (519, 36),
-        (557, 49),
-        (575, 65),
-        (615, 40),
-        (630, 25),
-        (643, 48),
-    ]:
-        p.fine(639, 143, x * 0.62 + 240, y * 0.62 + 47, x, y)
-    p.fine(503, 35, 516, 64, 543, 58, 542, 79, 571, 86, 583, 70, 584, 93, 606, 108)
-    p.fine(504, 70, 525, 72, 540, 83, 536, 98)
-    p.fine(562, 109, 565, 91, 577, 86, 584, 72)
-    for i in range(4):
-        p.fine(589 + i * 6, 108, 522 + i * 11, 88 - i * 4, 502 + i * 9, 62 - i)
-    p.fine(604, 95, 620, 74, 640, 78, 629, 98, 643, 113)
-    for i in range(3):
-        p.fine(621 + i * 5, 37 + i * 7, 624 + i, 58 + i * 6, 637 + i * 2, 110)
+    # The forewing has a strong leading vein. Each smaller vein meets
+    # its neighbours at a joint, leaving the outer cells transparent.
+    p.fine(505, 32, 547, 45, 582, 72, 606, 101, 633, 143)
+    p.fine(497, 41, 511, 57, 553, 70, 583, 92, 611, 116, 633, 141)
+    p.fine(492, 57, 514, 74, 548, 83, 574, 101, 607, 119, 629, 140)
+    p.fine(514, 74, 511, 57, 521, 43, 537, 41)
+    p.fine(523, 92, 548, 83, 553, 70, 560, 55)
+    p.fine(546, 103, 574, 101, 583, 92, 582, 72)
+    p.fine(595, 87, 595, 102, 591, 110, 568, 113)
+    p.fine(608, 103, 611, 116, 607, 119, 597, 126)
+    p.fine(606, 89, 623, 55, 629, 23)
+    p.fine(635, 25, 639, 55, 637, 96, 643, 115)
+    p.fine(615, 39, 623, 55, 639, 55, 649, 48)
+    p.fine(605, 86, 623, 80, 637, 96, 652, 90)
+    p.fine(623, 55, 623, 80, 627, 106, 636, 117)
     abdomen(p)
     thorax(p)
     legs(p)
@@ -611,27 +595,29 @@ def thorax(p):
         173,
     )
     p.bold.stroke(oval(608, 183, 13, 21))
-    for i in range(9):
-        p.edge(
-            602 + i * 2,
-            168 if i < 2 or i > 5 else 181,
-            599 + i * 2,
-            187,
-            603 + i * 1.6,
-            198,
-        )
-    p.fine(598, 174, 602, 169, 611, 169, 617, 180)
-    p.edge(598, 181, 603, 180, 612, 181, 616, 184)
+    # Work around the reflected window with short curving strokes.
+    for i in range(10):
+        x = 598 + i * 2.2
+        h = 20 * math.sqrt(1 - ((x - 608) / 13) ** 2)
+        if 1 < i < 5:
+            p.fine(x, 183 - h, x - 1, 174 - 0.7 * i)
+            p.edge(x - 1, 176 + 0.6 * i, x - 2, 188, x + 0.5, 183 + h)
+        else:
+            p.edge(x, 183 - h, x - 2, 181, x + 0.5, 183 + h)
+    for i in range(5):
+        p.fine(599, 186 + i * 2, 608, 191 + i * 2, 618, 186 + i * 2)
     p.fine(593, 199, 608, 211, 622, 203)
+    p.fine(598, 178, 604, 179, 611, 175, 616, 167)
     p.edge(591, 176, 584, 153, 567, 140, 562, 143)
     p.edge(607, 163, 594, 137, 568, 129, 561, 131)
-    p.edge(599, 209, 591, 220, 587, 230)
+    p.edge(599, 209, 593, 221, 590, 229)
 
 
 def legs(p):
     # The legs all spring from the thorax. A bent hind knee carries pollen.
-    p.edge(637, 191, 633, 214, 616, 230, 611, 244, 615, 246)
-    p.fine(641, 194, 636, 214, 623, 228, 614, 242)
+    p.edge(637, 191, 636, 213, 620, 229, 616, 242, 622, 246)
+    p.fine(641, 194, 641, 214, 623, 229, 617, 242)
+    p.edge(638, 205, 638, 214, 630, 221)
     p.edge(649, 191, 645, 218, 664, 241, 683, 244, 690, 251)
     p.fine(653, 194, 652, 217, 665, 237, 680, 243)
     p.edge(672, 184, 668, 214, 695, 221, 725, 247, 763, 253, 774, 259)

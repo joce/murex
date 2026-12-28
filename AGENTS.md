@@ -73,6 +73,28 @@ strokes. Tune an effect only when you have a reference.
   `cosentino2014` under its own CC BY-NC 3.0 licence and out of both the wheel
   and source distribution.
 
+## Gallery standard
+
+Apply this standard to new and revised gallery works in Fusain, Huile and
+Aquarelle.
+
+- Make every visible mark with a simulated artist's tool on the same physical
+  surface. Choose the ground and a plausible set of tools before starting.
+  Control the marks through the tool, its load, pressure, angle, speed and
+  path. For fixed tips, choose from a small range of sizes.
+- Geometry and references may guide gestures. Let the simulation determine
+  the footprint and how marks interact. Do not clip the footprint, fill a
+  stencil, deposit water or colour through pixel maps, or paint directly
+  into surface arrays. Lay washes and wet the paper with a brush.
+- Leave paper bare by working around it. Use masking fluid only if a
+  simulated applicator lays it down through a physical stroke.
+- Save the dry render directly. No compositing, retouching, filtering or
+  other image postprocessing.
+- Have an independent reviewer inspect the scripts and helpers as well as
+  the full image and its README rendering. Compare with the previous work
+  and verify that the named tool produces the effect in the caption.
+  Report engine limitations to the owner with a reproducible example.
+
 ## Land implementation work
 
 Open a [pull request](docs/workflow.md#pull-requests) from a branch. Use

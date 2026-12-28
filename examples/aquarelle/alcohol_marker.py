@@ -2,10 +2,10 @@
 
     uv run python examples/aquarelle/alcohol_marker.py
 
-Plan the highlights on strips of frisket. Sweep the amber, scarlet and
-burgundy together while wet. After drying, use clear alcohol to push the
-stain aside along the crest of the front wing. Finish with the fine end
-of the marker, keeping the construction lines loose.
+Swing a broad marker over the two wings and round the
+number. Bring the amber, scarlet and wine together wet. Use the blender
+to push out a highlight on the dry front wing. Switch to a fine tip
+for the wires, lenses and searching lines beyond the contours.
 
 All measurements, recipes, speeds and loads are estimates.
 """
@@ -14,401 +14,421 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
-from _stencils import Stencil, hatch, line, marker, shade
+from _markers import Markers
 
 from murex import Air, Surface, papers
-from murex.aquarelle import HeldPen, markers, tools
+from murex.aquarelle import HeldPen, markers
 
-SIZE = (1080, 620)
-PAPER, SAND, AMBER, SCARLET, WINE, ICE, STEEL, NAVY, INK = range(9)
-PENS = {
-    SAND: ("#ffce85", 0.62),
-    AMBER: ("#ff892a", 0.91),
-    WINE: ("#8c304a", 0.94),
-    ICE: ("#92c4d2", 0.72),
-    STEEL: ("#556075", 0.93),
-    NAVY: ("#33455e", 1.07),
-    INK: ("#383441", 1.65),
-}
+SAND = ("#ffce85", 0.62)
+AMBER = ("#ff892a", 0.91)
+SCARLET = ("#f53733", 0.86)
+VERMILION = ("#ff4f25", 0.71)
+WINE = ("#9d224b", 0.86)
+ICE = ("#92c4d2", 0.66)
+STEEL = ("#556075", 0.9)
+NAVY = ("#33455e", 1.07)
+INK = ("#28374d", 1.54)
 
 
-def stroke(s, tone, width, path):
-    s.stroke(tone, width, path, rough=0.25)
-
-
-def ground(s):
-    """A few broad sweeps hold the four points of contact together."""
-    s.shape(
-        STEEL,
-        ("52,404 193,385 649,409 966,431 939,438 803,467 673,478 362,452 152,428"),
-    )
-    s.shape(INK, "115,400 473,389 916,429 886,443 739,470 593,461 239,428")
-    for _ in range(60):
-        x = s.rng.uniform(25, 712)
-        y = 397 + 0.093 * x + s.rng.normal(0, 12)
-        length = s.rng.uniform(55, 305)
-        shade_ink = int(s.rng.choice([INK, NAVY, STEEL, ICE]))
-        stroke(
-            s,
-            shade_ink,
-            s.rng.uniform(0.8, 3.5),
-            [(x, y), (x + length * 0.57, y + 12), (x + length, y + length * 0.083)],
+def ground(m):
+    """Lean into the tyre shadows, then flick out beyond the body."""
+    for dye, w, p in (
+        (STEEL, 11, "66,405 147,397 207,393"),
+        (STEEL, 14, "93,405 137,407 187,414"),
+        (NAVY, 5, "56,404 141,404 178,409"),
+        (NAVY, 9, "128,403 196,407 221,418"),
+        (NAVY, 14, "121,401 157,393 191,391"),
+        (STEEL, 13, "95,409 183,423 341,435 511,456 690,469"),
+        (NAVY, 17, "191,413 336,421 481,433 649,453"),
+        (INK, 18, "256,395 321,419 449,428 621,445 679,458"),
+        (INK, 13, "296,414 420,434 564,451 685,462"),
+        (NAVY, 12, "272,393 320,401 476,422 631,432 659,453"),
+        (INK, 16, "606,429 649,436"),
+        (INK, 12, "288,384 296,411"),
+        (NAVY, 13, "608,399 623,428 644,437"),
+        (STEEL, 6, "777,444 837,451 938,431"),
+        (STEEL, 9, "725,469 825,450 964,428"),
+        (NAVY, 12, "750,453 796,444 911,425"),
+        (INK, 19, "754,431 821,437 876,431 896,418"),
+        (INK, 9, "772,455 849,442 912,418"),
+        (ICE, 8, "563,501 678,474 832,448 933,428"),
+        (ICE, 4, "568,523 741,483 894,465"),
+        (NAVY, 1.6, "518,511 740,466 923,438"),
+        (STEEL, 1.2, "534,531 772,471 974,424"),
+        (NAVY, 1.5, "617,483 715,474 957,484"),
+        (STEEL, 2, "64,403 235,422 457,447 699,471"),
+        (STEEL, 1.5, "116,424 268,433 410,449"),
+        (STEEL, 1.5, "29,404 107,411 248,434"),
+    ):
+        m.line(dye, w, p, 172)
+    for i in range(26):
+        x = m.rng.uniform(43, 514)
+        y = 403 + 0.095 * x + m.rng.normal(0, 6)
+        length = m.rng.uniform(46, 270)
+        dye = (INK, NAVY, STEEL, ICE)[i % 4]
+        m.line(
+            dye,
+            2,
+            [
+                (x, y),
+                (x + length * 0.51, y + length * 0.05),
+                (x + length, y + length * 0.092),
+            ],
+            241,
         )
-    for _ in range(47):
-        x = s.rng.uniform(516, 805)
-        y = s.rng.normal(474 - 0.19 * (x - 720), 14)
-        width = s.rng.uniform(80, 227)
-        stroke(
-            s,
-            int(s.rng.choice([ICE, STEEL, PAPER])),
-            s.rng.uniform(1, 5),
-            [(x, y), (x + width, y - width * 0.22)],
+    for i in range(20):
+        x = m.rng.uniform(499, 797)
+        y = m.rng.normal(484 - 0.22 * (x - 720), 13)
+        length = m.rng.uniform(85, 264)
+        m.line(
+            ICE if i % 3 else STEEL,
+            1.7,
+            [(x, y), (x + length, y - length * m.rng.uniform(0.18, 0.27))],
+            226,
         )
+    m.sheet.dry()
 
 
-def wheel(s, x, y, rx, ry):
-    """An elliptical tyre and two ranks of crossed wire spokes."""
+def wheel(m, x, y, rx, ry):
+    """Two ellipses of tread and a sunken hub with crossed wire spokes."""
 
     def point(u, r, shift=0):
         a, b = np.cos(u) * r * rx, np.sin(u) * r * ry
         return x + a - 0.04 * b + shift, y + b + 0.057 * a
 
-    def ring(tone, r, shift=0):
-        angles = np.linspace(0, 2 * np.pi, 88)
-        contour = np.array([point(u, r, shift) for u in angles])
-        s.polygon(tone, contour + s.rng.normal(0, 0.35, contour.shape))
+    def arc(dye, w, r, start=0.0, end=6.32, shift=0):
+        path = [point(u, r, shift) for u in np.linspace(start, end, 27)]
+        m.line(dye, w, path)
 
-    def glint(tone, w, r, start, end):
-        stroke(s, tone, w, [point(u, r) for u in np.linspace(start, end, 11)])
-
-    ring(INK, 1, 14)
-    ring(INK, 1.02)
-    ring(NAVY, 0.92)
-    ring(INK, 0.84)
-    ring(STEEL, 0.68)
-    ring(PAPER, 0.65)
-    ring(INK, 0.615)
-    ring(STEEL, 0.55, 3)
-    ring(INK, 0.505)
-    for i in range(32):
-        u = i * np.pi / 16
-        stroke(s, STEEL, 1.7, [point(u, 0.15), point(u + 0.5, 0.56)])
-        stroke(
-            s, ICE if i % 3 else STEEL, 1.25, [point(u, 0.14), point(u - 0.39, 0.57)]
+    arc(INK, 19, 0.9, -1.58, 1.55, 12)
+    arc(NAVY, 14, 0.89)
+    arc(INK, 11, 0.76)
+    arc(INK, 7, 0.98)
+    arc(ICE, 4, 0.66, 1.95, 5.9)
+    arc(ICE, 5, 0.62, 3.03, 6.23)
+    arc(STEEL, 4, 0.54)
+    arc(ICE, 6, 0.46, 3.11, 5.9)
+    arc(ICE, 4, 0.36, 3.2, 5.1)
+    arc(ICE, 3, 0.25)
+    m.sheet.dry()
+    arc(INK, 6, 0.86, -1.17, 3.64)
+    arc(NAVY, 4, 0.93, 0.32, 2.95)
+    arc(INK, 8, 0.81, 3.56, 6.5)
+    arc(INK, 4, 0.7, 1.4, 4.47)
+    arc(INK, 2, 0.99, 1.64, 5.9)
+    arc(NAVY, 2, 0.65, 5.19, 7.34)
+    arc(INK, 3, 0.52, 2.55, 4.33)
+    arc(NAVY, 2, 0.53, 4.69, 6.11)
+    for i in range(25):
+        u = 2 * np.pi * i / 25
+        m.line(INK, 1.1, [point(u, 0.21), point(u + 0.47, 0.55)], 164)
+        m.line(
+            NAVY if i % 3 else STEEL, 0.9, [point(u, 0.19), point(u - 0.43, 0.56)], 154
         )
-    glint(INK, 3, 0.94, 0.16, 1.48)
-    glint(STEEL, 2, 0.91, 2.09, 3.87)
-    glint(NAVY, 1.8, 0.98, 0.54, 2.83)
-    glint(PAPER, 5, 0.59, 0.2, 2.16)
-    glint(ICE, 4, 0.66, 3.18, 4.7)
-    glint(INK, 4, 0.69, 2.23, 3.89)
-    glint(STEEL, 4, 0.65, 4.19, 6.2)
-    glint(PAPER, 2, 0.635, 4.9, 6.3)
-    ring(INK, 0.26, -1)
-    ring(ICE, 0.197, -2)
-    ring(STEEL, 0.163, -3)
-    ring(INK, 0.117, -4)
-    for a in (0, 2.09, 4.19):
-        stroke(s, PAPER, 4, [point(a, 0.12, -3), point(a + 0.61, 0.3, -3)])
-    stroke(s, PAPER, 4, [(x - 14, y - 3), (x - 6, y - 8), (x + 4, y - 8)])
+    arc(NAVY, 2, 0.235, 1.4, 7.2, -1)
+    arc(NAVY, 2, 0.17, 2.1, 5.4, -3)
+    for u in (0, 2.09, 4.19):
+        m.line(INK, 2, [point(u, 0.093, -3), point(u + 0.61, 0.27, -3)])
+    m.line(INK, 8, [(x - 9, y + 1), (x - 3, y - 2), (x + 4, y), (x - 5, y + 4)])
+    m.line(NAVY, 4, [(x - 7, y - 2), (x - 1, y - 6), (x + 5, y - 5)])
+    m.sheet.dry()
 
 
-def glass(s):
-    # The roof rolls over from the near quarter light to the far pillar.
-    s.shape(
-        SCARLET,
-        (
-            "147,278 236,238 313,196 356,179 437,165 510,169 554,189 "
-            "643,248 694,264 526,299 292,281"
-        ),
-    )
-    s.shape(WINE, "168,267 271,227 364,182 421,177 478,194 431,250 262,280")
-    s.shape(INK, "210,264 324,205 402,184 440,187 475,209 548,274 365,286")
-    s.shape(ICE, "241,256 321,213 346,204 322,263 271,265")
-    s.shape(STEEL, "252,256 304,239 333,207 316,268")
-    s.shape(NAVY, "256,261 293,248 323,242 313,270")
-    s.shape(ICE, "342,257 365,201 416,189 440,195 512,252 496,265")
-    s.shape(NAVY, "334,272 376,208 425,197 439,202 491,248 483,263")
-    s.shape(INK, "342,271 378,237 424,225 448,233 484,267")
-    s.shape(INK, "451,180 501,175 541,189 616,229 659,254 572,271 546,270")
-    s.shape(ICE, "464,183 516,181 547,196 624,241 649,252 555,265")
-    s.shape(STEEL, "479,186 540,195 612,235 640,251 559,263")
-    s.shape(NAVY, "497,200 535,202 582,223 626,251 562,264")
-    s.shape(INK, "519,218 556,223 609,252 558,264")
-    for tone, w, path in (
+def glass(m):
+    """The roof rolls over from the near quarter light to the far pillar."""
+    for dye, w, p in (
+        (AMBER, 6, "159,271 239,238 323,193 367,179 451,167 503,170 550,189"),
+        (SCARLET, 8, "211,251 337,192 415,176 492,174"),
+        (WINE, 5, "213,251 324,201 371,187 437,181 477,205 530,255"),
+        (WINE, 8, "443,181 488,216 544,270"),
+        (AMBER, 6, "511,174 556,194 614,230 668,253"),
+        (ICE, 12, "246,253 283,236 324,211 333,211 315,241"),
+        (ICE, 11, "271,255 307,230 325,222"),
+        (STEEL, 11, "264,256 303,242 323,223"),
+        (NAVY, 11, "277,256 315,247 312,262"),
+        (ICE, 8, "358,204 388,192 426,190 459,211"),
+        (ICE, 16, "336,264 354,218 374,210 419,202 443,209"),
+        (NAVY, 13, "344,262 367,224 424,207 466,229 491,252"),
+        (NAVY, 19, "348,266 364,219 425,215 446,226 480,257"),
+        (NAVY, 13, "392,233 432,232 472,256"),
+        (NAVY, 16, "363,245 389,232 434,219 456,232 475,256"),
+        (INK, 13, "353,265 373,233 397,228 407,239 402,264"),
+        (INK, 16, "366,262 380,238 395,241 400,259"),
+        (ICE, 10, "372,256 386,249 406,251"),
+        (STEEL, 10, "405,250 431,246 468,249"),
+        (NAVY, 13, "416,238 455,238 481,258"),
+        (INK, 14, "356,268 435,257 464,259"),
+        (INK, 12, "369,268 431,268 491,265 519,264"),
+        (NAVY, 9, "442,193 476,219 515,251"),
+        (INK, 8, "425,187 456,208 489,236 513,258"),
+        (STEEL, 6, "353,198 338,234 329,266"),
+        (ICE, 11, "469,186 501,184 533,190 588,219 628,244"),
+        (STEEL, 12, "478,190 533,195 609,238 638,246"),
+        (ICE, 9, "488,191 521,205 566,247 582,259"),
+        (NAVY, 16, "495,202 540,207 578,226 619,248"),
+        (NAVY, 17, "514,215 548,219 599,251"),
+        (INK, 15, "516,216 547,234 559,254 596,248"),
+        (INK, 11, "531,224 567,235 593,253 559,257"),
+        (NAVY, 4, "487,191 531,230 566,263"),
+        (STEEL, 9, "482,190 528,222 563,262"),
+        (STEEL, 8, "301,252 319,241 339,210"),
+        (INK, 8, "565,254 604,252 622,247"),
+        (NAVY, 10, "503,209 529,234 556,263"),
+        (NAVY, 6, "553,234 575,247 590,251"),
+        (ICE, 6, "337,216 325,241 318,261"),
+        (INK, 5, "435,265 452,248 467,243 476,255"),
+    ):
+        m.line(dye, w, p)
+    m.sheet.dry()
+    for dye, w, p in (
         (INK, 3, "149,275 252,230 346,182 430,165 514,169 571,194"),
-        (AMBER, 8, "173,262 284,211 361,181 435,170 496,169 548,186"),
-        (SAND, 4, "220,239 307,198 400,172 463,169"),
-        (PAPER, 4, "248,228 326,193 428,172"),
-        (PAPER, 3, "232,251 332,203 421,185 446,190"),
-        (INK, 4, "350,197 328,242 322,273"),
-        (STEEL, 7, "352,199 339,240 329,268"),
-        (PAPER, 3, "352,203 336,242 330,269"),
-        (STEEL, 3, "265,257 273,254 317,228"),
-        (PAPER, 6, "367,208 397,197 428,195 459,218"),
-        (ICE, 6, "360,222 394,209 428,201"),
-        (STEEL, 4, "362,267 413,252 439,249 483,255"),
-        (INK, 9, "427,186 468,215 525,265"),
-        (STEEL, 5, "445,195 477,221 518,261"),
-        (WINE, 9, "452,188 485,217 536,271"),
-        (PAPER, 3, "443,184 490,220 539,267"),
-        (SAND, 4, "502,173 544,184 617,230 680,258"),
-        (PAPER, 5, "465,186 496,183 530,189 577,211"),
-        (ICE, 6, "496,199 524,200 565,214 587,232"),
-        (PAPER, 2, "570,263 595,255 645,251"),
-        (PAPER, 3, "148,269 289,269 419,275 557,280"),
+        (WINE, 3, "189,258 294,218 358,192 410,184"),
+        (INK, 4, "229,254 295,218 366,193 417,184 443,190"),
+        (INK, 3, "350,197 328,242 322,266"),
+        (INK, 5, "353,202 343,235 331,268"),
+        (INK, 4, "249,251 283,258 348,267 449,277 540,270"),
+        (NAVY, 3, "356,221 408,205 432,202"),
+        (INK, 3, "453,180 505,176 550,192 603,226 648,248"),
+        (INK, 4, "460,181 511,222 554,266 645,249"),
+        (INK, 3, "543,272 497,231 448,186"),
+        (NAVY, 2, "477,184 510,188 573,210"),
+        (STEEL, 2, "545,192 601,223 658,249"),
+        (INK, 2, "357,260 374,226 394,223 406,232 410,252"),
+        (INK, 3, "438,259 451,242 469,237 477,243"),
+        (STEEL, 2, "432,261 448,243 467,238"),
     ):
-        stroke(s, tone, w, path)
+        m.line(dye, w, p)
+    m.sheet.dry()
 
 
-def coachwork(s):
-    # A single line through the rear haunch, the door and the rising wing.
-    s.shape(
-        SCARLET,
-        (
-            "80,294 125,275 224,254 282,260 355,279 492,278 639,252 "
-            "751,251 867,266 948,279 984,296 1010,329 1011,367 "
-            "982,389 896,413 807,428 789,418 783,374 751,332 700,313 "
-            "647,334 618,386 615,437 331,408 304,398 303,346 "
-            "277,309 237,289 189,299 165,336 156,380 116,369 88,335"
-        ),
-    )
-    s.shape(
-        WINE,
-        (
-            "86,310 123,315 203,269 295,279 363,313 498,315 600,292 "
-            "705,285 731,296 663,315 619,360 607,434 334,409 294,392 "
-            "287,327 251,298 204,289 169,322 155,377 107,361"
-        ),
-    )
-    s.shape(
-        SCARLET,
-        (
-            "206,264 270,263 338,288 412,300 506,290 610,267 "
-            "731,265 759,285 625,316 580,370 342,347 290,308"
-        ),
-    )
-    s.shape(NAVY, "310,368 436,393 599,387 615,435 322,411")
-    s.shape(INK, "303,395 377,404 607,424 619,439 330,413")
-    s.shape(WINE, "791,401 861,386 986,348 995,378 933,402 814,428")
-    s.shape(INK, "803,421 918,398 997,370 966,391 872,415 812,431")
-    for tone, w, path in (
-        (INK, 4, "83,295 111,355 162,377"),
+def lacquer(m):
+    """Turn the wrist around the arches. Work red into amber, then wine."""
+    m.sheet.air = Air(temperature=32, humidity=0.29, speed=2.65)
+    for dye, w, p in (
+        (AMBER, 8, "77,298 155,268 220,257 282,261 352,279 462,283 546,274"),
+        (SAND, 9, "95,298 201,267 244,266 336,284 433,290 536,281"),
+        (VERMILION, 19, "95,308 162,284 225,273 302,282 361,296 395,294"),
+        (SCARLET, 19, "98,317 149,307 201,281 250,281 303,299 345,307 385,308"),
+        (SCARLET, 20, "98,323 136,322 171,303 196,290"),
+        (AMBER, 8, "84,296 92,317 108,346"),
+        (WINE, 17, "104,337 141,337 173,316"),
+        (WINE, 20, "113,350 139,353 158,347"),
+        (SCARLET, 13, "121,365 156,370 164,338"),
+        (SCARLET, 6, "108,350 122,366 157,377"),
+        (WINE, 5, "93,315 112,354 153,373"),
+        (SCARLET, 21, "272,293 308,314 340,324 377,326"),
+        (SCARLET, 20, "287,309 321,333 370,344"),
+        (SCARLET, 5, "420,290 396,298 379,317 372,343 378,368 391,387"),
+        (SCARLET, 19, "299,330 324,348 373,360"),
+        (WINE, 22, "302,365 346,377 385,381"),
+        (WINE, 15, "302,349 345,362 378,372"),
+        (WINE, 16, "307,378 356,391 401,398"),
+        (WINE, 9, "300,350 301,380 312,398"),
+        (SCARLET, 17, "319,387 397,404 502,406 605,408"),
+        (WINE, 12, "345,400 437,407 553,415 610,426"),
+        (AMBER, 8, "460,285 528,278 665,254 743,253 879,267 947,283"),
+        (SAND, 8, "476,291 549,281 665,261 768,258 888,275"),
+        (VERMILION, 18, "454,294 529,289 625,268 702,263 761,270 815,290"),
+        (SCARLET, 19, "460,301 531,303 621,282 700,273 755,284 789,305"),
+        (SCARLET, 23, "481,322 538,318 626,296 706,289 761,305 790,335"),
+        (SCARLET, 20, "479,339 560,331 606,320 669,304 727,301 769,326 798,358"),
+        (SCARLET, 22, "480,358 562,353 605,344 645,323"),
+        (WINE, 23, "476,379 554,369 595,362 627,346"),
+        (WINE, 16, "458,395 511,385 574,386 613,370 636,341"),
+        (SCARLET, 5, "453,293 470,307 480,326 482,355 472,381 446,399"),
+        (SCARLET, 14, "438,406 546,398 596,394 615,382"),
+        (WINE, 18, "540,416 597,412 613,393"),
+        (WINE, 7, "619,366 614,399 614,425"),
+        (NAVY, 6, "621,391 621,417 636,430"),
+        (AMBER, 13, "773,263 850,274 927,286 959,306"),
+        (VERMILION, 22, "825,278 894,286 942,298 961,318"),
+        (SCARLET, 19, "825,287 870,302 938,310 959,325"),
+        (SCARLET, 16, "845,298 863,316 907,326 970,327"),
+        (SCARLET, 17, "850,310 873,336 911,339 943,332"),
+        (SCARLET, 18, "752,313 777,330 806,359 851,369 902,345"),
+        (WINE, 19, "769,336 797,379 864,376 888,358"),
+        (WINE, 16, "781,365 809,385 818,385"),
+        (WINE, 18, "846,386 860,386 871,380"),
+        (SCARLET, 16, "792,390 807,406 855,403 870,398"),
+        (WINE, 15, "795,413 827,414 874,404"),
+        (WINE, 6, "783,371 786,401 793,418"),
+        (SCARLET, 5, "807,389 823,395 848,394 866,386"),
+        (SCARLET, 12, "985,301 1005,329 1011,355 998,378 972,389"),
+        (WINE, 6, "1005,338 1006,368 983,385 912,407 813,425"),
+    ):
+        m.line(dye, w, p, 168)
+    m.sheet.dry()
+    # Two widths of clear alcohol displace the dry stain on the rounded wing.
+    m.stroke(HeldPen(markers.BLENDER), "563,291 611,278 685,265 735,267 782,283", 153)
+    edge = HeldPen(replace(markers.BLENDER, width=1))
+    m.stroke(edge, "548,295 592,282 690,263 735,266 798,294", 129)
+    m.stroke(edge, "126,319 193,275 227,267 293,279", 143)
+    m.stroke(edge, "260,264 358,285 482,284 564,271", 141)
+    m.stroke(edge, "751,255 818,261 903,274 940,283", 135)
+    m.sheet.dry()
+    m.sheet.air = Air(temperature=43, humidity=0.21, speed=5)
+
+
+def panels(m):
+    """Trace the reflections along the sill, the door and the long bonnet."""
+    for dye, w, p in (
+        (INK, 3, "82,295 98,336 116,359 154,376"),
         (INK, 3, "75,295 142,267 223,252 303,262 371,278"),
-        (SAND, 8, "82,293 181,264 249,259 322,273"),
-        (PAPER, 4, "86,291 219,256 284,264"),
-        (INK, 5, "108,341 154,346 181,304 219,288 265,296"),
-        (AMBER, 7, "123,328 176,289 225,270 292,279"),
-        (PAPER, 3, "137,319 180,291 213,277"),
-        (STEEL, 5, "106,353 162,363"),
-        (AMBER, 7, "248,263 348,286 489,285 600,264 693,251"),
-        (PAPER, 4, "267,266 360,284 472,285 550,276"),
-        (SAND, 5, "353,290 432,292 536,284 603,269"),
-        (SAND, 6, "491,297 577,279 643,266 750,256 845,267"),
-        (PAPER, 4, "603,276 682,258 768,257 829,264"),
-        (AMBER, 10, "677,257 749,254 881,271 963,285"),
-        (PAPER, 3, "757,256 884,270 956,284"),
-        (SCARLET, 16, "284,303 362,337 459,345 558,337 642,299"),
-        (WINE, 10, "279,306 358,344 469,353 566,348 623,322"),
-        (STEEL, 6, "298,341 384,386 520,396 610,389"),
-        (SCARLET, 7, "312,370 372,391 527,403 609,390"),
-        (AMBER, 3, "310,387 451,411 610,420"),
-        (PAPER, 2, "304,394 407,405 608,425"),
-        (INK, 3, "298,271 320,310 331,342 337,391 372,402"),
-        (INK, 3, "535,277 550,320 547,375 532,407"),
-        (WINE, 5, "722,265 806,287 882,316"),
-        (INK, 2, "710,261 796,279 895,312"),
-        (STEEL, 5, "819,420 924,398 996,372"),
-        (PAPER, 3, "824,423 903,405 998,375"),
-        (INK, 6, "91,304 107,300 118,300"),
-        (AMBER, 7, "90,297 105,299 115,299"),
+        (AMBER, 3, "81,302 134,283 191,265 243,259"),
+        (WINE, 4, "112,326 164,297 195,282"),
+        (NAVY, 4, "107,341 151,346 170,314 207,288 259,292"),
+        (NAVY, 4, "114,356 135,362 156,365"),
+        (INK, 3, "126,365 156,374"),
+        (SCARLET, 4, "265,265 350,285 415,288 475,285"),
+        (AMBER, 5, "312,288 365,295 394,294"),
+        (SCARLET, 3, "460,295 516,292 578,278"),
+        (WINE, 5, "270,299 322,333 373,350"),
+        (WINE, 6, "486,351 559,345 609,330"),
+        (STEEL, 4, "299,345 330,367 388,390"),
+        (NAVY, 6, "309,367 341,384 392,399"),
+        (NAVY, 5, "421,403 536,396 610,387"),
+        (INK, 4, "306,384 361,395 527,411 612,415"),
+        (INK, 9, "302,397 417,412 610,431"),
+        (NAVY, 5, "306,405 479,425 611,437"),
+        (INK, 2, "293,265 317,305 329,340 337,390 359,402"),
+        (INK, 3, "533,272 547,304 551,349 546,382 531,410"),
+        (WINE, 3, "708,263 803,283 881,315"),
+        (INK, 2, "728,261 796,279 894,311"),
+        (WINE, 5, "843,293 901,314 949,300"),
+        (INK, 3, "793,427 876,414 950,398 996,375"),
+        (INK, 5, "91,304 107,300 119,301"),
+        (INK, 1.6, "98,324 133,302 175,282 202,259"),
+        (WINE, 1.6, "563,299 618,284 667,274"),
     ):
-        stroke(s, tone, w, path)
+        m.line(dye, w, p, 156)
+    for x, y, rx, ry in ((227, 358, 55, 64), (702, 395, 70, 79)):
+        for dye, w, d, a, b in (
+            (INK, 10, 5, 0.9, 2.1),
+            (WINE, 6, 11, 0.98, 2.08),
+            (INK, 2, 15, 1.15, 1.53),
+            (NAVY, 2, 16, 1.61, 2.15),
+        ):
+            p = [
+                (x + (rx + d) * np.cos(t), y + (ry + d) * np.sin(t) + np.cos(t) * 3)
+                for t in np.linspace(np.pi * a, np.pi * b, 27)
+            ]
+            m.line(dye, w, p)
+    m.sheet.dry()
 
 
-def arch(s, x, y, rx, ry):
-    def path(distance):
-        return [
-            (
-                x + (rx + distance) * np.cos(t),
-                y + (ry + distance) * np.sin(t) + np.cos(t) * 3,
-            )
-            for t in np.linspace(np.pi * 0.85, 2.12 * np.pi, 18)
-        ]
-
-    stroke(s, INK, 16, path(2))
-    stroke(s, WINE, 8, path(10))
-    stroke(s, AMBER, 4, path(14))
-    stroke(s, PAPER, 2, path(16)[:9])
-    stroke(s, INK, 3, path(11)[11:])
-
-
-def competition(s):
-    # Paint around the roundel on the door and shade the figure.
-    s.shape(
-        INK,
-        "375,344 386,310 417,294 448,296 473,319 "
-        "482,356 465,390 425,403 391,391 375,361",
-    )
-    s.shape(
-        PAPER,
-        "376,346 385,319 398,302 431,292 459,302 "
-        "478,326 478,366 451,396 419,400 386,383",
-        0.66,
-    )
-    stroke(s, ICE, 8, "379,330 380,350 395,383 420,398 460,388")
+def competition(m):
+    """Write the number in the light of the door. Cut in the vents and mirror."""
+    for dye, w, p in (
+        (ICE, 7, "380,331 380,350 395,383 420,398 460,388"),
+        (STEEL, 3, "376,346 388,315 415,295 451,298 473,318"),
+        (INK, 2, "379,361 391,384 425,402 461,390 480,358"),
+        (NAVY, 2, "457,299 477,324 481,353 467,384"),
+        (INK, 5, "328,303 345,305 364,303"),
+        (INK, 6, "527,279 517,267 511,256"),
+        (STEEL, 9, "487,253 497,249 510,250 521,256"),
+        (INK, 4, "484,254 492,245 510,244 520,251 512,258 494,260 484,256"),
+    ):
+        m.line(dye, w, p)
     for i in range(4):
         x = 561 + i * 12
         y = 318 - i * 3
-        stroke(s, INK, 7, [(x, y), (x + 5, y + 22), (x + 2, y + 51)])
-        stroke(s, AMBER, 2, [(x + 6, y), (x + 10, y + 20), (x + 7, y + 42)])
-    s.oval(INK, 346, 302, 18, 4)
-    stroke(s, PAPER, 3, "331,300 353,301 364,301")
-    stroke(s, INK, 7, "527,279 518,268 511,256")
-    s.oval(INK, 502, 254, 20, 11)
-    s.oval(STEEL, 502, 252, 18, 8)
-    stroke(s, PAPER, 6, "484,253 498,246 517,249")
-    stroke(s, ICE, 3, "489,259 504,257 520,252")
-
-
-def nose(s):
-    # Raised lenses follow the slope of the bonnet.
-    s.shape(INK, "782,298 827,293 862,319 868,349 843,368 807,353 784,320")
-    s.shape(STEEL, "787,299 823,297 859,322 864,344 843,363 811,353")
-    s.shape(ICE, "796,301 831,302 858,327 837,337 811,335")
-    s.shape(NAVY, "811,324 838,312 849,320 858,346 841,362 819,354")
-    s.shape(INK, "942,279 973,286 995,306 1002,327 983,330 958,307")
-    s.shape(ICE, "952,282 976,294 995,313 997,325 980,319")
-    for x, y, r in ((839, 339, 19), (985, 310, 12)):
-        for tone, a, dx, dy in (
-            (INK, 1, 0, 0),
-            (STEEL, 0.88, 1, 1),
-            (PAPER, 0.73, 1, 2),
-            (SAND, 0.57, 2, 4),
-            (ICE, 0.43, 0, 1),
-            (PAPER, 0.26, -3, -1),
-        ):
-            s.oval(tone, x + dx, y + dy, r * a * 0.76, r * a)
-        for u in (-0.5, -0.24, 0.13, 0.44):
-            stroke(
-                s,
-                STEEL,
-                1,
-                [(x + u * r - 2, y - r * 0.65), (x + u * r + 3, y + r * 0.59)],
-            )
-    s.shape(INK, "862,383 895,356 985,335 1007,340 988,381 875,410")
-    s.shape(STEEL, "870,377 911,352 985,337 997,346 980,379 881,405")
-    s.shape(INK, "874,380 916,354 978,339 996,346 972,376 880,400")
-    for i in range(12):
-        x = 881 + i * 9
-        y = 375 - i * 2.8
-        stroke(s, NAVY, 2.1, [(x, y), (x + 2, y + 11), (x + 3, y + 22)])
-    for i in range(3):
-        y = 381 + 7 * i
-        stroke(s, NAVY, 2, [(874, y), (933, y - 15), (991, y - 35)])
-    for tone, w, path in (
-        (PAPER, 4, "873,369 922,349 983,337 1000,340"),
-        (PAPER, 3, "895,403 978,378 1000,356"),
-        (AMBER, 7, "858,415 916,402 986,382"),
-        (PAPER, 6, "784,299 820,295 841,308 861,330"),
-        (PAPER, 4, "792,310 809,309 840,317"),
-        (INK, 3, "781,297 798,335 818,356 847,367"),
-        (PAPER, 3, "804,340 824,356 843,362"),
-        (PAPER, 3, "960,286 977,293 997,307"),
-        (WINE, 6, "965,327 929,332 875,348"),
-        (INK, 3, "899,311 950,301 968,328 902,340 873,345"),
-    ):
-        stroke(s, tone, w, path)
-    stroke(s, WINE, 7, "741,263 761,259 786,263 829,275")
-    stroke(s, SAND, 4, "723,265 767,256 807,264 829,275")
-    stroke(s, PAPER, 3, "756,259 798,263 819,273")
-    s.oval(INK, 832, 383, 14, 7)
-    s.oval(AMBER, 832, 383, 10, 6)
-    stroke(s, PAPER, 3, "822,381 830,378 837,379")
-
-
-def draw():
-    s = Stencil(SIZE, seed=13)
-    ground(s)
-    s.oval(INK, 846, 380, 63, 68)
-    s.oval(NAVY, 855, 377, 48, 66)
-    s.oval(INK, 852, 374, 46, 65)
-    stroke(s, STEEL, 3, "865,443 883,431 897,406")
-    stroke(s, INK, 5, "856,448 883,443 927,442")
-    s.oval(INK, 226, 354, 65, 60)
-    wheel(s, 227, 358, 55, 64)
-    wheel(s, 702, 395, 70, 79)
-    glass(s)
-    coachwork(s)
-    arch(s, 227, 358, 55, 64)
-    arch(s, 702, 395, 70, 79)
-    competition(s)
-    nose(s)
-    return s
-
-
-def lacquer(page, red):
-    tools.mask(page, ~red)
-    scarlet = marker(markers.ALCOHOL, "#f53733", 0.72)
-    hatch(page, scarlet, red, spacing=1.0, speed=144, every=24)
-    # Back and forth, three passes of the felt meeting while wet.
-    amber = marker(markers.ALCOHOL, "#ffa022")
-    ruby = marker(markers.ALCOHOL, "#ac3051")
-    page.air = Air(temperature=32, humidity=0.29, speed=2.65)
-    for i in range(64):
-        y = 232 + 2.7 * i
-        points = [
-            (61, y + 42),
-            (224, y + 15),
-            (393, y + 46),
-            (533, y + 39),
-            (721, y + 6),
-            (862, y + 31),
-            (1024, y + 86),
-        ]
-        if i % 2:
-            points.reverse()
-        if i < 19:
-            pen = amber
-            strength = 0.49 - 0.023 * i
-        elif i < 31:
-            pen = scarlet
-            strength = 0.13 + 0.008 * (i - 19)
-        else:
-            pen = ruby
-            strength = 0.18 + 0.028 * (i - 31)
-        pen.dip(load=strength)
-        line(page, pen, points, speed=352)
-    page.dry()
-    tools.peel(page)
-    # The solvent pushes the stain to the edge of this highlight.
-    blender = HeldPen(markers.BLENDER)
-    line(page, blender, "563,291 611,278 685,265 735,267 782,283", speed=153)
-    edge = HeldPen(replace(markers.BLENDER, width=0.92))
-    line(page, edge, "548,295 592,282 690,263 735,266 798,294", speed=129)
-    page.dry()
-    page.air = Air(temperature=43, humidity=0.21, speed=5)
-
-
-def numbers(page):
-    """Write the figures in the reserved light of the door."""
-    dark = marker(replace(markers.ALCOHOL, width=3.25), "#333848", 1.67)
-    for path in (
-        "392,336 402,327 413,320",
+        m.line(INK, 6, [(x, y), (x + 5, y + 22), (x + 2, y + 51)])
+        m.line(WINE, 2, [(x + 5, y), (x + 9, y + 20), (x + 6, y + 42)])
+    for p in (
+        "392,337 402,327 414,320",
         "413,318 410,346 404,377",
         "428,322 450,323 465,325",
         "463,325 449,348 433,379",
     ):
-        line(page, dark, path, speed=149)
-    page.dry()
+        m.line(INK, 13, p, 224)
+    m.sheet.dry()
 
 
-def outlines(page):
-    """Fine point. Carry the searching lines beyond the ends of the curves."""
-    thin = replace(markers.ALCOHOL, width=0.43)
-    blue = marker(thin, "#293a5e", 0.81)
-    pale = marker(thin, "#749cad", 0.66)
-    for path in (
+def nose(m):
+    """Loop the glass lenses. Draw the grille in perspective under the chrome."""
+    for dye, w, p in (
+        (STEEL, 9, "783,298 798,332 821,355 845,361"),
+        (ICE, 7, "793,305 820,303 849,320"),
+        (ICE, 12, "800,307 814,319 822,337"),
+        (NAVY, 7, "801,318 818,344 827,355"),
+        (ICE, 7, "948,282 965,295 976,315"),
+        (STEEL, 6, "956,293 976,318 992,324"),
+        (INK, 6, "783,296 796,330 814,352 842,366 862,355 866,337 851,312"),
+        (INK, 2, "786,296 818,293 847,310 860,329"),
+        (INK, 4, "945,280 960,304 979,327 1001,327 989,300"),
+        (INK, 3, "950,281 974,291 993,305"),
+        (WINE, 6, "965,326 929,332 875,348"),
+        (INK, 2, "899,311 950,301 968,328 902,340 873,345"),
+        (WINE, 5, "741,263 761,259 786,263 829,275"),
+        (STEEL, 10, "867,379 899,360 954,344 986,339"),
+        (NAVY, 13, "873,383 905,370 956,355 992,344"),
+        (STEEL, 13, "878,391 928,374 965,364 990,350"),
+        (NAVY, 10, "882,398 913,384 971,369 982,363"),
+        (INK, 5, "891,399 957,380 982,370 998,346"),
+        (AMBER, 7, "819,385 829,380 840,382 843,387"),
+        (AMBER, 5, "842,384 827,386 820,383"),
+        (INK, 2, "820,383 829,377 846,381 842,390 821,390 819,382"),
+        (STEEL, 2, "783,297 795,320 821,345"),
+    ):
+        m.line(dye, w, p)
+    m.sheet.dry()
+    for x, y, r in ((839, 339, 19), (985, 310, 12)):
+        for dye, w, radius, start, end in (
+            (INK, 3, 1, -0.9, 5.49),
+            (STEEL, 2, 0.85, 0.57, 5.92),
+            (ICE, 4, 0.64, 2.17, 5.41),
+            (SAND, 4, 0.48, 0.37, 2.92),
+        ):
+            path = [
+                (x + np.cos(t) * r * 0.76 * radius, y + np.sin(t) * r * radius)
+                for t in np.linspace(start, end, 18)
+            ]
+            m.line(dye, w, path)
+        for u in (-0.5, -0.24, 0.13, 0.44):
+            m.line(
+                NAVY,
+                1.3,
+                [(x + u * r - 2, y - r * 0.65), (x + u * r + 3, y + r * 0.59)],
+            )
+    for i in range(13):
+        x = 878 + i * 9
+        y = 376 - i * 2.8
+        m.line(INK, 2, [(x, y), (x + 3, y + 11), (x + 6, y + 22)])
+    for i in range(3):
+        y = 381 + 8 * i
+        m.line(INK, 2, [(874, y), (933, y - 15), (991, y - 35)])
+    m.line(INK, 3, "869,377 914,354 984,337 999,344 981,375 933,390 877,405 867,376")
+    m.sheet.dry()
+
+
+def glints(m):
+    """Let a fine blender catch the metalwork."""
+    fine = HeldPen(replace(markers.BLENDER, width=0.625))
+    for p in (
+        "251,234 342,188 408,171 502,168",
+        "484,251 496,246 508,247",
+        "361,212 387,205 424,199",
+        "480,185 516,189 571,211",
+        "346,256 358,244 368,229 393,225",
+        "436,260 451,243 469,238",
+        "327,300 350,302 364,301",
+        "300,391 409,405 608,425",
+        "611,406 620,360 639,333",
+        "799,304 834,311 852,325",
+        "887,405 943,393 986,376",
+        "492,294 541,288 591,276",
+    ):
+        m.stroke(fine, p, 131)
+    for i in range(4):
+        x = 568 + i * 12
+        y = 316 - i * 3
+        m.stroke(fine, [(x, y), (x + 5, y + 21), (x + 1, y + 45)], 132)
+    m.sheet.dry()
+
+
+def outlines(m):
+    """Finish with the fine point. Carry a few strokes beyond the contours."""
+    for p in (
         "377,348 387,313 420,292 458,298 479,327",
         "482,353 465,385 441,399 397,394 379,366",
         "67,302 147,267 219,254 276,259 353,281",
@@ -427,8 +447,8 @@ def outlines(page):
         "791,432 878,419 949,401 1001,379",
         "71,292 85,328 115,369 157,381",
     ):
-        line(page, blue, path, speed=187)
-    for path in (
+        m.line(NAVY, 1.8, p, 187)
+    for p in (
         "46,277 191,257 309,264 477,291",
         "258,218 314,188 382,172 503,155",
         "102,324 180,266 255,224 330,186",
@@ -438,30 +458,30 @@ def outlines(page):
         "765,469 931,417 1058,372",
         "604,432 634,335 679,304 746,305 790,353",
     ):
-        line(page, pale, path, speed=198)
-    page.dry()
+        m.line(ICE, 1.6, p, 198)
+    m.sheet.dry()
 
 
 def main():
-    s = draw()
     page = Surface(
-        *SIZE,
+        1080,
+        620,
         papers.HOT_PRESSED.with_(color="#fffaf0"),
         px_per_mm=4,
         seed=43,
         air=Air(temperature=43, humidity=0.21, speed=5),
     )
-    lacquer(page, s.opening(SCARLET))
-    for tone, recipe in PENS.items():
-        shade(
-            page,
-            marker(markers.ALCOHOL, *recipe),
-            s.opening(tone),
-            spacing=1.0,
-            every=28.0,
-        )
-    numbers(page)
-    outlines(page)
+    m = Markers(page, markers.ALCOHOL)
+    ground(m)
+    wheel(m, 227, 358, 55, 64)
+    wheel(m, 702, 395, 70, 79)
+    glass(m)
+    lacquer(m)
+    panels(m)
+    competition(m)
+    nose(m)
+    glints(m)
+    outlines(m)
     out = Path(__file__).parent / "output"
     out.mkdir(exist_ok=True)
     page.save(str(out / "alcohol_marker.png"))

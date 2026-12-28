@@ -5,18 +5,19 @@
 All sizes, charges, pigments and pressures here are artistic estimates.
 """
 
-from _ink_brush import Sketch, Wash
+import numpy as np
+from _ink_brush import Sketch
 
 from murex import papers
-from murex.aquarelle import palette, tools
+from murex.aquarelle import palette
 
 
 def face(s):
     # White forehead and crossed sweeps behind the eye.
     s("455 181 493 140 532 117 574 109 618 117", 7, 0.28, 0.22, "183460")
     s("504 136 534 121 564 119 618 127 679 111", 14, 0.11, 0.17, "26610")
-    s("483 164 522 142 593 123 667 104 718 106 789 86", 28, 1.65, 0.172, "14599970")
-    s("558 143 642 142 713 115 760 109 840 64 895 68", 16, 1.9, 0.18, "3796530")
+    s("483 164 522 142 593 123 667 104 718 106 789 86", 24, 1.65, 0.162, "14599970")
+    s("556 150 642 148 713 115 760 109 840 64 895 68", 16, 1.9, 0.18, "3796530")
     s("545 148 587 141 652 116 718 111 818 60 881 52", 8, 1.9, 0.33, "36629640")
     s("579 155 631 136 691 134 781 158", 11, 0.43, 0.15, "2830")
     s("628 122 700 130 792 172 869 187", 4, 1.2, 0.33, "587420")
@@ -29,10 +30,13 @@ def face(s):
     s("458 197 443 211 423 225", 5, 1.3, 0.38)
     s("456 180 477 174 499 205 534 193", 8, 0.26, 0.18, "07690")
     # Eye.
-    s("503 173 513 159 529 156 540 166 553 165", 6, 1.12, 0.36, "28850")
-    s("506 173 513 184 527 187 538 182 541 166", 4, 0.87, 0.34)
-    s("519 166 516 172 519 177 525 175 527 170 523 165", 8, 1.8, 0.33, "599995")
-    s("519 172 521 172", 9, 1.8, 0.33, "99")
+    s("503 173 511 156 529 152 542 163 554 165", 5, 1.12, 0.23, "28850")
+    s("503 173 511 188 529 190 541 183 544 165", 4, 0.87, 0.21)
+    # Swing around the little fleck of bare paper above the pupil.
+    s("510 168 513 161 523 159 532 165 531 176 527 181", 4, 1.35, 0.22, "165881")
+    s("509 170 511 176 517 180 523 181 528 176", 5, 1.55, 0.22, "25993")
+    s("524 161 528 165 528 172 522 178 513 175", 7, 1.69, 0.214, "37897")
+    s("512 175 522 175 530 167", 4, 1.55, 0.218, "497")
     s("535 195 553 178 598 164", 7, 0.51, 0.18)
     s("607 167 555 199 523 212 500 216 464 253", 19, 0.044, 0.41, "068740")
 
@@ -58,8 +62,11 @@ def plumage(s):
     s("681 443 823 530 913 706", 91, 0.24, 0.19, "17986")
     s("729 485 768 563 853 677 869 747", 76, 0.48, 0.17, "19769")
     s("677 425 809 502 889 619 923 758", 51, 0.55, 0.18, "18958")
-    s("741 537 738 618 795 734", 46, 1.5, 0.22, "1689")
-    s("645 421 703 519 709 655 757 761", 42, 0.89, 0.185, "04867")
+    s("741 537 751 621 795 734", 31, 1.4, 0.19, "1863")
+    s("647 421 700 519 709 655 736 741", 30, 0.94, 0.17, "06481")
+    s("669 466 720 524 735 592 782 706", 15, 1.5, 0.211, "09598")
+    s("612 406 663 460 717 560 725 638", 8, 1.3, 0.22, "08580")
+    s("758 540 784 584 808 672 832 695", 9, 1.8, 0.185, "07570")
     s("765 419 850 465 906 531 964 575", 21, 0.82, 0.18)
     s("757 409 852 455 925 537 998 624", 7, 0.28, 0.26, "08970")
     s("622 503 651 604 700 715", 48, 0.052, 0.65, "0197")
@@ -77,15 +84,14 @@ def reeds(s):
     s("171 730 186 627 174 532", 7, 0.8, 0.18, "7730")
 
 
-def barbs(w):
+def barbs(sheet, rng):
     # Smaller markings. Let the black dashes split and lengthen down the breast.
-    rng = w.rng
     for col in range(3):
         for i in range(11):
             y = 243 + 21 * i + 1.66 * i * i + rng.normal(0, 7)
             x = 547 + 20 * col + 0.00165 * (y - 381) ** 2 + rng.normal(0, 6)
             length = rng.uniform(13, 37) + 0.9 * i * i
-            width = rng.uniform(4, 12) + (i / 2)
+            width = rng.uniform(4, 10) + i * 0.35
             lean = (y - 401) * 0.0025
             p = [
                 (x, y),
@@ -93,27 +99,30 @@ def barbs(w):
                 (x + lean * length * 0.62 + 3, y + length * 0.7),
                 (x + lean * length, y + length),
             ]
-            w.line(
+            sheet.stroke(
                 p,
                 width,
-                rng.choice([0.055, 0.095, 0.34, 0.55, 0.78]),
-                profile=(0, 0.85, 1, 0.3, 0),
+                rng.choice([0.16, 0.38, 0.55, 0.85, 1.15]),
+                wet=0.188,
+                pressure="29610",
             )
     for _ in range(16):
         x = rng.normal(535, 16)
         y = rng.uniform(275, 462)
         d = rng.uniform(16, 118)
-        w.line(
+        sheet.stroke(
             [(x + 0.00165 * (y - 381) ** 2, y), (x - 6, y + d * 0.5), (x + 1, y + d)],
-            rng.uniform(1, 3),
-            rng.uniform(0.035, 0.35),
+            rng.uniform(2, 4),
+            rng.uniform(0.08, 0.63),
+            0.25,
+            "0730",
         )
     for _ in range(22):
         x = rng.normal(689, 43)
         y = rng.uniform(413, 551)
         dx = rng.normal(55, 28)
         d = rng.uniform(72, 203)
-        w.line(
+        sheet.stroke(
             [
                 (x - 25, y - 16),
                 (x + 25, y + 26),
@@ -121,26 +130,29 @@ def barbs(w):
                 (x + dx + 4, y + d),
             ],
             rng.uniform(1, 15),
-            rng.uniform(0.02, 0.48),
+            rng.uniform(0.08, 1.2),
+            0.207,
+            "16930",
         )
     for _ in range(15):
         x = rng.normal(801, 54)
         y = rng.normal(493, 41)
-        w.line(
+        sheet.stroke(
             [(x - 53, y - 32), (x, y), (x + 51, y + 58), (x + 138, y + 207)],
-            rng.uniform(2, 10),
-            rng.uniform(0.03, 0.48),
+            rng.uniform(3, 13),
+            rng.uniform(0.43, 1.52),
+            0.19,
+            "09730",
         )
 
 
-def details(w):
-    rng = w.rng
+def details(sheet, rng):
     # Wisps of the crest crossing a broken contour on the nape.
     for _ in range(11):
         x = rng.normal(622, 46)
         y = rng.normal(139, 18)
         d = rng.uniform(85, 222)
-        w.line(
+        sheet.stroke(
             [
                 (x - 37, y + 13),
                 (x, y),
@@ -148,21 +160,31 @@ def details(w):
                 (x + d, y + rng.uniform(-45, 55)),
             ],
             rng.uniform(1, 5),
-            rng.uniform(0.05, 0.58),
+            rng.uniform(0.19, 0.95),
+            0.27,
+            "15940",
         )
     for path, width, load in (
+        ("683 124 738 139 788 186 816 199", 4, 1.05),
+        ("680 115 726 120 808 123", 5, 1.1),
+        ("703 134 777 135 852 149", 4, 1.24),
+        ("716 374 796 432 867 514", 12, 1.06),
+        ("766 464 822 522 880 626 892 678", 15, 1.12),
+        ("627 484 660 548 677 677 693 734", 13, 0.98),
+        ("662 471 688 592 703 725", 9, 1.12),
         ("482 167 522 125 583 104 609 107", 3, 0.16),
         ("498 167 520 154 541 161 557 167", 3, 0.62),
         ("502 166 506 181 521 192 559 180", 3, 0.38),
         ("478 170 489 184 498 196 518 204", 5, 0.24),
         ("489 176 501 198 537 191", 3, 0.75),
         ("447 193 464 178 478 172", 4, 0.52),
+        ("508 188 521 191 540 184 553 166", 2.5, 1.42),
         ("511 220 533 229 558 219 600 184", 5, 0.76),
         ("554 219 551 230 538 243", 4, 0.5),
         ("482 200 378 282 324 331 235 409", 4, 0.44),
         ("440 218 399 259 267 376", 3, 0.05),
         ("489 224 424 278 297 366", 3, 0.37),
-        ("728 121 751 154 742 221 702 267", 5, 0.46),
+        ("728 121 751 154 742 221 702 267", 7, 0.87),
         ("730 168 727 214 676 283 666 341 685 367", 8, 0.09),
         ("698 262 667 319 703 366 736 391", 12, 0.22),
         ("709 244 692 302 715 362 766 398", 4, 0.12),
@@ -170,11 +192,11 @@ def details(w):
         ("734 381 806 429 883 468", 6, 0.08),
         ("652 341 693 413 743 463 822 612", 9, 0.51),
     ):
-        w.line(path, width, load)
+        sheet.stroke(path, width, load, 0.265, "28610")
     # Bent seed heads at the left. A broken line of falling grains.
     for start, scale in (((146, 277), 1), ((81, 340), 0.65)):
         x, y = start
-        w.line(
+        sheet.stroke(
             [(87, 544), (108, 388), start, (x + 24 * scale, y - 109 * scale)],
             4 * scale,
             0.21,
@@ -184,53 +206,40 @@ def details(w):
             stem = x + (38 * q - 14 * q * q) * scale
             dy = y - 109 * scale * q
             a = rng.normal(0, 14) * scale
-            w.line(
+            sheet.stroke(
                 [
                     (stem, dy),
                     (stem + a * 0.58, dy - 10),
                     (stem + a, dy - rng.uniform(13, 26)),
                 ],
                 rng.uniform(1, 6) * scale,
-                rng.uniform(0.03, 0.41),
+                rng.uniform(0.08, 0.82),
+                0.214,
+                "18510",
             )
-    for _ in range(54):
+    for _ in range(41):
         x = rng.normal(158, 47)
         y = rng.normal(197, 58)
-        r = rng.uniform(1, 4)
-        w.line([(x, y), (x + 1, y - r * 2)], r, rng.uniform(0.02, 0.42))
-
-
-def reserve(surface):
-    # Keep a glint of paper in the eye and a few sparks in the dark plumage.
-    w = Wash((940, 710), [palette.SUMI], 2)
-    w.put("513 165 517 163 520 166 517 170 512 170", 1, curve=True)
-    w.line("526 176 528 175 529 173", 2, 1)
-    for path in (
-        "560 143 632 116 689 112",
-        "631 143 677 124 725 105",
-        "599 128 642 117 671 112",
-        "728 568 749 637 788 702",
-        "711 605 724 656 759 710",
-        "689 514 743 578 804 710",
-        "788 537 863 626 891 710",
-    ):
-        w.line(path, w.rng.uniform(1, 5), 1)
-    tools.mask(surface, w.amount[:, :, 0])
+        r = rng.uniform(1, 3.2)
+        sheet.stroke(
+            [(x, y), (x + rng.uniform(-0.45, 1.3), y - r * 1.5)],
+            r,
+            rng.uniform(0.16, 0.9),
+            0.215,
+            "291",
+        )
 
 
 def main():
     sheet = Sketch((940, 710), papers.XUAN.with_(color="#f6f0df"), palette.SUMI, 626)
-    reserve(sheet.surface)
     face(sheet.stroke)
     plumage(sheet.stroke)
     reeds(sheet.stroke)
     sheet.surface.dry()
-    w = Wash((940, 710), [palette.SUMI], 42)
-    barbs(w)
-    details(w)
-    w.place(sheet.surface, 0.023, 1.5)
+    rng = np.random.default_rng(42)
+    barbs(sheet, rng)
     sheet.surface.dry()
-    tools.peel(sheet.surface)
+    details(sheet, rng)
     sheet.finish("sumi.png")
 
 
