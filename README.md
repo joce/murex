@@ -129,20 +129,12 @@ render from a single sheet. Follow the link in its caption to see the strokes.
 <td><em><a href="examples/aquarelle/technical_pen.py">Fineliner and technical pen</a> give the petals a firm outline and fine, closely hatched shadows.</em></td>
 </tr>
 <tr>
-<td><img src="examples/aquarelle/output/alcohol_marker.png" alt="A red number 17 racing coupe with wire wheels and a streak of light on the front wing"></td>
 <td><img src="examples/aquarelle/output/fountain_pen.png" alt="Two walkers approach a Tuscan church between tall cypresses"></td>
-</tr>
-<tr>
-<td><em><a href="examples/aquarelle/alcohol_marker.py">Alcohol marker</a> colours blend on the bodywork. A clear blender pushes dye aside along the front wing.</em></td>
-<td><em><a href="examples/aquarelle/fountain_pen.py">Fountain pen</a> lines darken as the nib slows at each turn.</em></td>
-</tr>
-<tr>
 <td><img src="examples/aquarelle/output/dip_pen.png" alt="A humpback breaches above turquoise waves in front of a red sun"></td>
-<td><img src="examples/aquarelle/output/rollerball.png" alt="A windmill with lattice sails beside a boathouse, reflected in blue water"></td>
 </tr>
 <tr>
+<td><em><a href="examples/aquarelle/fountain_pen.py">Fountain pen</a> lines darken as the nib slows at each turn.</em></td>
 <td><em><a href="examples/aquarelle/dip_pen.py">Dip pen</a> tines part under pressure. Fine lines along the throat give way to broad strokes on the flippers.</em></td>
-<td><em><a href="examples/aquarelle/rollerball.py">Rollerball</a> lines stay fine along the spars. The dye feathers where the strokes cross in the reeds.</em></td>
 </tr>
 <tr>
 <td><img src="examples/aquarelle/output/gouache.png" alt="A steam ferry crosses a mountain lake at dusk, its lit windows reflected in the water"></td>
@@ -151,6 +143,12 @@ render from a single sheet. Follow the link in its caption to see the strokes.
 <tr>
 <td><em><a href="examples/aquarelle/gouache.py">White gouache</a> breaks into flecks of foam at the bow. Thinner strokes let the blue lake show through the reflections.</em></td>
 <td><em><a href="examples/aquarelle/gel_pen.py">Gel pen</a> lines stay bright across the changing blues of the water.</em></td>
+</tr>
+<tr>
+<td colspan="2"><img src="examples/aquarelle/output/alcohol_marker.png" alt="A red number 17 racing coupe with wire wheels and a streak of light on the front wing"></td>
+</tr>
+<tr>
+<td colspan="2"><em><a href="examples/aquarelle/alcohol_marker.py">Alcohol marker</a> colours blend on the bodywork. A clear blender pushes dye aside along the front wing.</em></td>
 </tr>
 </table>
 
