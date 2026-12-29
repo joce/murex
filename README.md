@@ -29,71 +29,75 @@ one of its own:
   of [a drawing in soluble pencil](docs/aquarelle/README.md#drawing-and-painting-together).
   See the [watercolour study](#watercolour-study) for a painting in progress.
 
-Each example below comes from a script. In the Aquarelle gallery, the
-scripts guide brushes, pens and markers across the paper. Murex determines
-where their colour lands and how it spreads. Each picture is the dry
-render from a single sheet. Follow the link in its caption to see the strokes.
+Each gallery caption links to the script that made the picture. In the
+Aquarelle gallery, the scripts guide brushes, pens and markers across the
+paper. Murex determines where their colour lands and how it spreads. Each
+Aquarelle picture is the dry render from a single sheet.
 
 <table>
 <tr>
-<th width="50%">Drawn with <code>murex.fusain</code></th>
-<th width="50%">Painted with <code>murex.huile</code></th>
+<th colspan="2">Drawn with <code>murex.fusain</code></th>
 </tr>
 <tr>
-<td><img src="examples/fusain/output/lake.png" alt="Morning mist on a mountain lake, in graphite"></td>
-<td><img src="examples/huile/output/bruegel_winter.png" alt="A winter village in the manner of Bruegel, in oils"></td>
+<td colspan="2"><img src="examples/fusain/output/lake.png" alt="Morning mist on a mountain lake, in graphite"></td>
 </tr>
 <tr>
-<td><em>Morning mist on a mountain lake, in graphite.</em></td>
-<td><em>A winter village in the manner of Bruegel, thin paint on an oak panel, each layer left to dry.</em></td>
+<td colspan="2"><em>Morning mist on a mountain lake, in <a href="examples/fusain/lake.py">graphite</a>.</em></td>
+</tr>
+<tr>
+<td width="50%"><img src="examples/fusain/output/stilllife.png" alt="A still life in blue, black and red ballpoint"></td>
+<td width="50%"><img src="examples/fusain/output/farm.png" alt="A farm on a hill in wax crayon"></td>
+</tr>
+<tr>
+<td><em>A still life in <a href="examples/fusain/stilllife.py">three ballpoints</a>. The ink bronzes where it is heavy.</em></td>
+<td><em>A farm on a hill in <a href="examples/fusain/farm.py">wax crayon</a>, as naive art has it.</em></td>
 </tr>
 <tr>
 <td><img src="examples/fusain/output/macaw.png" alt="A great green macaw in coloured pencil"></td>
-<td><img src="examples/huile/output/rembrandt_self_portrait.png" alt="A study after Rembrandt's Self-Portrait of 1659"></td>
+<td><img src="examples/fusain/output/deco.png" alt="An art deco tower in charcoal"></td>
 </tr>
 <tr>
-<td><em>A great green macaw in coloured pencil, from a solid model of the bird.</em></td>
-<td><em>After Rembrandt's</em> Self-Portrait <em>of 1659, painted from a photograph of it, each stroke following the form.</em></td>
-</tr>
-<tr>
-<td><img src="examples/fusain/output/stilllife.png" alt="A still life in blue, black and red ballpoint"></td>
-<td><img src="examples/huile/output/seurat_grande_jatte.png" alt="After Seurat's Gray Weather, Grande Jatte"></td>
-</tr>
-<tr>
-<td><em>A still life in three ballpoints: the ink bronzes where it is heavy.</em></td>
-<td><em>After Seurat's</em> Gray Weather, Grande Jatte<em>: over a hundred thousand dots, stippled.</em></td>
-</tr>
-<tr>
-<td><img src="examples/fusain/output/farm.png" alt="A farm on a hill in wax crayon"></td>
-<td><img src="examples/huile/output/kandinsky_glass.png" alt="A reverse glass painting in the manner of Kandinsky"></td>
-</tr>
-<tr>
-<td><em>A farm on a hill in wax crayon, as naive art has it.</em></td>
-<td><em>Behind glass, in the manner of Kandinsky's Murnau years: painted in reverse, seen through the front.</em></td>
+<td><em>A great green macaw in <a href="examples/fusain/macaw.py">coloured pencil</a>, from a solid model of the bird.</em></td>
+<td><em>An imagined art deco tower in <a href="examples/fusain/deco.py">charcoal</a>, seen from the street so that it towers.</em></td>
 </tr>
 <tr>
 <td><img src="examples/fusain/output/broadway.png" alt="Broadway in SoHo in soft pastel"></td>
+<td><img src="examples/fusain/output/conte.png" alt="A climber seen from behind, in sanguine, black and white Conté on brown paper"></td>
+</tr>
+<tr>
+<td><em>Broadway in SoHo on an autumn afternoon, in <a href="examples/fusain/broadway.py">soft pastel</a> on toned paper.</em></td>
+<td><em>La grimpeuse</em>, aux trois crayons<em>, in sanguine, black and white <a href="examples/fusain/conte.py">Conté</a> on brown rag paper.</em></td>
+</tr>
+<tr>
+<th colspan="2">Painted with <code>murex.huile</code></th>
+</tr>
+<tr>
+<td colspan="2"><img src="examples/huile/output/bruegel_winter.png" alt="A winter village in the manner of Bruegel, in oils"></td>
+</tr>
+<tr>
+<td colspan="2"><em>A <a href="examples/huile/bruegel_winter.py">winter village</a> in the manner of Bruegel, thin paint on an oak panel, each layer left to dry.</em></td>
+</tr>
+<tr>
+<td><img src="examples/huile/output/rembrandt_self_portrait.png" alt="A study after Rembrandt's Self-Portrait of 1659"></td>
 <td><img src="examples/huile/output/whistler_rocket.png" alt="After Whistler's Nocturne in Black and Gold: The Falling Rocket"></td>
 </tr>
 <tr>
-<td><em>Broadway in SoHo on an autumn afternoon, in soft pastel on toned paper.</em></td>
-<td><em>After Whistler's</em> Falling Rocket<em>: thin washes of night, and the sparks spattered on.</em></td>
+<td><em>After Rembrandt's</em> <a href="examples/huile/rembrandt_self_portrait.py">Self-Portrait</a> <em>of 1659, painted from a photograph of it, each stroke following the form.</em></td>
+<td><em>After Whistler's</em> <a href="examples/huile/whistler_rocket.py">Falling Rocket</a><em>, with thin washes of night and the sparks spattered on.</em></td>
 </tr>
 <tr>
-<td><img src="examples/fusain/output/deco.png" alt="An art deco tower in charcoal"></td>
-<td><img src="examples/huile/output/towering_peaks.png" alt="After Bob Ross's Towering Peaks"></td>
+<td><img src="examples/huile/output/seurat_grande_jatte.png" alt="After Seurat's Gray Weather, Grande Jatte"></td>
+<td><img src="examples/huile/output/kandinsky_glass.png" alt="A reverse glass painting in the manner of Kandinsky"></td>
 </tr>
 <tr>
-<td><em>An imagined art deco tower in charcoal, seen from the street so that it towers.</em></td>
-<td><em>After Bob Ross's</em> Towering Peaks<em>, painted step by step the way he paints it on the show.</em></td>
+<td><em>After Seurat's</em> <a href="examples/huile/seurat_grande_jatte.py">Gray Weather, Grande Jatte</a><em>, stippled with over a hundred thousand dots.</em></td>
+<td><em><a href="examples/huile/kandinsky_glass.py">Behind glass</a>, in the manner of Kandinsky's Murnau years. Painted in reverse, seen through the front.</em></td>
 </tr>
 <tr>
-<td><img src="examples/fusain/output/conte.png" alt="A climber seen from behind, in sanguine, black and white Conté on brown paper"></td>
-<td></td>
+<td colspan="2"><img src="examples/huile/output/towering_peaks.png" alt="After Bob Ross's Towering Peaks"></td>
 </tr>
 <tr>
-<td><em>La grimpeuse</em>, aux trois crayons<em>: sanguine, black and white Conté on brown rag paper.</em></td>
-<td></td>
+<td colspan="2"><em>After Bob Ross's</em> <a href="examples/huile/towering_peaks.py">Towering Peaks</a><em>, painted step by step the way he paints it on the show.</em></td>
 </tr>
 <tr>
 <th colspan="2">Painted and drawn with <code>murex.aquarelle</code></th>
