@@ -707,11 +707,57 @@ def _circular(bt: BrushType) -> bool:
     return bt.shape == "round" and abs(bt.aspect - 1.0) < 1e-6
 
 
+def _comb_at(points, at):
+    """Split the chords at fractions ``at`` of the path. Snap offsets
+    before adding the origin. Otherwise a whole-pixel shift can round
+    a new point to the other side of a half-grid tie."""
+    pts, u, knot = points
+    pts = _on_grid(pts)
+    xy = np.column_stack([np.interp(at, u, v) for v in (pts - pts[0]).T])
+    return pts[0] + _on_grid(xy), np.asarray(at), np.interp(at, u, knot)
+
+
+def _comb_points(points, widths):
+    """Extra samples where a change of width sweeps the teeth sideways.
+
+    Aim for a quarter pixel of travel at the outer teeth, as for travel
+    along the pull in _engine.comb_gaps. Even a slow change can sweep a
+    tooth across a ridge over a long step. Keep the triangle it sweeps
+    sideways within a square of that size too. Its area over n equal parts
+    is ds * change / (4 * n**2) in each (the radius changes by half the
+    width change). Keep the original points. Let one interval shorten as
+    another appears, inside the pull so the set-down and lift keep their
+    length.
+    """
+    pts, u, _ = points
+    change = np.abs(np.diff(widths))
+    pts = _on_grid(pts)
+    ds = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    parts = 2.0 * np.maximum(change, np.sqrt(change * ds))
+    # Bound the work by the length of the pull. Even for a sudden change
+    # stop subdividing at the scale of the set-down.
+    parts = np.minimum(parts, ds / _SET_DOWN)
+    at = [0.0]
+    for i, count in enumerate(parts):
+        n = eng.whole_ceil(count)
+        if n > 1:
+            step = (u[i + 1] - u[i]) / count
+            if i == len(parts) - 1:
+                at.extend(u[i + 1] - j * step for j in range(n - 1, 0, -1))
+            else:
+                at.extend(u[i] + j * step for j in range(1, n))
+        at.append(u[i + 1])
+    if len(at) == len(pts):
+        return None
+    return _comb_at(points, at)
+
+
 def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Samples:
     """The stroke's path cut into steps about a quarter of its width long
-    (shorter where an elongated footprint turns), with the width (tapered at
-    the ends), pressure, angle and roll at each point. Raises ValueError if a
-    function of u gives a value that is not finite."""
+    (shorter where an elongated footprint turns or a comb changes width),
+    with the width (tapered at the ends), pressure, angle and roll at each
+    point. Raises ValueError if a function of u gives a value that is not
+    finite."""
     n_probe = max(path.n_knots, 2) * 8
     w_probe = evaluate_profile(
         eff["width"],
@@ -724,9 +770,27 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
     spacing = min(own_step, _MAX_STEP)
     taper = eff["taper"]
     t0, t1 = (taper, taper) if isinstance(taper, (int, float, np.number)) else taper
+    comb = bt.rigid and bt.clumps > 0
+    varying_comb = comb and (t0 > 0 or t1 > 0 or np.ptp(w_probe) > 0)
 
-    def sample(spacing):
+    def points_at(spacing):
+        if comb:
+            # The ends alone miss the whole body of a short taper.
+            # Include the middle in the reference for textures and
+            # loading too, even at constant width so a tiny width
+            # change cannot add a step.
+            spacing = min(spacing, 0.5 * path.length)
         pts, _, u, knot = path.sample(spacing)
+        if varying_comb:
+            # The profile fractions can differ by a last bit on a whole-
+            # pixel shift. Use the uniform fractions directly and snap
+            # fractional knots to the knife grid at the path's scale.
+            u = np.linspace(0.0, 1.0, len(pts))
+            scale = max(1, eng.whole_ceil(path.length))
+            knot = _on_grid(knot * scale) / scale
+        return pts, u, knot
+
+    def sample(pts, u, knot):
         widths = evaluate_profile(eff["width"], u, knot, path.n_knots)
         if t0 > 0:
             widths = widths * (0.25 + 0.75 * smoothstep(0.0, t0, u))
@@ -748,9 +812,10 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         _check_sampled(u, width=widths, pressure=pressure, angle=angles, roll=rolls)
         return _as_steps(bt, pts, widths, pressure, angles, rolls)
 
-    cut = sample(spacing)
+    points = points_at(spacing)
+    cut = sample(*points)
     # (in its own steps: as it is, unless it is cut shorter)
-    own = cut if spacing == own_step else sample(own_step)
+    own = cut if spacing == own_step else sample(*points_at(own_step))
     pts, angles, widths = cut[0], cut[3], cut[1]
     if not _circular(bt) and len(pts) > 2:
         # An elongated footprint that turns between two steps leaves a thin
@@ -763,7 +828,22 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         reach_px = 0.5 * float(widths.max()) * (1.0 + bt.spread)
         gap = float(np.max(turn + twist)) * reach_px
         if gap > 0.5:
-            cut = sample(max(spacing * 0.5 / gap, 0.35))
+            points = points_at(max(spacing * 0.5 / gap, 0.35))
+            cut = sample(*points)
+    if varying_comb and len(points[0]) > 1:
+        if t0 > 0 or t1 > 0:
+            # Keep a step from straddling the end of a taper. In a
+            # short stroke the whole change can be inside one step.
+            # Leave room for set-down and lift. A new point on top of
+            # an endpoint would skip one of those steps altogether.
+            ends = np.array([t0, 1.0 - t1])
+            margin = min(0.5, _SET_DOWN / path.length)
+            ends = np.clip(ends[(ends > 0) & (ends < 1)], margin, 1.0 - margin)
+            points = _comb_at(points, np.unique(np.r_[points[1], ends]))
+            cut = sample(*points)
+        finer = _comb_points(points, cut[1])
+        if finer is not None:
+            cut = sample(*finer)
     pts, widths, pressure, angles, rolls, arc, is_dab = cut
     return _Samples(
         pts,

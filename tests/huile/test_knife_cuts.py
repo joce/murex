@@ -22,7 +22,8 @@ and murex-6fa, and why:
 - the heap a blade carries was left as a point where a pull stops
   (murex-dl9): the flow under a blade went along the stroke only.
 
-Of the 19 tests here, 17 fail without the change that closed them.
+For a comb (#98), the teeth cut the same grooves but a long step used to
+pile the ridges between them too far ahead.
 """
 
 import functools
@@ -33,9 +34,10 @@ import pytest
 
 import murex.huile.stroke as stm
 from murex.filters import box_blur
-from murex.huile import Brush, Canvas, Paint, brushes
+from murex.huile import Brush, Canvas, Paint, brushes, surfaces
 from murex.huile import palette as P
 from murex.huile._engine import IV
+from murex.spline import Polyline
 
 DARK = "#1c1a24"
 FINE = 0.5  # the cap the others are compared with (px)
@@ -94,7 +96,18 @@ def _totals(canvas, brush):
     return on + canvas.edge_loss
 
 
-def _pull(cap, way, width, load, pressure, seed=100, bare=False, first=None):
+def _pull(
+    cap,
+    way,
+    width,
+    load,
+    pressure,
+    seed=100,
+    bare=False,
+    first=None,
+    comb=False,
+    taper=None,
+):
     """A knife ``width`` px wide loaded with ``load`` of white pulled along
     ``way`` (start, heading, length) at ``pressure`` across the wet dark
     ground (``bare``: across the bare canvas; ``first``: (pressure, load) of
@@ -110,8 +123,12 @@ def _pull(cap, way, width, load, pressure, seed=100, bare=False, first=None):
     pts = [(x0, y0), (x0 + length * d[0], y0 + length * d[1])]
     angle = 90.0 - math.degrees(heading)
     c = Canvas(*SIZE, seed=1) if bare else _ground().copy()
-    bt = brushes.knife("straight", width, flex=0.5)
-    blade = {"angle": angle, "follow_path": False, "lift": 0.0}
+    bt = (
+        brushes.KNIFE_COMB.sized(width)
+        if comb
+        else brushes.knife("straight", width, flex=0.5)
+    )
+    blade = {"angle": angle, "follow_path": False, "lift": 0.0, "taper": taper}
     if first is not None:
         knife = Brush(bt).load(P.TITANIUM_WHITE, first[1])
         c.stroke(pts, None, brush=knife, pressure=first[0], seed=7, **blade)
@@ -143,6 +160,7 @@ def _pull(cap, way, width, load, pressure, seed=100, bare=False, first=None):
     wave = (profile - np.convolve(profile, np.ones(17) / 17, "same"))[20:-20]
     return {
         "carried": float((moved * s)[near].sum()),
+        "moved": float(np.abs(moved).sum()),
         "white": float((white - white0).sum()),
         "beside": float(
             moved[(np.abs(lat) > half) & (s > 0) & (s < length - 20.0)].sum()
@@ -408,6 +426,195 @@ def test_a_pull_down_a_slant_ripples_the_same_at_every_cut():
     assert _pull(8.0, way=DIAGONAL, width=110, load=0.3, pressure=0.5)["ripple"] < 0.075
 
 
+@pytest.mark.parametrize("load", [0.0, 3.0], ids=["clean", "loaded"])
+def test_a_comb_carries_the_dark_as_far_at_every_cut(load):
+    """A comb crossing wet paint moved much the same amount of dark at
+    every cut, but carried it 167% further in 8 px steps than in steps of
+    half a pixel. Check both the amount and its moment along the pull,
+    also the white laid by a loaded comb. Every channel is kept."""
+    what = ("carried", "moved", "white") if load else ("carried", "moved")
+    got = _against_fine(what, way=SLANT, width=48, load=load, pressure=0.5, comb=True)
+    _within(got, what, (0.03, 0.02, 0.02))
+
+
+def test_a_tapered_comb_carries_the_dark_as_far_at_every_cut():
+    """The widening teeth cross newly formed ridges. Resolve that motion
+    even where the centre of the tool moves in a straight line."""
+    what = ("carried", "moved")
+    got = _against_fine(
+        what, way=SLANT, width=48, load=0, pressure=0.5, comb=True, taper=0.2
+    )
+    _within(got, what, (0.03, 0.02))
+
+
+def _dark_panel(dx=0):
+    """A wet slab for short pulls with a comb nearly on its edge."""
+    base = Canvas(84 + dx, 60, seed=21, surface=surfaces.GESSO_PANEL, texture=0)
+    base.stroke(
+        [(9 + dx, 30), (74 + dx, 30)],
+        Paint(DARK),
+        6,
+        brush=brushes.knife("straight", 32),
+        pressure=0.6,
+        lift=0,
+        seed=22,
+    )
+    return base
+
+
+@pytest.fixture
+def dark_panel():
+    return _dark_panel()
+
+
+_TURNED_PATH = [(22, 29.5), (62, 29.5)]
+_TURNED_COMB = brushes.KNIFE_COMB.sized(24)
+_TURNED_PULL = {"pressure": 0.5, "lift": 0, "seed": 7, "follow_path": True}
+
+
+def _turned_comb(panel, angle, path=_TURNED_PATH, **how):
+    """Wet paint moved and paint left on the tip of a steeply turned comb."""
+    c = panel.copy()
+    comb = Brush(_TURNED_COMB)
+    before = _totals(c, comb)
+    c.stroke(path, brush=comb, angle=angle, **_TURNED_PULL, **how)
+    assert np.abs(_totals(c, comb) - before).max() < 1e-7 * np.abs(before).max()
+    return c.wet_thickness.astype(float) - panel.wet_thickness, comb.volume
+
+
+@pytest.mark.parametrize("profile", [{"taper": 0.2}, {"width": [18, 30]}])
+def test_a_short_comb_pull_cuts_at_its_full_width(monkeypatch, dark_panel, profile):
+    """Just five pixels long, an entire taper fell between two samples.
+    The endpoints alone gave 6 px where the blade opened out to 24."""
+    path = [(26, 29.5), (31, 29.5)]
+    own, _ = _turned_comb(dark_panel, 0, path, **profile)
+    monkeypatch.setattr(stm, "_MAX_STEP", FINE)
+    fine, _ = _turned_comb(dark_panel, 0, path, **profile)
+    assert np.abs(own - fine).sum() < 0.02 * np.abs(fine).sum()
+
+
+@pytest.mark.parametrize(("length", "tol"), [(6, 0.001), (12, 0.03)])
+def test_a_short_comb_taper_keeps_its_shape_across_step_counts(dark_panel, length, tol):
+    """Either side of one and two nominal steps. A stroke just short
+    of one step used to have no middle, even in its texture reference."""
+    a, b = (
+        _turned_comb(dark_panel, 0, [(26, 29.5), (26 + length + dx, 29.5)], taper=0.2)[
+            0
+        ]
+        for dx in (-1e-5, 1e-5)
+    )
+    assert np.abs(a - b).sum() < tol * np.abs(b).sum()
+
+
+def test_a_tiny_change_of_width_does_not_recut_a_short_comb_pull(dark_panel):
+    """The first change of a width added a step that moved the wet
+    surface by up to 0.019 units when only a last bit changed."""
+    path = [(26, 29.5), (31, 29.5)]
+    a, _ = _turned_comb(dark_panel, 0, path, width=[24.0, 24.0])
+    b, _ = _turned_comb(dark_panel, 0, path, width=[24.0, np.nextafter(24.0, 25.0)])
+    assert np.abs(a - b).max() < 1e-5
+
+
+@pytest.mark.parametrize("taper", [0.0, 1e-9])
+def test_a_short_comb_pull_keeps_the_set_down_and_lift(dark_panel, taper):
+    stroke = stm.Stroke(
+        path=[(26, 29.5), (31, 29.5)],
+        brush=Brush(_TURNED_COMB),
+        taper=taper,
+        **_TURNED_PULL,
+    )
+    run = stm._Run.begin(dark_panel, stroke)
+    steps = [st.motion for st, _ in run.steps()]
+    assert steps[0].first and steps[-1].last
+    assert all(step.ds > 0 for step in steps)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        16.0 / (1.0 + stm._PATH_GRID / 2 + 2**-48),
+        32.0 / (1.0 + stm._PATH_GRID + 2**-48) ** 2,
+    ],
+)
+def test_a_widening_comb_can_be_shifted_at_a_half_grid_tie(change):
+    """New points lie just beyond half a grid interval. Interpolation in
+    absolute coordinates rounded them the other way when shifted 128 px,
+    changing 150 wet pixels with the width rule, 714 with the area rule."""
+
+    def paint(dx):
+        panel = _dark_panel(dx)
+        path = Polyline([(26 + dx, 29.5), (58 + dx, 29.5)])
+        comb = Brush(_TURNED_COMB).load(P.TITANIUM_WHITE, 3)
+        width = [24.0, 24.0 + change]
+        panel.stroke(path, brush=comb, width=width, angle=0, **_TURNED_PULL)
+        return panel.top[:, dx:], panel.und[:, dx:], comb.tip
+
+    for a, b in zip(paint(0), paint(128), strict=True):
+        assert a.tobytes() == b.tobytes()
+
+
+@pytest.mark.parametrize(
+    ("length", "end"), [(5, 24.2), (5, 24.5), (5, 25.0), (40, 24.30625), (40, 27.5)]
+)
+def test_a_comb_changes_width_continuously(dark_panel, length, end):
+    """Cross a quarter-pixel square of side sweep on short and longer
+    pulls, and half a pixel of width change. A vanishing interval must
+    not move the set-down or lift to a different position."""
+    path = [(22, 29.5), (22 + length, 29.5)]
+    a, _ = _turned_comb(dark_panel, 0, path, width=[24, end - 1e-6])
+    b, _ = _turned_comb(dark_panel, 0, path, width=[24, end + 1e-6])
+    assert np.abs(a - b).sum() < 1e-4 * np.abs(a).sum()
+
+
+def test_turning_a_comb_through_two_pixels_per_tooth_is_continuous(dark_panel):
+    """Switching the way the gaps were sampled at this pitch changed
+    4.7% of the wet paint moved when only the last bits of the angle
+    changed."""
+    width = [14.0, 36.0]
+    run = stm._Run.begin(
+        dark_panel.copy(),
+        stm.Stroke(
+            path=_TURNED_PATH,
+            brush=Brush(_TURNED_COMB),
+            width=width,
+            angle=0.0,
+            **_TURNED_PULL,
+        ),
+    )
+    # Find the turn for the actual radius midway along the pull, allowing
+    # for the stroke's wobble. Straddle it by more than a rounding error.
+    step = run.step(len(run.pts) // 2)
+    assert step is not None
+    turn = math.degrees(math.acos(_TURNED_COMB.clumps / step[0].hold.r))
+    for delta in (1e-7, 2 * math.ulp(turn)):
+        a, _ = _turned_comb(dark_panel, turn - delta, width=width)
+        b, _ = _turned_comb(dark_panel, turn + delta, width=width)
+        assert np.abs(a - b).sum() < 1e-4 * np.abs(a).sum()
+
+
+def test_a_gap_closing_under_a_comb_takes_less_paint(dark_panel):
+    """A gap closes near this angle in the sixth step. When the last
+    sliver took the whole cut, a tiny turn shifted over four units of
+    wet paint from the canvas to the tip all at once."""
+    a, on_a = _turned_comb(dark_panel, 72.00785 - 1e-6)
+    b, on_b = _turned_comb(dark_panel, 72.00785 + 1e-6)
+    assert np.abs(a - b).sum() < 0.01
+    assert abs(on_a - on_b) < 0.01
+
+
+def test_a_turned_comb_keeps_what_the_gaps_do_not_take(monkeypatch, dark_panel):
+    """At this angle some steps have a gap under a pixel centre only
+    briefly. Sending all the paint through that gap left 372 units on
+    the tool in long steps against 539 in half-pixel steps."""
+    monkeypatch.setattr(stm, "_MAX_STEP", FINE)
+    _, fine = _turned_comb(dark_panel, 72.0)
+    assert fine > 0
+    for cap in CAPS:
+        monkeypatch.setattr(stm, "_MAX_STEP", cap)
+        _, held = _turned_comb(dark_panel, 72.0)
+        assert abs(held / fine - 1.0) < 0.05, (cap, held, fine)
+
+
 # --- other grounds, other ways of holding the blade ----------------------------------
 UMBER = P.BURNT_UMBER
 
@@ -440,7 +647,7 @@ def _umber(canvas):
     return sol.T.reshape(a.shape[:2] + (2,))[..., 0]
 
 
-def _drag(cap, path, width, load, pressure, **how):
+def _drag(cap, path, width, load, pressure, *, teeth=0, seed=11, **how):
     """A knife ``width`` px wide loaded with ``load`` of white taken along
     ``path`` over the brushed ground in steps of ``cap`` px at most
     (``how``: the stroke's other settings). Returns how far it carried the
@@ -448,14 +655,14 @@ def _drag(cap, path, width, load, pressure, **how):
     it moved in all, and how far the paint on the canvas, on the blade and
     gone over the edge is from what there was."""
     c = _brushed().copy()
-    bt = brushes.knife("straight", width, flex=0.5)
+    bt = brushes.knife("straight", width, flex=0.1 if teeth else 0.5, teeth=teeth)
     knife = Brush(bt).load(P.TITANIUM_WHITE, load) if load > 0 else Brush(bt)
     umber = _umber(c)
     before = _totals(c, knife)
     longest = stm._MAX_STEP
     stm._MAX_STEP = cap
     try:
-        c.stroke(path, None, brush=knife, pressure=pressure, seed=11, **how)
+        c.stroke(path, None, brush=knife, pressure=pressure, seed=seed, **how)
     finally:
         stm._MAX_STEP = longest
     after = _totals(c, knife)
@@ -503,6 +710,28 @@ def test_a_loaded_knife_over_a_brushed_ground_at_its_own_steps(path, knife, how,
     assert own[2] < 1e-7 and fine[2] < 1e-7
     for name, a, b, tol in zip(("carried", "moved"), own, fine, most, strict=False):
         assert abs(a / b - 1.0) < tol, (name, a / b)
+
+
+def test_a_narrow_comb_over_a_brushed_ground_at_every_cut():
+    """A pixel at the edge of a tooth can take paint from the gap and
+    give it back as the tooth moves on. Check that a narrow comb with
+    four teeth carries the umber as far even in long steps."""
+    pull = {
+        "path": [(40, 110), (320, 110)],
+        "width": 24,
+        "load": 3.0,
+        "pressure": 0.35,
+        "teeth": 4,
+        "seed": 100,
+        "lift": 0.0,
+    }
+    carried, moved, lost = _drag(FINE, **pull)
+    assert lost < 1e-7
+    for cap in CAPS:
+        a, b, lost = _drag(cap, **pull)
+        assert lost < 1e-7
+        assert abs(a / carried - 1.0) < 0.03, (cap, a / carried)
+        assert abs(b / moved - 1.0) < 0.02, (cap, b / moved)
 
 
 def test_a_clean_knife_over_a_brushed_ground_does_what_it_did():

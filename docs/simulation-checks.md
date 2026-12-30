@@ -176,8 +176,16 @@ the edge paints directly on the canvas and must stay bit-identical.
 - Compare blade pulls at their own steps (8 px maximum) and caps of 4, 2,
   1 and 0.5 px. The bounds in `tests/huile/test_knife_cuts.py` apply to the
   tested pulls. Residuals depend on the pull ([#97](https://github.com/joce/murex/issues/97)).
-  Combs get no flow sub-steps in `_knife._flow_subs`. What their teeth carry
-  still depends strongly on the cut ([#98](https://github.com/joce/murex/issues/98)).
+  For combs, check how far the teeth carry wet paint as well as how much
+  they move. `_engine.comb_gaps` follows the changing width as the teeth
+  cut and the gaps receive paint. Where the comb changes width,
+  `stroke._comb_points` aims to keep each outer tooth's sideways
+  travel within a quarter pixel and the triangle it sweeps within a
+  square of that size. The extra samples can cost several times as much
+  as a constant-width pull. Even a short taper includes a middle point
+  in the reference for textures and loading. Include paint retained on the tip
+  when the gaps together cover less than one pixel for part of the step
+  ([#98](https://github.com/joce/murex/issues/98)).
 - Never rely on one sample of a changing quantity throughout a step. Separate
   set-down and lift (`stroke._SET_DOWN`). Estimate film at mid-step
   (`_knife._use_ahead`). Preserve the stroke's share of paint when it joins an

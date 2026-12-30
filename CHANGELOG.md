@@ -414,6 +414,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   differs in its last bits where all the water standing at a pixel soaked
   in, the share that went in being one there (on xuan, what has settled
   differs on 9382 px, by a relative 8.6e-16 at most).
+- In oils, a clean or loaded comb knife now carries wet paint about the
+  same distance in long and short steps. Long steps used to push the
+  ridges between its teeth too far ahead (#98).
 
 ## [0.3.0] - 2026-11-26
 

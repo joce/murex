@@ -1564,6 +1564,52 @@ def _blade_riding(run: _Run, s: _Step, gap: float, film, rested=None):
     return level, ride, hang, riding
 
 
+def _comb_gaps(run: _Run, s: _Step, level, moved, grip) -> tuple[np.ndarray, float]:
+    """Where the paint a comb's teeth cut goes, between the teeth and
+    towards the leading edge. Return the weights of the gaps as they
+    pass over the canvas and how much paint found no gap at all.
+
+    A single ramp from the start of the step to its end put the paint
+    further forward the longer the step. On a slant the teeth took it
+    about 1.4 px ahead of the step's midpoint at every cut, but laid it
+    3.9 px ahead in 8 px steps and 2.3 px ahead in half-pixel steps (#98).
+    """
+    motion = s.st.motion
+    ds = motion.ds
+    rel, h = s.rel[s.wsl], s.h[s.wsl]
+    if motion.first or motion.last or ds <= 0:
+        # Set-down, lift and dabs press the whole footprint at once.
+        # A subpixel opening takes the same share as in eng.comb_gaps.
+        gaps = (
+            s.between[s.wsl]
+            * smoothstep(-ds - 1.0, 0.0, rel)
+            * smoothstep(1.0, -1.0, rel - h)
+        )
+        area = gaps.sum()
+        if area < 1.0:
+            cut = moved.sum()
+            return gaps * cut, (1.0 - area) * cut
+        return gaps, 0.0
+
+    # Just the swept strip, including pixels that a gap may reach as
+    # the width changes. Put back the volume just taken to find how
+    # much stood above the blade as the step began.
+    active = np.nonzero(
+        (s.expo[s.wsl] > 0) | ((s.aa[s.wsl] > 0) & (rel + ds > -1) & (rel < h + 1))
+    )
+    canvas = run.canvas
+    above = (
+        run.relief.floor[s.sl]
+        + canvas.top[s.sl][..., IV].astype(float)
+        + canvas.und[s.sl][..., IV]
+        - level
+    )[active] + moved[active]
+    fresh, held = eng.comb_gaps(s.st, run.K, s.F, active, above, grip[active])
+    weights = np.zeros_like(rel)
+    weights[active] = fresh
+    return weights, held
+
+
 def _push_aside(run: _Run, s: _Step, level):
     """4) Wet paint standing above the blade is bulldozed ahead by the flow
     (5); near the edges of the mark, some of the paint that was lying there
@@ -1595,6 +1641,7 @@ def _push_aside(run: _Run, s: _Step, level):
     wet = _wet_before(run, win) if flowing else np.zeros((0, 0), np.float32)
     # (what stands above the blade, the share of it a pass moves, and near
     # the edges of the mark what spills: see _engine.blade_excess)
+    grip = 0.15 + 1.7 * hair**2
     excess, tv, emax = eng.blade_excess(
         canvas.top,
         canvas.und,
@@ -1602,7 +1649,7 @@ def _push_aside(run: _Run, s: _Step, level):
         win.cy0,
         win.cx0,
         level,
-        1.0 - np.exp(-4.0 * expo_c * (0.15 + 1.7 * hair**2)),
+        1.0 - np.exp(-4.0 * expo_c * grip),
         s.F,
         win.wy0,
         win.wx0,
@@ -1616,11 +1663,15 @@ def _push_aside(run: _Run, s: _Step, level):
         if flowing:
             eng.add_sides(ridges, moved, np.ascontiguousarray(s.lat_px[wsl]), 1.0)
         else:
-            fresh = (
-                s.between
-                * smoothstep(-st.motion.ds - 1.0, 0.0, s.along - s.c)
-                * smoothstep(1.0, -1.0, s.along - s.c - s.h)
-            )[wsl]
+            fresh, held = _comb_gaps(run, s, level, moved[..., IV], grip)
+            pk = moved.sum(axis=(0, 1))
+            if held > 0:
+                # A gap open for only part of the step takes only that
+                # part of the paint. The rest stays on the tip, as in
+                # spread when no gap opens at all.
+                kept = pk * (held / (held + fresh.sum()))
+                run.br.tip[...] += kept / COLUMNS
+                pk -= kept
             eng.spread(
                 cv=run.cv,
                 pend=run.pend,
@@ -1628,7 +1679,7 @@ def _push_aside(run: _Run, s: _Step, level):
                 sy0=win.cy0,
                 sx0=win.cx0,
                 w=fresh,
-                pk=moved.sum(axis=(0, 1)),
+                pk=pk,
                 cover=np.zeros(fresh.shape),
                 stroke_id=run.stroke_id,
                 by_film=False,
