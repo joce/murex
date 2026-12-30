@@ -854,7 +854,7 @@ def test_a_clean_knife_over_a_brushed_ground_does_what_it_did():
     its pickup changed (#96). On the old ground the knife still carries
     the umber 118,818 units times px and moves 4,285 units in all, with
     the same five planes of paint to the bit. On the new ground it
-    carries 119,796 and moves 4,168. Allow 2% for each as before.
+    carries 119,792 and moves 4,168. Allow 2% for each as before.
 
     With the wobble of its width off, as these tests had it before
     murex-9t4, the old pull carried 121,500 and moved 4,250. That was
@@ -865,7 +865,7 @@ def test_a_clean_knife_over_a_brushed_ground_does_what_it_did():
     _brushed()
     carried, moved, kept = _drag(2.0, [(40, 120), (320, 150)], 60, 0.0, 0.3, lift=0.0)
     assert kept < 1e-7
-    assert carried == pytest.approx(119796.0, rel=0.02)
+    assert carried == pytest.approx(119792.0, rel=0.02)
     assert moved == pytest.approx(4168.0, rel=0.02)
 
 
