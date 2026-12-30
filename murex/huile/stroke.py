@@ -884,6 +884,11 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
             # change cannot add a step.
             spacing = min(spacing, 0.5 * path.length)
         pts, _, u, knot = path.sample(spacing)
+        if not bt.rigid and len(pts) > 1:
+            # Custom samples can wrap on subtraction or overflow on the
+            # grid. Widen before measuring and keep the same array for
+            # the identity check below when a tiny pull stays unrounded.
+            pts = np.asarray(pts, dtype=np.float64)
         if varying_comb:
             # The profile fractions can differ by a last bit on a whole-
             # pixel shift. Use the uniform fractions directly and snap

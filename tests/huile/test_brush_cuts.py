@@ -1417,6 +1417,39 @@ def test_a_fixed_brush_follows_the_samples_after_replacing_points(
     np.testing.assert_array_equal(seen, directions)
 
 
+@pytest.mark.parametrize("follow", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "dtype, ends",
+    [
+        (np.uint8, [(14, 8), (10, 8)]),
+        (np.bool_, [(1, 1), (0, 0)]),
+        (np.float16, [(14, 8), (10, 8)]),
+        (np.float32, [(6, 8), (6 + 2**-21, 8 + 2**-20)]),
+    ],
+)
+def test_custom_brush_samples_keep_their_geometry(dtype, ends, reverse, follow):
+    """The same points in a narrower type must still give the same
+    distances and headings, even on a pull too short to round."""
+
+    class Narrow(Polyline):
+        def sample(self, spacing):
+            pts, tangent, u, knot = super().sample(spacing)
+            return pts.astype(dtype), tangent, u, knot
+
+    def run(path):
+        stroke = stm.Stroke(
+            path, WHITE, brush=brushes.ROUND.sized(8), follow_path=follow, seed=3
+        )
+        return stm._Run.begin(Canvas(30, 20, texture=0, seed=1), stroke)
+
+    points = ends[::-1] if reverse else ends
+    actual, expected = run(Narrow(points)), run(Polyline(points))
+    np.testing.assert_array_equal(actual.pts, expected.pts)
+    np.testing.assert_array_equal(actual.arc, expected.arc)
+    assert actual._axis == expected._axis
+
+
 def test_a_fixed_brush_rejects_a_stopped_or_reversed_local_axis():
     """Even a bad local reconstruction cannot cancel a real step."""
     stroke = stm.Stroke(
