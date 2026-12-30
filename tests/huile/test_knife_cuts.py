@@ -531,6 +531,33 @@ def test_a_short_comb_pull_keeps_the_set_down_and_lift(dark_panel, taper):
     assert all(step.ds > 0 for step in steps)
 
 
+@pytest.mark.parametrize("end", [26, 31])
+def test_repeated_knots_leave_a_comb_dab_or_pull_unchanged(dark_panel, end):
+    start, stop = (26, 29.5), (end, 29.5)
+    plain = Polyline([start] if start == stop else [start, stop])
+    repeated = Polyline([start, start, stop, stop])
+    wet, held = _turned_comb(dark_panel, 0, plain, load=3)
+    other, left = _turned_comb(dark_panel, 0, repeated, load=3)
+    assert np.any(wet)
+    assert np.array_equal(other, wet)
+    assert left == held
+
+
+def test_a_subpixel_comb_zigzag_keeps_both_turns(dark_panel):
+    """The two ends and the midpoint coincide. The comb sets down and
+    lifts travelling left, with a quarter pixel to the right in between."""
+    path = Polyline([(x, 29.5) for x in (26, 25.875, 26.125, 26)])
+    stroke = stm.Stroke(path=path, brush=Brush(_TURNED_COMB), angle=0, **_TURNED_PULL)
+    run = stm._Run.begin(dark_panel.copy(), stroke)
+    steps = [st.motion for st, _ in run.steps()]
+    assert steps[0].first and steps[-1].last
+    assert steps[0].tx == steps[-1].tx == -1
+    assert sum(step.ds for step in steps if step.tx > 0) == 0.25
+    assert sum(step.ds for step in steps) == path.length
+    wet, _ = _turned_comb(dark_panel, 0, path, load=3)
+    assert np.any(wet)
+
+
 @pytest.mark.parametrize(
     ("xs", "turn"),
     [
