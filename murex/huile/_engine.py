@@ -111,6 +111,10 @@ SAME_LAYER = 0.2
 EDGE_PX = 1.5
 # Paint a brush holds on to and never releases (in width squares).
 RESIDUAL = 0.03
+# Free paint in a column (width-squares) at which it lays at half strength.
+HALF_LOAD = 0.3
+# Thickness at which a film begins to wet the bristles (see _contact).
+WET_MIN = 0.05
 # Paint up in the heel only comes down when the brush is pressed: at
 # touchdown (more with more pressure), and whenever it is pressed harder
 # during the stroke. It does not trickle out on its own.
@@ -602,6 +606,12 @@ def interp(x, x0, x1, y, left, right):
     return y[j] + (y[j + 1] - y[j]) * (t - j)
 
 
+@njit(cache=True, error_model="numpy", inline="always")
+def _film_thickness(free):
+    """A full film gets thicker still if the brush is heavily loaded."""
+    return 1.0 + 0.3 * math.log1p(free / 6.0)
+
+
 @njit(cache=True, error_model="numpy")
 def deposit_thickness(load):
     """Layer thickness laid down by a brush holding ``load`` width-squares of paint.
@@ -610,7 +620,7 @@ def deposit_thickness(load):
     heavily loaded one (impasto), thinning out as the brush runs dry.
     """
     free = max(load - RESIDUAL, 0.0)
-    return free / (free + 0.3) * (1.0 + 0.3 * math.log1p(free / 6.0))
+    return free / (free + HALF_LOAD) * _film_thickness(free)
 
 
 @njit(cache=True, error_model="numpy")
@@ -1969,20 +1979,18 @@ def _mound(F, st, wy, wx, a, pattern):
 
 
 @njit(cache=True, error_model="numpy")
-def feed_glob(tip, belly, taps, d, col_glob, extra):
-    """A glob of paint sits on the outside of the hair, not in its tips: where
-    a column carries one, what this step asks of it beyond what its tip holds
-    comes straight from the glob (the belly). So how thick an overloaded
-    brush lays follows its load, and doesn't depend on how many steps the
-    stroke is cut into (fed only from its tip, refilled once a step, a column
-    could give no more per step than the tip holds: a cap that a stroke cut
-    into finer steps, a curve, got past). ``extra``: more asked of each
-    column (off the canvas; empty: nothing)."""
-    demand = demand_with(taps, d, extra)
+def _feed_tips(tip, belly, demand, col_glob, is_dab):
+    """The belly feeds the tips throughout a pull. A tip can hold very
+    little (a short smear), but that limits how long it carries a colour,
+    not how much it can give in a step. Refilling only between steps let
+    a stroke cut into short steps lay several times as much paint.
+
+    A dab presses once. Only a glob sitting outside the hair feeds it
+    beyond what the tips hold."""
     for b in range(COLUMNS):
         need = demand[b] - tip[b, IV]
         have = belly[b, IV]
-        if col_glob[b] > 0 and need > 0 and have > 0:
+        if (not is_dab or col_glob[b] > 0) and need > 0 and have > 0:
             f = min(need / have, 1.0)
             for c in range(PACKED):
                 m = belly[b, c] * f
@@ -2007,14 +2015,22 @@ def lay_off(
     has_reach,
     extra,
     joined,
+    exchange=None,
 ):
     """Lay volume ``d`` per pixel from the tips of the columns above it (see
     deposit for ``cover`` to ``has_reach``, and for ``joined``); each column
     can only give what it holds. The columns are also asked for ``extra``
     volume each (empty: nothing) that they lay off the canvas: they give
-    their share of it as of the rest, and it is gone."""
+    their share of it as of the rest, and it is gone. For a brush, keep
+    feeding the tips as it moves and account for what it takes and gives
+    together (see _feed_tips and _exchange)."""
     tip = br.tip
-    give, comp = _give(tip, demand_with(taps, d, extra))
+    demand = demand_with(taps, d, extra)
+    if exchange is not None:
+        _feed_tips(tip, br.belly, demand, exchange[0], exchange[1])
+    give, comp = _give(tip, demand)
+    if exchange is not None:
+        _exchange(give, demand, br, exchange[2])
     used = np.zeros(COLUMNS)
     dep, d_px, total = _from_columns(taps, d, give, comp, used)
     gone = 0.0
@@ -2066,6 +2082,41 @@ def _give(tip, demand):
         for c in range(PACKED):
             comp[b, c] = tip[b, c] / (tv if tv > 0 else 1.0)
     return give, comp
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _exchange(give, demand, br, exchange):
+    """A column takes and gives paint throughout a step. Reading its load
+    after all the pickup and before any lay-off empties the brush the more
+    the longer the step, even where it would take as much as it gives.
+
+    Evaluate deposit_thickness at the mean of the loads at the start and
+    end of the exchange. Estimate the slowly varying thickness of a full
+    film assuming it lays all it is asked for. Solve for the free share
+    with that estimate. In load units, with d asked, f the rate used to
+    ask for it divided by the estimated full thickness, and u the sum of
+    the two free loads before subtracting the unknown lay-off x, solve
+    f x = d (u - x) / (u - x + 2 HALF_LOAD).
+    Take the smaller root, as a share x/d of the demand and still limited
+    by what the tip holds. On a dry stroke the column only gives. Fade in
+    the exchange as the paint lifted per unit area swept by this column
+    reaches a wet film (see _contact). A dab only presses down once."""
+    before, loaded, width, ds = exchange
+    scale = COLUMNS / (width * width)
+    for b in range(before.size):
+        pickup = loaded[b] - before[b]
+        if demand[b] <= 0.0 or pickup <= 0.0:
+            continue
+        after = br.tip[b, IV] + br.belly[b, IV]
+        u = max((before[b] + after) * scale - 2.0 * RESIDUAL, 0.0)
+        d = demand[b] * scale
+        film = _film_thickness(0.5 * max(u - d, 0.0))
+        f = deposit_thickness(loaded[b] * scale) / film
+        a = f * (u + 2.0 * HALF_LOAD) + d
+        root = math.sqrt(max(a * a - 4.0 * f * u * d, 0.0))
+        ratio = 2.0 * u / (a + root)
+        wet = smoothstep(0.0, WET_MIN, pickup * COLUMNS / (width * ds))
+        give[b] = min(give[b], (1.0 - wet) + wet * ratio)
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -3035,18 +3086,76 @@ def own_lift(g, n):
     return (1.0 - math.exp(-g)) / (n * (1.0 - math.exp(-g / n)))
 
 
+# Depth of wet paint (thickness units) that attenuates pickup by e
+# before allowing for how far pressure drives the bristles into it.
+PICKUP_DEPTH = 1.5
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _pickup_strength(p):
+    """Even the lightest touch wets the tips. Pressing harder lifts more."""
+    return 0.25 + 1.5 * min(p, 1.0)
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _lifted(h, k, depth):
+    """Paint lifted from the first h units of the wet bed in exposure k.
+
+    At depth z a grain is shielded by exp(-z / depth). Integrating
+    over the column, the remaining height in units of this depth obeys
+    dh/dk = -(1 - exp(-h)). So exp(h) - 1 decays exponentially in k.
+    A second step continues the same lift from the height the first left.
+    """
+    if h <= 0.0:
+        return 0.0
+    z = h / depth
+    if min(z, k) < 1.0:
+        return -depth * math.log1p(-math.expm1(-k) * math.expm1(-z))
+    # For deep beds under heavy pickup, factor out the larger exponential.
+    a, b = min(z, k), max(z, k)
+    return depth * (a - math.log1p(-math.expm1(-a) * math.exp(a - b)))
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _lift_shares(t, u, own, k, p, dab):
+    """Shares lifted from the two layers. The tips reach into the bed
+    ahead of the fresh paint they lay. When the first part of the sweep
+    buries the old top, the remaining bristles still meet the same bed,
+    now in the lower layer. A dab is a single press into both layers."""
+    if dab:
+        return (
+            np.float32(0.0 if own else 1.0 - math.exp(-k)),
+            np.float32((1.0 - math.exp(-k * p)) * math.exp(-t / PICKUP_DEPTH)),
+        )
+    # The tips meet about one film even on a light pass. Above normal
+    # pressure they bend further in. Apply the extra factor of pressure
+    # for deep pickup (as on a dab) to this reach, wherever the old paint
+    # lies. At p = 0.5 this gives 0.94 units, at p = 0.9 about 2.2.
+    depth = PICKUP_DEPTH * _pickup_strength(max(p, 0.5) ** 2)
+    old = 0.0 if own else t
+    lifted = _lifted(old, k, depth)
+    above = min(lifted / old, 1.0) if old > 0 else 0.0
+    below = clip((_lifted(old + u, k, depth) - lifted) / u, 0.0, 1.0) if u > 0 else 0.0
+    return np.float32(above), np.float32(below)
+
+
 @njit(cache=True, error_model="numpy")
-def pick_up(cv, br, taps, F, part, p, K, f_pick):
+def pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, after):
     """The tool lifts wet paint. Bristles plough through it: they lift paint
-    along the hair lines and leave it between them (brush marks). Thick fresh
-    paint shields the older layer below. What is lifted goes into the columns
+    along the hair lines and leave it between them (brush marks). The paint
+    near the surface shields the paint below. What is lifted goes into the columns
     that touched it: into their tips, and from deep wet paint partly further up
     (see past_tips). Over the ``part`` of the step's window it passes over
-    (see :func:`touched`), pressed ``p``."""
+    (see :func:`touched`), pressed ``p``.
+
+    At each pixel the hair riding on the paint gets wet first. Where
+    stiff clumps cut a groove, that share of the tips lifts from what
+    remains ``after`` the cut (see _ploughs). Split the exposure, so
+    without a cut the two calls lift the same as one (see _lifted)."""
     top, und, ids = cv.top, cv.und, cv.top_id
     tip, belly = br.tip, br.belly
     cols, wts, ntap = taps.cols, taps.wts, taps.ntap
-    gain = K.pickup * 1.2 * (0.25 + 1.5 * min(p, 1.0))
+    gain = K.pickup * 1.2 * _pickup_strength(p)
     if gain <= 0:
         return
     lifted = np.empty(PACKED)
@@ -3055,20 +3164,23 @@ def pick_up(cv, br, taps, F, part, p, K, f_pick):
         for x in range(part.cw):
             Y, X = part.cy0 + y, part.cx0 + x
             q = y * part.cw + x
-            plough = F[F_EXPO, part.wy0 + y, part.wx0 + x] * max(
+            factor = f_pick[y, x]
+            if ploughing[1]:
+                cut = ploughing[0][Y - win.cy0, X - win.cx0]
+                factor *= cut if after else 1.0 - cut
+            exposure = F[F_EXPO, part.wy0 + y, part.wx0 + x] * max(
                 2.0 - F[F_STREAK, part.wy0 + y, part.wx0 + x], 0.0
             )
-            k = gain * plough * f_pick[y, x]
+            k = gain * exposure * factor
             if k == 0:
                 continue
             own = ids[Y, X] == K.stroke_id
-            # (not the paint this stroke has just laid: that is what the tips gave,
-            # see own_lift; it shields the older paint below)
-            a_top = np.float32(0.0 if own else 1.0 - math.exp(-k))
-            a_und = np.float32(
-                (1.0 - math.exp(-k * p)) * math.exp(-top[Y, X, IV] / 1.5)
-            )
             other = und[Y, X, IV] + (0.0 if own else top[Y, X, IV])
+            if other <= 0.0:
+                continue
+            a_top, a_und = _lift_shares(
+                top[Y, X, IV], und[Y, X, IV], own, k, p, K.is_dab
+            )
             deep = past_tips(other, p, K)
             for c in range(PACKED):
                 lifted[c] = a_top * top[Y, X, c]
@@ -3307,24 +3419,37 @@ def brush_step_on(
             win.ww,
         )
 
-    # 1) refill the tips, work the paints on the brush, pick up wet paint
+    # 1) refill the tips and work the paints on the brush
     capacity = max(K.smear, 0.05) * 0.8 * st.hold.Wd * st.hold.Wd
     work_load(br, K, st, capacity)
-    pick_up(cv, br, taps, F, part, p, K, f_pick)
+    before = np.empty(0 if K.is_dab else COLUMNS)
+    for b in range(before.size):
+        before[b] = tip[b, IV] + belly[b, IV]
 
-    # 2) how much paint the brush carries, per column. Paint beyond what the hair
-    #    holds is a glob on the outside: it goes on thick, the more so the stiffer the
-    #    paint.
-    col_vol, load, col_over, col_glob, col_thick, col_fill, hold, thick = _column_loads(
-        br, st, K
-    )
-
-    # 3) the bristles comb through thick wet paint already there (not what they just
-    #    laid), deeper along the hair lines and under pressure: what stands above them
-    #    is shifted, partly onto the brush, partly out to the sides (ridges), the rest
-    #    pushed ahead (left as a ridge where the brush lifts)
+    # 2) Where the bristles plough a groove, the leading clumps clear
+    #    a way before the tips lift. Lifting it all first let a long
+    #    step take paint that shorter steps had already pushed aside,
+    #    doubling the load after a hard pull.
+    pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, False)
+    loads = _column_loads(br, st, K)
     ridges = Ridges(np.zeros(PACKED), np.zeros(PACKED), np.zeros(PACKED))
-    _plough(cv, aux, pend, br, F, st, K, thick, ridges, ploughing)
+    _plough(cv, aux, pend, br, F, st, K, loads[-1], ridges, ploughing)
+    # What the leading clumps collect is there from the start of the
+    # exchange at the tips. Only the tips' own pickup builds up over it.
+    shifted = False
+    for b in range(before.size):
+        taken = tip[b, IV] + belly[b, IV] - loads[0][b]
+        before[b] += taken
+        shifted = shifted or taken > 0
+    if ploughing[1]:
+        pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, True)
+    if shifted or ploughing[1]:
+        loads = _column_loads(br, st, K)
+
+    # 3) how much paint the brush now carries, per column. Paint beyond
+    #    what the hair holds is a glob on the outside. It goes on thick,
+    #    the more so the stiffer the paint.
+    col_vol, load, col_over, col_glob, col_thick, col_fill, hold, _ = loads
     squeeze_out(br, K, st, col_vol, col_over, hold, ridges, col_u)
     lay_ridges_off(cv, pend, br, K, st, ridges, grid, c_tab, h_tab, hair, brush)
 
@@ -3335,7 +3460,9 @@ def brush_step_on(
     contact, off, o_taps, q, o_q, wet, dry = _contact_catch_wet_dry(
         st, part, wet, dry, K, F, taps, cv, aux, col_fill, load
     )
-    if not dry and _tip_volume(tip) > 0 and K.deposits:
+    # A moving brush can also lay what the heel has just squeezed into
+    # the belly, even if the tips were empty (see _feed_tips).
+    if not dry and K.deposits and (_tip_volume(tip) if K.is_dab else load) > 0:
         lift_gain = OWN_LIFT * K.pickup * 1.2 * (0.05 + 1.9 * min(p, 1.0))
         laying = (col_thick, col_glob, lift_gain)
         d = _lay_on(aux, F, st.win, part, K, taps, laying, q, f_dep, f_pick, ploughing)
@@ -3351,7 +3478,6 @@ def brush_step_on(
         extra = column_demand(o_taps, d_off.reshape((1, no))) if no > 0 else d_off
         if K.is_dab:
             share_by_reach(tip, taps, d, extra, K.ring)
-        feed_glob(tip, belly, taps, d, col_glob, extra)
         ch, cw, wy0, wx0 = part.ch, part.cw, part.wy0, part.wx0
         lay_off(
             cv,
@@ -3369,6 +3495,7 @@ def brush_step_on(
             brush,
             extra,
             np.zeros((0, 0), np.float32),
+            (col_glob, K.is_dab, (before, col_vol, st.hold.Wn, st.motion.ds)),
         )
     overflow(tip, belly, capacity)
 
@@ -4026,7 +4153,7 @@ def _contact(cv, F, part):
         for x in range(cw):
             Y, X = cy0 + y, cx0 + x
             ct = F[F_EXPO, wy0 + y, wx0 + x] * F[F_STREAK, wy0 + y, wx0 + x]
-            wc = smoothstep(0.05, 0.35, top[Y, X, IV] + und[Y, X, IV])
+            wc = smoothstep(WET_MIN, 0.35, top[Y, X, IV] + und[Y, X, IV])
             contact[y, x] = ct
             wet_contact[y, x] = wc
             sum_contact += ct
@@ -4049,7 +4176,7 @@ def _contact_off(cv, F, off, sums):
     for i in range(no):
         wy, wx, Y, X = off[i, 0], off[i, 1], off[i, 2], off[i, 3]
         ct = F[F_EXPO, wy, wx] * F[F_STREAK, wy, wx]
-        wc = smoothstep(0.05, 0.35, top[Y, X, IV] + und[Y, X, IV])
+        wc = smoothstep(WET_MIN, 0.35, top[Y, X, IV] + und[Y, X, IV])
         o_contact[i] = ct
         o_wet[i] = wc
         o_u[0, i] = F[F_U, wy, wx]
@@ -4153,10 +4280,10 @@ def _runs_dry(cv, part, K, off, contact, o_contact, norm, sum_all, was_dry):
     for y in range(part.ch):
         for x in range(part.cw):
             other = _earlier_wet(cv, part.cy0 + y, part.cx0 + x, K.stroke_id)
-            s += contact[y, x] * smoothstep(0.05, 0.35, other)
+            s += contact[y, x] * smoothstep(WET_MIN, 0.35, other)
     for i in range(off.shape[0]):
         other = _earlier_wet(cv, off[i, 2], off[i, 3], K.stroke_id)
-        s += o_contact[i] * smoothstep(0.05, 0.35, other)
+        s += o_contact[i] * smoothstep(WET_MIN, 0.35, other)
     return s / norm < 0.12
 
 

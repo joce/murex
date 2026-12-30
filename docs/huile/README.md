@@ -1000,16 +1000,22 @@ the footprint through the current roll), each with a tip, a belly
 along the spline it does four things:
 
 1. It pushes some of the wet paint ahead of it (drag).
-2. It lifts some of the wet paint (pickup). A thin film only wets the tip;
-   deeper wet paint comes further up between the hairs, more so when pressing
-   bends them, so part of it goes into the reservoir and stays in the brush
-   for longer. It glides on the paint it has just laid itself: it doesn't lift
-   that (it lays a little less instead, what its own bristles would have
-   carried on), and while it is loaded it doesn't push it either; a brush
-   running dry smears its own last paint on ahead.
+2. It lifts some of the wet paint (pickup). The moving tips reach into the
+   paint from earlier strokes, taking more near the surface. When the brush
+   ploughs a groove, its leading bristles clear the way and the tips lift
+   from what remains. They keep working through that same paint as the
+   brush lays a fresh film above it.
+   A thin film only wets the tip. Deeper paint comes further up between the
+   hairs, especially when pressure bends them, so part of it goes into the
+   reservoir and stays in the brush for longer. The brush lays a little less
+   to account for the fresh paint its own bristles would have carried on.
+   While loaded, it glides over that paint. Running dry, it smears it ahead.
 3. It lays down a mix of what the tip holds (deposit), refilling the tip from
-   the reservoir. Neighbouring columns and layers slowly share their paint as
-   the brush flexes (the `blending` setting).
+   the reservoir as it goes. Even a tip that holds very little can keep
+   laying paint. A column takes and gives paint throughout the step, so
+   the share it can release depends on its average load over the step.
+   Neighbouring columns and layers slowly share their paint as the brush
+   flexes (the `blending` setting).
 4. It stirs the new paint into the wet paint below, more with more pressure
    and `mixing` (ploughing, less: the old paint folds up over the new between
    its grooves instead, once the stroke has passed, as far as `mixing` lets

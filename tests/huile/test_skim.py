@@ -180,18 +180,20 @@ GROUNDS = [
 # --- what is unchanged ----------------------------------------------------------------
 
 
-#: What a pull laid on origin/main before a skimming blade had a roll, by
-#: ground and pressure: the wet paint it added in all, and the sum of what
-#: it changed place by place (units times px).
+#: The wet paint a pull added in all and the sum of what it changed place
+#: by place (units times px). The knifed ground is as it was before a
+#: skimming blade had a roll. The brushed ground was measured again when
+#: brush pickup changed (#96). Replaying the four pulls on the old brushed
+#: ground gave the same five planes of paint as before, to the bit.
 AS_IT_WAS = {
     (None, "knifed", 0.07): (28008.305, 28008.305),
     (None, "knifed", 0.1): (66658.175, 66658.175),
     (None, "knifed", 0.3): (86404.498, 87080.103),
     (None, "knifed", 0.7): (54183.813, 54183.815),
-    ("LINEN_COARSE", "brushed", 0.07): (24952.505, 24966.221),
-    ("LINEN_COARSE", "brushed", 0.1): (64791.408, 64804.949),
-    ("LINEN_COARSE", "brushed", 0.3): (86363.201, 87974.799),
-    ("LINEN_COARSE", "brushed", 0.7): (52072.468, 52188.156),
+    ("LINEN_COARSE", "brushed", 0.07): (25068.119, 25081.485),
+    ("LINEN_COARSE", "brushed", 0.1): (64862.110, 64875.287),
+    ("LINEN_COARSE", "brushed", 0.3): (86363.058, 87958.059),
+    ("LINEN_COARSE", "brushed", 0.7): (52030.007, 52115.177),
 }
 
 
@@ -205,9 +207,9 @@ def test_a_knife_pressed_harder_than_a_skim_has_no_roll(dark_ground, ground, pre
     before the change: both pulls here run today's code, and differ only in
     whether ``_roll_of`` is asked. That claim rests on ``tools/huile/
     bench.py --compare`` against a state kept on origin/main (identical on
-    its 16 scenes), which no test can run; what a test can hold of it is
-    below: what eight of these pulls laid on origin/main, to a part in ten
-    thousand (to the bit they are a machine's own)."""
+    its 16 scenes), which no test can run. The eight measurements in
+    AS_IT_WAS pin the result on each ground to a part in ten thousand
+    (to the bit they are a machine's own)."""
     a, b = dark_ground(*ground), dark_ground(*ground)
     laid, _, run = _skim(a, pressure)
     assert run.roll is None

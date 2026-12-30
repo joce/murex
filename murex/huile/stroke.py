@@ -134,14 +134,14 @@ _DRY_STEP = 2.0
 # Any dried paint at all once made the steps short: up to four times the
 # steps over the dust of a dried glaze.)
 _DRY_RELIEF = 0.2
-# The points of a knife's path lie on a grid this fine (px): a millionth of
-# a pixel. A path given a whole number of pixels further on is sampled at
-# points a few units in the last place off, and the steps between them were
-# as far off in length and heading; on the grid they are the same steps, to
-# the bit, wherever the stroke is. (What a blade riding on wet paint does in
-# a step it works out in a dozen sub-steps, each from the difference between
-# the paint's surface and the blade's level: enough arithmetic for those
-# last places to show in a last bit of a pixel or two of the picture.)
+# The tool's path lies on a grid this fine (px), a millionth of a pixel.
+# A path given a whole number of pixels further on is sampled at points a
+# few units in the last place off, and the steps between them were as far
+# off in length and heading. Those last places show up in a brush's load
+# as it takes and gives paint, and in a knife's level over the wet paint,
+# enough to change a last bit of the picture. The grid stabilises the
+# geometry of the steps. It leaves profiles sampled along the original
+# path alone. A varying pressure may still differ in the last places.
 _PATH_GRID = 2.0**-20
 
 
@@ -695,7 +695,6 @@ class _Samples(NamedTuple):
     pressure: np.ndarray
     angles: np.ndarray
     rolls: np.ndarray
-    spacing: float  # the nominal step (px)
     w_typ: float  # the stroke's typical width (px)
     is_dab: bool  # a single point, pressed down with a tiny movement
     arc: np.ndarray  # the distance along the path (px) at each point
@@ -913,7 +912,6 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         pressure,
         angles,
         rolls,
-        spacing,
         w_typ,
         is_dab,
         arc,
@@ -931,9 +929,9 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
 
 def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
     """The sampled points of a stroke, and the width, pressure, angle and
-    roll at each, as its steps take them: a single point as a dab's two, a
-    knife's on its grid. And the distance along them (px) at each, and
-    whether it is a dab."""
+    roll at each, as its steps take them. Set a moving tool or a knife
+    on the path grid, and turn a dab's single point into two. Also return
+    the distance along them (px) at each, and whether it is a dab."""
     is_dab = len(pts) == 1
     # a dab: press the brush down with a tiny movement (small next to its narrow
     # side)
@@ -944,7 +942,12 @@ def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
         pressure = np.repeat(pressure, 2)
         angles = np.repeat(angles, 2)
         rolls = np.repeat(rolls, 2)
-    if bt.rigid:
+    # A moving brush can lay a full mark in one grid spacing or less.
+    # Rounding can erase the step (even two ties a full spacing apart
+    # can round to the same point) or change its direction (see _segment).
+    if bt.rigid or (
+        not is_dab and np.all(np.any(np.abs(np.diff(pts, axis=0)) > _PATH_GRID, axis=1))
+    ):
         pts = _on_grid(pts)
     return pts, widths, pressure, angles, rolls, _arc_length(pts), is_dab
 
@@ -1103,8 +1106,8 @@ class _Window(NamedTuple):
 
 
 def _on_grid(x):
-    """The nearest point to ``x`` (px; a number or an array) on the grid a
-    knife's path lies on (see _PATH_GRID)."""
+    """The nearest point to ``x`` (px, a number or an array) on the path
+    grid (see _PATH_GRID)."""
     return np.round(x / _PATH_GRID) * _PATH_GRID
 
 
@@ -1411,7 +1414,9 @@ class _Run:
             room=self.room,
             arc_end=float(arc[-1]),
             hair_at=hair_at,
-            spacing=smp.spacing,
+            # The number of rows of bristles that pass over the same mark
+            # is a property of the brush, whatever the cut (see own_lift).
+            spacing=own.step,
             max_pressure=float(np.max(smp.pressure)),
             beyond_weave=beyond_weave,
         )

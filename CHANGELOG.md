@@ -372,6 +372,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An oil brush picks up and lays down wet paint more consistently when
+  its stroke is divided into shorter steps. This changes wet-on-wet
+  strokes and the colour a dirty brush carries into its next stroke.
+  Moving a brush path by whole pixels over the same ground causes fewer
+  rounding differences. Varying the width, pressure or angle along the
+  path can still change the last bits (#96).
 - A wash can cross paper left unpainted as water in the fibres reaches
   its surface. The sizing slows wetting without permanently shielding a
   pixel that first got wet from the side. Masking fluid still seals it
