@@ -1047,6 +1047,40 @@ def test_the_push_reaches_past_the_side_ridges(shift):
     np.testing.assert_allclose(a.top_a[col], b.top_a[col], atol=1e-4)
 
 
+@pytest.mark.parametrize("cap", [8.0, 1.0])
+@pytest.mark.parametrize("side, y", [("left", 16.5), ("right", 9.5)])
+@pytest.mark.parametrize("only_drag", [False, True])
+def test_loading_one_side_does_not_stop_the_empty_side_dragging(
+    monkeypatch, cap, side, y, only_drag
+):
+    """Only empty columns pass over the blue dab. Letting them glide
+    on white about to be laid elsewhere cut the drag by up to 42%."""
+    monkeypatch.setattr(stm, "_MAX_STEP", cap)
+    band = slice(15, 19) if side == "left" else slice(7, 11)
+    tool = brushes.FLAT_HOG.sized(12)
+    if only_drag:
+        tool = tool.with_(blending=0.0, mixing=0.0, pickup=0.0)
+
+    def pull(amount):
+        c = Canvas(34, 26, texture=0, seed=7)
+        c.stroke(
+            [(15.5, y)],
+            BLUE,
+            amount=0.8,
+            brush=brushes.ROUND.sized(2),
+            pressure=0.45,
+            seed=4,
+        )
+        before = c.wet_thickness[band].copy()
+        brush = Brush(tool).load(WHITE, amount, across=side)
+        c.stroke([(11, 13), (23, 13)], brush=brush, pressure=0.35, seed=3)
+        assert np.any(c.wet_thickness[band] != before)
+        return c.top[band], c.und[band]
+
+    for a, b in zip(pull(0), pull(3), strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
 @pytest.mark.parametrize("only_drag", [False, True])
 def test_a_nearly_level_pull_keeps_the_paint_it_drags(only_drag):
     """The slight rise puts seven steps one grid interval above level.

@@ -3970,7 +3970,7 @@ def brush_step_on(
 
     # 0) drag: wet paint under the brush is pushed along with it
     if K.drag > 0:
-        f = _drag_fraction(cv, pend, br, F, st, part, K, f_drag)
+        f = _drag_fraction(cv, pend, br, F, st, part, K, f_drag, taps)
         ds = st.motion.ds
         drag(
             top,
@@ -4084,7 +4084,7 @@ def brush_step_on(
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _drag_fraction(cv, pend, br, F, st, part, K, f_drag):
+def _drag_fraction(cv, pend, br, F, st, part, K, f_drag, taps):
     """The share of each pixel's wet paint the brush drags along in a step
     (over the ``part`` of its window it passes over), on a surface that lets
     it drag ``f_drag``. A loaded brush glides on the paint it has just laid;
@@ -4093,10 +4093,31 @@ def _drag_fraction(cv, pend, br, F, st, part, K, f_drag):
     tip, belly = br.tip, br.belly
     f = np.empty((part.ch, part.cw))
     coef = K.drag * f_drag * (0.5 + st.hold.p)
+    area = st.hold.Wn * st.hold.Wn
     on_brush = 0.0
+    least = math.inf
     for b in range(COLUMNS):
-        on_brush += tip[b, IV] + belly[b, IV]
-    own_drag = smoothstep(0.8, 0.15, on_brush / (st.hold.Wn * st.hold.Wn))
+        v = tip[b, IV] + belly[b, IV]
+        on_brush += v
+        least = min(least, v)
+    own_drag = smoothstep(0.8, 0.15, on_brush / area)
+    # Paint already laid carries the whole brush. For paint about to
+    # be laid, limit that glide to what the bristles here can supply.
+    # Use the same dry-brush curve on each column's load (load_stats).
+    # Skip the taps when even the driest column can supply it all.
+    limited = (
+        K.deposits
+        and not K.is_dab
+        and smoothstep(0.8, 0.15, least * COLUMNS / area) > own_drag
+    )
+    if limited:
+        glide = np.empty(COLUMNS)
+        for b in range(COLUMNS):
+            load = (tip[b, IV] + belly[b, IV]) * COLUMNS / area
+            glide[b] = 1.0 - smoothstep(0.8, 0.15, load)
+        local = at_pixels(taps, glide, part.ch, part.cw)
+    else:
+        local = np.empty((0, 0))
     for y in range(part.ch):
         for x in range(part.cw):
             wy, wx = part.wy0 + y, part.wx0 + x
@@ -4121,6 +4142,8 @@ def _drag_fraction(cv, pend, br, F, st, part, K, f_drag):
                 # before and after this share of the sweep.
                 if K.deposits and not K.is_dab:
                     contact = min(F[F_EXPO, wy, wx], 1.0)
+                    if limited:
+                        contact *= min(1.0, local[y, x] / (1.0 - own_drag))
                     own += (1.0 - own) * 0.5 * contact
                 f[y, x] *= 1.0 - own * (1.0 - own_drag)
     return f
