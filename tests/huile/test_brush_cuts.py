@@ -1358,6 +1358,27 @@ def test_a_split_load_stays_on_the_same_sides_edge_on(monkeypatch, cap, reverse)
 
 
 @pytest.mark.parametrize(
+    "dtype, ends",
+    [
+        (np.uint8, [(61, 53), (5, 7)]),
+        (np.uint32, [(61, 53), (5, 7)]),
+        (np.int8, [(116, 102), (-35, -31)]),
+        (np.int32, [(116, 102), (-35, -31)]),
+    ],
+)
+def test_a_fixed_brush_keeps_its_heading_with_replaced_integer_points(dtype, ends):
+    """Replacing the control points by integers reversed both components
+    of a decreasing chord if the subtraction wrapped. Keep the supplied
+    samples fixed so this checks the brush axis alone."""
+    path = Polyline(ends)
+    points = path.sample(2.0)[0]
+    expected = stm._brush_axis(path, points, False)
+    assert np.all(expected[:, 2:] < 0.0)
+    path.points = np.asarray(ends, dtype=dtype)
+    np.testing.assert_array_equal(stm._brush_axis(path, points, False), expected)
+
+
+@pytest.mark.parametrize(
     "straight, offset, expected",
     [
         (True, None, -0.81),  # a six degree flat

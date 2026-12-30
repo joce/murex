@@ -976,7 +976,12 @@ def _brush_axis(path, points, follow):
         # the interpolation of the dense curve. Keep a custom path's
         # own samples, which need not be evenly spaced.
         local = copy(path)
-        local.points = path.points - path.points[0]
+        # A path's points can be replaced after construction. Subtract
+        # in floating point so a decreasing integer chord cannot wrap.
+        controls = np.asarray(path.points)
+        if np.issubdtype(controls.dtype, np.integer):
+            controls = controls.astype(np.float64)
+        local.points = controls - controls[0]
         dense, _, arc, _ = local._measured()
         at = np.linspace(0.0, arc[-1], len(points))
         samples = np.column_stack([np.interp(at, arc, p) for p in dense.T])
