@@ -264,16 +264,14 @@ def _notch(w, bed):
     ],
 )
 def test_a_brush_s_side_ridges_start_where_it_is_set_down(w, bed, least):
-    """The side ridges of a hard stroke join its bead, down wet paint as on
-    bare canvas: just past the bead their crest stands at least ``least`` of
-    its height further on, and less than 1.6 times it (no lump at the
-    corner). Over 30 strokes: down the bed 0.84 at 36 px, 0.99 at 70 and
-    1.02 at 120; on bare canvas 1.05, 1.02 and 0.99; five of them chosen at
-    random fall short of a bound in none of 20 000 draws. They used to
-    start a step late, all the brush squeezed out and ploughed aside as it
-    was set down going into the bead: a notch at each corner, 0.17, 0.34
-    and 0.46 down the bed, 0.79, 0.55 and 0.56 on bare canvas, and five of
-    them clear the bounds down the bed in none of 20 000 draws."""
+    """The side ridges join the bead without a notch or lump at the corner.
+
+    For the five fixed strokes, compare the crest just past the bead with
+    its steady height. Averaging seeds 1 to 30 instead, the low ratios at
+    36, 70 and 120 px are 0.89, 1.00 and 1.03 on wet paint and 1.04, 1.02
+    and 0.99 on bare canvas. Other groups of five can miss a bound. At
+    120 px a rear peak can win the search for the bead, so the minimum
+    can include a hollow behind the point of set-down."""
     low, high = _notch(w, bed)
     assert low > least
     assert high < 1.6
