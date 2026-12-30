@@ -512,7 +512,7 @@ def test_successive_contacts_press_a_thin_coat_once(y, shorter):
         brush = Brush(brushes.FLAT_HOG.sized(16)).load(white, 0.8)
         before = _including_edges(site, brush)
         path = Polyline([(31.0 + length, y), (31.0, y)])
-        site.stroke(path, brush=brush, pressure=0.4, angle=90, seed=13, **options)
+        site.stroke(path, None, brush=brush, pressure=0.4, angle=90, seed=13, **options)
         np.testing.assert_allclose(_including_edges(site, brush), before, rtol=1e-7)
         marks.append(site.render(lighting=False)[39, 33])
     np.testing.assert_allclose(*marks, atol=1 / 255)
