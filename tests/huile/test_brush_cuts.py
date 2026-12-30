@@ -1379,6 +1379,61 @@ def test_a_fixed_brush_keeps_its_heading_with_replaced_integer_points(dtype, end
 
 
 @pytest.mark.parametrize(
+    "dtype, ends, width",
+    [
+        (np.uint8, [(5, 7), (21, 7), (5, 7)], 24),
+        (np.bool_, [(1, 1), (0, 0)], 4),
+    ],
+)
+def test_a_fixed_brush_follows_the_samples_after_replacing_points(
+    monkeypatch, dtype, ends, width
+):
+    """Remeasuring the unsigned return in float put the turn halfway
+    along the stroke. It reversed 18 steps and erased the next one.
+    Boolean points could not even be subtracted."""
+    path = Polyline(ends)
+    path.points = path.points.astype(dtype)
+    points = path.sample(width / 4)[0]
+    steps = np.diff(points, axis=0)
+    directions = steps / np.linalg.norm(steps, axis=1, keepdims=True)
+    seen = []
+    paint = stm._brush_step
+
+    def record(run, step, tables):
+        seen.append(step.motion.axis[2:])
+        return paint(run, step, tables)
+
+    monkeypatch.setattr(stm, "_brush_step", record)
+    c = Canvas(40, 24, texture=0, seed=1)
+    c.stroke(
+        path,
+        WHITE,
+        brush=brushes.ROUND.sized(width),
+        follow_path=False,
+        pressure=0.8,
+        seed=3,
+    )
+    assert c.wet_thickness.sum() > 0
+    np.testing.assert_array_equal(seen, directions)
+
+
+def test_a_fixed_brush_rejects_a_stopped_or_reversed_local_axis():
+    """Even a bad local reconstruction cannot cancel a real step."""
+    stroke = stm.Stroke(
+        path=Polyline([(6, 8), (14, 8)]),
+        brush=brushes.ROUND.sized(8),
+        follow_path=False,
+        seed=3,
+    )
+    run = stm._Run.begin(Canvas(20, 16, texture=0, seed=1), stroke)
+    expected = [run._segment(i) for i in (1, 2)]
+    assert run._axis is not None
+    run._axis[0][2:] = [0.0, 0.0]
+    run._axis[1][2:] = [-2.0, 0.0]
+    assert [run._segment(i) for i in (1, 2)] == expected
+
+
+@pytest.mark.parametrize(
     "straight, offset, expected",
     [
         (True, None, -0.81),  # a six degree flat

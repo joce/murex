@@ -968,23 +968,27 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
 
 def _brush_axis(path, points, follow):
     """The end and displacement of each step before grid rounding."""
-    samples = points
+    samples = np.asarray(points, dtype=np.float64)
     if not follow and type(path) in (Bezier, CatmullRom, Polyline):
         # A fixed brush's heading picks its chord table. Take the same
         # samples relative to the start so a translation cannot change
         # the last places of their directions. This must precede even
         # the interpolation of the dense curve. Keep a custom path's
         # own samples, which need not be evenly spaced.
-        local = copy(path)
-        # A path's points can be replaced after construction. Subtract
-        # in floating point so a decreasing integer chord cannot wrap.
+        # Replacing the controls can change how the path measures its
+        # legs (integer differences can wrap). Keep the actual samples
+        # in that case. A single straight leg is still sampled in equal
+        # fractions whatever its measured length.
         controls = np.asarray(path.points)
-        if np.issubdtype(controls.dtype, np.integer):
-            controls = controls.astype(np.float64)
-        local.points = controls - controls[0]
-        dense, _, arc, _ = local._measured()
-        at = np.linspace(0.0, arc[-1], len(points))
-        samples = np.column_stack([np.interp(at, arc, p) for p in dense.T])
+        if controls.dtype == np.float64 or (
+            type(path) is Polyline and len(controls) == 2
+        ):
+            local = copy(path)
+            controls = np.asarray(controls, dtype=np.float64)
+            local.points = controls - controls[0]
+            dense, _, arc, _ = local._measured()
+            at = np.linspace(0.0, arc[-1], len(points))
+            samples = np.column_stack([np.interp(at, arc, p) for p in dense.T])
     return np.column_stack((points[1:], np.diff(samples, axis=0)))
 
 
@@ -1627,6 +1631,10 @@ class _Run:
             # bristles lie to either side of the stroke. It is in the
             # coordinates of the stage the step is painted on.
             x, y, dx, dy = self._axis[i - 1]
+            # A nonzero step cannot have stopped or reversed in local
+            # coordinates. If it did, keep the step's own direction.
+            if dx * tx + dy * ty <= 0.0:
+                dx, dy = cx - ax, cy - ay
             length = math.hypot(dx, dy)
             axis = (x - self.at[1], y - self.at[0], dx / length, dy / length)
             if not self.eff["follow_path"]:
