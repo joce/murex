@@ -5757,7 +5757,12 @@ def _ramp_share(own, old, sy, sx, y, x, dy, dx):
             yy, xx = y + depth * dy + side * dx, x + depth * dx + side * dy
             if 0 <= yy < H and 0 <= xx < W:
                 share = min(share, _fresh_share(old, sy, sx, yy, xx))
-    return max(share - outer, 0.0)
+    # Keep the same margin as for a solid pixel. A foot covered up to
+    # RAMP_SOLID had at most RAMP_SOLID * (1 - RAMP_SOLID) of fresh
+    # paint in the pixel outward. Any slope reading that foot must
+    # include that neighbour too, so its share stays below the margin.
+    # Otherwise covering one slope could start a second, crossing one.
+    return max((share - outer - (1.0 - RAMP_SOLID)) / RAMP_SOLID, 0.0)
 
 
 @njit(cache=True, error_model="numpy", inline="always")

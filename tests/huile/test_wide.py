@@ -933,6 +933,32 @@ def test_the_slope_cover_goes_by_the_footprint_s_width_across_the_stroke():
         assert lo < run.lateral < hi
 
 
+def test_a_foot_covered_more_cannot_support_a_second_slope():
+    """Two slopes meet. Covering the foot of the first at (4, 4) can
+    make it look solid enough for the other to run out to (4, 2).
+    The partly covered old paint above it rules that out."""
+    top = np.zeros((9, 9, eng.PACKED), np.float32)
+    v = top[..., IV]
+    v[3:6, 2:6] = 1.0
+    v[3, 5] = 0.0
+    v[5:8, 3:6] = np.array([6.0, 10.0, 10.0])[:, None]
+    v[4, 2], v[4, 4] = 0.25, 3.5
+    own = (v > 0).astype(np.int32)
+    old = np.zeros_like(v)
+    solid = eng.RAMP_SOLID
+    for border in (solid, 1.0 - solid * (1.0 - solid), 0.956):
+        for toward in (0.0, border, 1.0):
+            old[3, 4] = np.nextafter(np.float32(border), np.float32(toward))
+            area = own.astype(np.float32)
+            area[4, 2], area[4, 4] = 0.02, 0.28
+            eng.cover_ramps(top, area, own, 1, (0, 9, 0, 9), 1.0, old, 0, 0)
+            if border == 0.956:
+                assert area[4, 4] > solid
+            once = area.copy()
+            eng.cover_ramps(top, area, own, 1, (0, 9, 0, 9), 1.0, old, 0, 0)
+            np.testing.assert_array_equal(area, once)
+
+
 def test_covering_a_real_stroke_s_feet_again_changes_nothing():
     """Once a heavily loaded 120 px stroke has settled, covering the feet of
     its slopes again changes no pixel's coverage (a pixel it covered more
