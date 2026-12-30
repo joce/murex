@@ -223,6 +223,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 <!-- cspell:ignore IBODY -->
 
+- **Breaking change (#107).** When a sheet spans a whole number of cells,
+  moving `px_per_mm` to the next Python `float` in either direction no
+  longer changes that grid's size. `murex.noise` and pebbled paper now treat a
+  cell count within `WHOLE_SLACK` of a whole number as that number. This
+  can change the texture and later draws from the same generator.
+  Blur radii close to a half pixel round to the even neighbour.
 - Gouache adds a 34th field to the wet pack, the volume in thickening
   binder (`matter.IBODY`). The strata now hold 37 fields. Use the named
   offsets for the three fields after the wet pack.

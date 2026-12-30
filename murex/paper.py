@@ -19,6 +19,7 @@ import numpy as np
 
 from . import noise as nz
 from . import spectral as sp
+from ._rounding import WHOLE_SLACK, whole_ceil
 from .filters import box_blur
 from .pigment import ColorLike
 
@@ -341,9 +342,18 @@ def _wove(h, w, grain, rng) -> np.ndarray:
     return _no_broad(0.6 * bumps + 0.4 * fibres / 3, grain)
 
 
+def _blur_radius(grain: float) -> int:
+    """Keep round's ties to even when the scale puts a radius just off a half pixel."""
+    radius = 1.5 * grain
+    half = math.floor(radius) + 0.5
+    if abs(radius - half) <= WHOLE_SLACK:
+        radius = half
+    return max(round(radius), 1)
+
+
 def _no_broad(a: np.ndarray, grain: float) -> np.ndarray:
     """``a`` without what varies over more than a few ``grain``."""
-    return a - box_blur(a, max(round(1.5 * grain), 1))
+    return a - box_blur(a, _blur_radius(grain))
 
 
 def _laid(h, w, grain, rng) -> np.ndarray:
@@ -386,7 +396,7 @@ def _pebbled(h, w, grain, rng) -> np.ndarray:
     wall = np.clip(inside / (PIT_WALL * cell), 0.0, 1.0)
     pits = deep * (1.0 - (1.0 - wall) ** 2)
     lumps = nz.value_noise_2d(h, w, 0.75 * cell, rng)
-    lumps -= box_blur(lumps, max(round(1.5 * cell), 1))
+    lumps -= box_blur(lumps, _blur_radius(cell))
     fibres = nz.paper(h, w, max(0.5 * grain, 1.0), rng)
     return PEBBLE_LUMPS * lumps + PEBBLE_FIBRES * fibres - pits
 
@@ -399,8 +409,8 @@ def _pits(y, x, cell, rng) -> tuple[np.ndarray, np.ndarray]:
     1)."""
     reach = 2  # squares away a point's two nearest centres can be
     pad = reach + 1  # (one more: the points stray off the sheet a little)
-    ny = int(np.ceil(y.shape[0] / cell)) + 2 * pad
-    nx = int(np.ceil(y.shape[1] / cell)) + 2 * pad
+    ny = whole_ceil(y.shape[0] / cell) + 2 * pad
+    nx = whole_ceil(y.shape[1] / cell) + 2 * pad
     centre_y = (np.arange(ny)[:, None] + 0.5 - pad) * cell
     centre_x = (np.arange(nx)[None, :] + 0.5 - pad) * cell
     centre_y = centre_y + PIT_SCATTER * cell * (rng.random((ny, nx)) - 0.5)
