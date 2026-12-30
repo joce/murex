@@ -472,10 +472,12 @@ _TURNED_COMB = brushes.KNIFE_COMB.sized(24)
 _TURNED_PULL = {"pressure": 0.5, "lift": 0, "seed": 7, "follow_path": True}
 
 
-def _turned_comb(panel, angle, path=_TURNED_PATH, **how):
+def _turned_comb(panel, angle, path=_TURNED_PATH, load=0, **how):
     """Wet paint moved and paint left on the tip of a steeply turned comb."""
     c = panel.copy()
     comb = Brush(_TURNED_COMB)
+    if load:
+        comb.load(P.TITANIUM_WHITE, load)
     before = _totals(c, comb)
     c.stroke(path, brush=comb, angle=angle, **_TURNED_PULL, **how)
     assert np.abs(_totals(c, comb) - before).max() < 1e-7 * np.abs(before).max()
@@ -527,6 +529,91 @@ def test_a_short_comb_pull_keeps_the_set_down_and_lift(dark_panel, taper):
     steps = [st.motion for st, _ in run.steps()]
     assert steps[0].first and steps[-1].last
     assert all(step.ds > 0 for step in steps)
+
+
+@pytest.mark.parametrize(
+    ("xs", "turn"),
+    [
+        ((26, 27, 26, 28), 1),
+        ((26, 28, 29, 28), 2),
+        ((26, 25.875, 26.75), 1),
+        ((26, 25.84, 28.88), 1),
+        ((26, 29.04, 28.88), 1),
+    ],
+)
+def test_a_comb_turning_back_keeps_both_ends(monkeypatch, dark_panel, xs, turn):
+    """Even the finer samples taken at a bend could hide a reversal,
+    losing the set-down or lift or pointing it the wrong way."""
+    wet = []
+    for shift in (0.0, -1e-5, 1e-5):
+        path = Polyline(
+            [(x + shift if i == turn else x, 29.5) for i, x in enumerate(xs)]
+        )
+        monkeypatch.setattr(stm, "_MAX_STEP", 8.0)
+        stroke = stm.Stroke(
+            path=path, brush=Brush(_TURNED_COMB), angle=0, **_TURNED_PULL
+        )
+        run = stm._Run.begin(dark_panel.copy(), stroke)
+        steps = [st.motion for st, _ in run.steps()]
+        assert steps[0].first and steps[-1].last
+        assert steps[0].tx == np.sign(xs[1] - xs[0])
+        assert steps[-1].tx == np.sign(xs[-1] - xs[-2])
+        own, _ = _turned_comb(dark_panel, 0, path, load=3)
+        wet.append(own)
+        monkeypatch.setattr(stm, "_MAX_STEP", FINE)
+        fine, _ = _turned_comb(dark_panel, 0, path, load=3)
+        assert np.abs(own - fine).sum() < 0.01 * np.abs(fine).sum()
+    assert np.abs(wet[1] - wet[2]).sum() < 0.001 * np.abs(wet[0]).sum()
+
+
+def test_a_comb_keeps_the_turn_either_side_of_a_right_angle(dark_panel):
+    a, b = (
+        _turned_comb(
+            dark_panel,
+            0,
+            Polyline([(26, 29.5), (25.84, 29.5), (25.84 + dx, 32.54)]),
+            load=3,
+        )[0]
+        for dx in (-1e-5, 1e-5)
+    )
+    assert np.abs(a - b).sum() < 0.001 * np.abs(b).sum()
+
+
+@pytest.mark.parametrize("taper", [0.0, 0.2])
+def test_a_gentle_bend_keeps_the_combs_loading_and_direction(dark_panel, taper):
+    """An extra chord just one grid unit long changed the heading of a
+    mild bend. Including it in the loading reference changed a tapered
+    stroke's load by 56%."""
+    wet = []
+    for dy in (-1e-5, 1e-5):
+        canvas = dark_panel.copy()
+        comb = Brush(_TURNED_COMB)
+        canvas.stroke(
+            [(26, 29.5), (27, 29.5), (30, 29.5 + 0.41204944 + dy)],
+            paint=P.TITANIUM_WHITE,
+            amount=3,
+            brush=comb,
+            angle=0,
+            taper=taper,
+            **_TURNED_PULL,
+        )
+        assert comb.width == (12 if taper else 24)
+        wet.append(canvas.wet_thickness.astype(float) - dark_panel.wet_thickness)
+    assert np.abs(wet[0] - wet[1]).sum() < 0.001 * np.abs(wet[0]).sum()
+
+
+def test_a_dense_straight_comb_pull_needs_no_extra_steps(dark_panel):
+    def steps(points):
+        stroke = stm.Stroke(
+            path=Polyline(points), brush=Brush(_TURNED_COMB), angle=0, **_TURNED_PULL
+        )
+        return stm._Run.begin(dark_panel.copy(), stroke).pts
+
+    t = np.linspace(0, 1, 5001)
+    straight = steps([(26, 29.5), (29, 29.5)])
+    for amplitude in (0.0, 1e-5):
+        y = 29.5 + amplitude * np.sin(2 * np.pi * t)
+        assert np.array_equal(steps(np.column_stack((26 + 3 * t, y))), straight)
 
 
 @pytest.mark.parametrize(

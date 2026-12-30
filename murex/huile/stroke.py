@@ -707,6 +707,78 @@ def _circular(bt: BrushType) -> bool:
     return bt.shape == "round" and abs(bt.aspect - 1.0) < 1e-6
 
 
+def _comb_folds(path: Path):
+    """Turns back on the measured path, even if a chord misses them.
+
+    The negative projection of one leg on the next rises from zero at
+    a right angle to one when the comb doubles straight back. Ignore
+    repeated points and work on the same grid as the blade.
+    """
+    if path.n_knots <= 2:
+        return None
+    pts, knot, _, _ = path._measured()
+    pts = _on_grid(pts)
+    keep = np.r_[True, np.any(np.diff(pts, axis=0), axis=1)]
+    pts = pts[keep]
+    if len(pts) < 3:
+        return None
+    legs = np.diff(pts, axis=0)
+    legs /= np.linalg.norm(legs, axis=1)[:, None]
+    cosine = (legs[:-1] * legs[1:]).sum(axis=1)
+    turn = np.clip(-cosine, 0.0, 1.0)
+    if not turn.any():
+        return None
+    arc = _arc_length(pts)
+    knots = knot[keep]
+    knots[-1] = knot[-1]
+    return (pts, arc / arc[-1], knots), turn
+
+
+def _comb_ends(folds, points):
+    """A chord across a reversal can vanish or point the wrong way.
+    Draw the first and last interior samples towards the turns they
+    cross so the comb sets down and lifts in the right direction."""
+    dense, turn = folds
+    u = dense[1][1:-1]
+    at = np.linspace(0.0, 1.0, len(points[0]))
+    start = np.max((at[1] - u) * turn, initial=0.0)
+    end = np.max((u - at[-2]) * turn, initial=0.0)
+    if not (start or end):
+        return points
+    if len(at) == 3 and start and end:
+        # On a subpixel zigzag the middle sample serves both ends.
+        at = np.array([0.0, 0.5, 0.5, 1.0])
+    at[1] -= start
+    at[-2] += end
+    return _comb_at(dense, at)
+
+
+def _turn_points(path, bt, points, cut, spacing, points_at):
+    """Refine only the painted steps, leaving the stroke's own samples
+    for textures and loading untouched."""
+    pts, widths, _, angles, *_ = cut
+    if _circular(bt) or len(pts) < 3:
+        return points
+    # An elongated footprint that turns between two steps leaves a thin
+    # wedge uncovered at the outside of the turn. Step finely enough that
+    # no turn moves the brush's edge by more than about half a pixel.
+    seg = np.diff(pts, axis=0)
+    heading = np.arctan2(seg[:, 1], seg[:, 0])
+    turn = np.abs(np.angle(np.exp(1j * np.diff(heading))))
+    twist = np.abs(np.diff(angles))[1:]
+    reach_px = 0.5 * float(widths.max()) * (1.0 + bt.spread)
+    gap = float(np.max(turn + twist)) * reach_px
+    folds = _comb_folds(path) if bt.rigid and bt.clumps > 0 else None
+    if folds is not None:
+        # A turn invisible in the sampled headings can still be a full
+        # reversal. Include it when choosing the step, then check the
+        # ends again on the final grid.
+        gap = max(gap, math.pi * folds[1].max() * reach_px)
+    if gap > 0.5:
+        points = points_at(max(spacing * 0.5 / gap, 0.35))
+    return _comb_ends(folds, points) if folds is not None else points
+
+
 def _comb_at(points, at):
     """Split the chords at fractions ``at`` of the path. Snap offsets
     before adding the origin. Otherwise a whole-pixel shift can round
@@ -816,20 +888,10 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
     cut = sample(*points)
     # (in its own steps: as it is, unless it is cut shorter)
     own = cut if spacing == own_step else sample(*points_at(own_step))
-    pts, angles, widths = cut[0], cut[3], cut[1]
-    if not _circular(bt) and len(pts) > 2:
-        # An elongated footprint that turns between two steps leaves a thin
-        # wedge uncovered at the outside of the turn. Step finely enough that
-        # no turn moves the brush's edge by more than about half a pixel.
-        seg = np.diff(pts, axis=0)
-        heading = np.arctan2(seg[:, 1], seg[:, 0])
-        turn = np.abs(np.angle(np.exp(1j * np.diff(heading))))
-        twist = np.abs(np.diff(angles))[1:] if len(angles) > 2 else 0.0
-        reach_px = 0.5 * float(widths.max()) * (1.0 + bt.spread)
-        gap = float(np.max(turn + twist)) * reach_px
-        if gap > 0.5:
-            points = points_at(max(spacing * 0.5 / gap, 0.35))
-            cut = sample(*points)
+    turned = _turn_points(path, bt, points, cut, spacing, points_at)
+    if turned is not points:
+        points = turned
+        cut = sample(*points)
     if varying_comb and len(points[0]) > 1:
         if t0 > 0 or t1 > 0:
             # Keep a step from straddling the end of a taper. In a
