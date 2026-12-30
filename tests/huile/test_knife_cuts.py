@@ -850,24 +850,23 @@ def test_a_narrow_comb_over_a_brushed_ground_at_every_cut():
 
 def test_a_clean_knife_over_a_brushed_ground_does_what_it_did():
     """A clean blade 60 px wide pulled at pressure 0.3 across the brushed
-    umber, in steps of 2 px: it carries the umber 118,800 units times px and
-    moves 4,290 units of it in all (the test allows 2%). With the wobble of
-    its width off, as these tests had it before murex-9t4, it was another
-    pull, which carried 121,500 and moved 4,250: what that one did in steps
-    of half a pixel before a knife's stroke was made the same at every cut
-    (121,900 and 4,240: within 0.4%). Nothing but the cut was to change
-    for it: no part of the change gives a pull over a textured ground
-    another character. (With what stands in a blade's way spread across
-    its way, as it was for a while, such a pull carried 15% further and
-    moved a third more.) The figures of today's pull were not measured on
-    that older engine: they are what this one gave when the textures were
-    made the same at every cut, when the pull with its wobble off still
-    gave the older figures."""
+    umber, in steps of 2 px. The furrows left by the brush changed when
+    its pickup changed (#96). On the old ground the knife still carries
+    the umber 118,818 units times px and moves 4,285 units in all, with
+    the same five planes of paint to the bit. On the new ground it
+    carries 119,796 and moves 4,168. Allow 2% for each as before.
+
+    With the wobble of its width off, as these tests had it before
+    murex-9t4, the old pull carried 121,500 and moved 4,250. That was
+    within 0.4% of its half-pixel steps before a knife's stroke was made
+    the same at every cut (121,900 and 4,240). Spreading what stands in a
+    blade's way across its way, as happened for a while, made it carry
+    15% further and move a third more."""
     _brushed()
     carried, moved, kept = _drag(2.0, [(40, 120), (320, 150)], 60, 0.0, 0.3, lift=0.0)
     assert kept < 1e-7
-    assert carried == pytest.approx(118800.0, rel=0.02)
-    assert moved == pytest.approx(4290.0, rel=0.02)
+    assert carried == pytest.approx(119796.0, rel=0.02)
+    assert moved == pytest.approx(4168.0, rel=0.02)
 
 
 @functools.cache

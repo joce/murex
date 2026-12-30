@@ -215,13 +215,21 @@ def test_shift_matches_the_four_tap_shift():
     rng = np.random.default_rng(4)
     a = rng.normal(0.0, 1.0, (17, 23, PACKED)).astype(np.float32)
     a[rng.random(a.shape) < 0.1] = -0.0
-    for sx, sy in ((0.3, -0.7), (-2.5, 1.0), (4.0, 0.0), (0.0, 1e-8), (30.0, 2.2)):
+    for sx, sy in (
+        (0.3, -0.7),
+        (-2.5, 1.0),
+        (4.0, 0.0),
+        (0.0, 1e-8),
+        (1.0, 2.0**-20),
+        (-1.0, -(2.0**-20)),
+        (30.0, 2.2),
+    ):
         ix, iy = math.floor(sx), math.floor(sy)
         fx, fy = sx - ix, sy - iy
         want = np.zeros_like(a)
         for dx, wx in ((ix, 1.0 - fx), (ix + 1, fx)):
             for dy, wy in ((iy, 1.0 - fy), (iy + 1, fy)):
-                if wx * wy < 1e-6 or abs(dx) >= 23 or abs(dy) >= 17:
+                if wx * wy == 0 or abs(dx) >= 23 or abs(dy) >= 17:
                     continue
                 w = np.float32(wx * wy)
                 for y in range(max(dy, 0), min(17 + dy, 17)):

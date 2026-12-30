@@ -999,12 +999,16 @@ the footprint through the current roll), each with a tip, a belly
 (reservoir) and a heel that only gives paint up when squeezed. At each step
 along the spline it does four things:
 
-1. It pushes some of the wet paint ahead of it (drag).
+1. It pushes some of the wet paint ahead of it (drag). As a loaded brush
+   covers a pixel, it starts gliding on its own paint and drags less.
 2. It lifts some of the wet paint (pickup). The moving tips reach into the
    paint from earlier strokes, taking more near the surface. When the brush
    ploughs a groove, its leading bristles clear the way and the tips lift
-   from what remains. They keep working through that same paint as the
-   brush lays a fresh film above it.
+   from what remains. A wide brush clears a groove more slowly because
+   paint under its middle has further to travel to escape. The pile pushed
+   ahead presses on the wet coat beneath it. The tips can still reach that
+   coat as they overtake the pile. They glide over the part they have
+   covered with fresh paint and keep working through the rest.
    A thin film only wets the tip. Deeper paint comes further up between the
    hairs, especially when pressure bends them, so part of it goes into the
    reservoir and stays in the brush for longer. The brush lays a little less
@@ -1135,8 +1139,12 @@ off towards white rather than clip.
   minutes.
 * Each pixel keeps two wet layers (the latest one and everything wet beneath
   it). A third wet layer is merged into one of them: new paint goes on top
-  where it covers (a faint trace stirs into the top layer instead), while
-  paint that is only pushed around merges with the layer it is most like.
+  where it covers (a faint trace stirs into the top layer instead). Paint
+  pushed aside merges with the layer it is most like. The pile a brush
+  pushes ahead waits for the bristles to catch up. Where a ridge and a
+  fresh film meet that pile, their combined depth determines how much of
+  the old paint goes under. What the bristles miss settles where the pile
+  came to rest.
   Very complex wet layering (three different colours stacked, then scraped)
   loses some of its structure.
 * Wet paint under a knife flows as a thin film along the knife's direction of

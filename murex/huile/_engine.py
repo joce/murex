@@ -529,14 +529,35 @@ Beneath = namedtuple(
 Load = namedtuple("Load", ["tip", "belly", "heel"])
 
 #: Paint a brushstroke holds back (``pend``, see stroke._pending): per pixel
-#: of its box, the paint, the cover and the reach it brought, and whether
-#: any is held; ``where`` (int64), indexed by the PEND_* below; how far the
-#: wet paint the brush met there can be ploughed (see _met); and how far the
-#: old paint there is to fold up over the new once the stroke has passed (see
+#: of its box, the paint, how much the brush pushed ahead (including onto
+#: its own paint), how deeply the film and its ridges press, the share
+#: already overtaken by the bristles, the share of the old coat pressed
+#: down by that film and the contrast of the original two layers. Where a
+#: ridge overtakes a trace, keep the depth shielding the old coat from later
+#: ridges and the area shared with it. Then cover, reach and whether any is
+#: held. The last fields keep the bounds (``where``, indexed by the
+#: PEND_* below), how far the original paint can be ploughed
+#: (see _met) and how far the old paint there folds over the new (see
 #: fold_pending).
 Pending = namedtuple(
     "Pending",
-    ["paint", "cover", "reach", "held", "where", "met", "folds"],
+    [
+        "paint",
+        "pile",
+        "film",
+        "ridge",
+        "protected",
+        "pressed",
+        "contrast",
+        "coated",
+        "shared",
+        "cover",
+        "reach",
+        "held",
+        "where",
+        "met",
+        "folds",
+    ],
 )
 # whether anything is held at all (0: a knife's, which holds nothing); the
 # box on the canvas (y0, x0, h, w); the rows and columns of it where any is
@@ -558,7 +579,8 @@ Pending = namedtuple(
     PEND_FOLD_COL0,
     PEND_FOLD_COL1,
     PEND_REACH,
-) = range(14)
+    PEND_PARTIAL,  # paint still waiting but already reached by the brush
+) = range(15)
 
 #: Which bristle columns are above each pixel (see bristle_taps): for pixel q
 #: (row-major), ``ntap[q]`` columns ``cols[q, :]`` with weights ``wts[q, :]``.
@@ -1387,7 +1409,7 @@ def surface_factors(cv, aux, win, K):
 
 
 @njit(cache=True, error_model="numpy")
-def surface_factors_on(cv, aux, st, part, K):
+def surface_factors_on(cv, aux, pend, st, part, K):
     """:func:`surface_factors` over the part ``part`` of the step's window
     (see :func:`touched`); drag still from the bare surface over all of it."""
     win = st.win
@@ -1404,7 +1426,7 @@ def surface_factors_on(cv, aux, st, part, K):
     for y in range(win.ch):
         for x in range(win.cw):
             Y, X = win.cy0 + y, win.cx0 + x
-            wet = top[Y, X, IV] + und[Y, X, IV]
+            wet = _wet_height(top, und, pend, Y, X)
             dh = dry_h[Y, X]
             bare = math.exp(-(wet + dh) / 0.4)
             sum_bare += bare
@@ -1423,13 +1445,13 @@ def surface_factors_on(cv, aux, st, part, K):
 
 
 @njit(cache=True, error_model="numpy")
-def surface_at(cv, aux, Y, X, K):
+def surface_at(cv, aux, pend, Y, X, K):
     """:func:`surface_factors` (pickup, deposit) at the one pixel (Y, X)."""
     if not K.surface_acts:
         return 1.0, 1.0
     top, und, dry_h = cv.top, cv.und, aux.dry_height
     sl, ab, to = K.slickness, K.absorbency, K.surface_tooth
-    wet = top[Y, X, IV] + und[Y, X, IV]
+    wet = _wet_height(top, und, pend, Y, X)
     dh = dry_h[Y, X]
     bare = math.exp(-(wet + dh) / 0.4)
     on_ground = math.exp(-wet / 1.5) * math.exp(-dh / 0.4)
@@ -1538,6 +1560,8 @@ def deposit(
     reach,
     has_reach,
     joined,
+    pushed=False,
+    complete=False,
 ):
     """Lay paint ``dep`` (packed, per pixel; volume ``d``) on top of the canvas
     window at (sy0, sx0), covering ``cover`` more of each pixel.
@@ -1560,11 +1584,22 @@ def deposit(
     (``pend``, see Pending): a pixel first grazed by the edge of a
     looping stroke may later get its body.
 
+    ``complete`` marks a whole step of the brush, all of its columns
+    together. The part of the old coat already reached in earlier steps
+    is sheltered from this one. Packets from the same step contribute
+    together to the pressure.
+
     ``joined`` (single precision, as large as ``d``, or empty: not asked
     for): the volume of what joined an earlier stroke's top layer is added
-    to it, pixel by pixel (see _knife._Mine)."""
+    to it, pixel by pixel (see _knife._Mine).
+
+    What the bristles have ``pushed`` ahead of them (see place) reaches a
+    pixel before they do. Hold that paint back too. Claiming the old top
+    as soon as a speck landed there shielded it from pickup and ploughing
+    for the rest of the stroke."""
     top, und, top_a, und_a, ids = cv.top, cv.und, cv.top_a, cv.und_a, cv.top_id
-    holding = pend.where[PEND_ON] != 0 and by_film and not moved
+    where = pend.where
+    holding = where[PEND_ON] != 0 and by_film
     rigid = not by_film
     hh, ww = d.shape
     for y in range(hh):
@@ -1574,30 +1609,66 @@ def deposit(
             dd = d[y, x]
             # (a speck of dust landing is no paint laid)
             touched = dd > SPECK
-            old = touched and ids[Y, X] != stroke_id
-            laid = False  # nothing more to lay here in this step
+            # A pushed trace still belongs to the pile. Adding
+            # it straight to the old top can change which layer
+            # the brush sees, even when the trace is below SPECK.
+            old = (touched or (pushed and dd > 0.0)) and ids[Y, X] != stroke_id
             # (shoved by a blade, which buries what it covers whole: its
             # flow leaves traces under the paint around it, see
             # SAME_TO_ROUNDING)
-            if moved and old and _join_top_if_alike(top, und, dep[y, x], Y, X, rigid):
-                laid, touched, old = True, False, False
+            joins = (
+                moved
+                and not pushed
+                and old
+                and _join_top_if_alike(top, und, dep[y, x], Y, X, rigid)
+            )
+            if (
+                (joins or not touched)
+                and holding
+                and not pushed
+                and where[PEND_PARTIAL]
+                and ids[Y, X] != stroke_id
+                and cover[y, x] > 0.0
+                and _pending_at(where, Y, X)
+            ):
+                # A brush spreads what it already laid even on a step
+                # that adds nothing to the film here, as below. Count
+                # the same share when a ridge joins paint of its colour.
+                q = _protected(cv, pend, Y, X, stroke_id)
+                py, px = Y - where[PEND_Y0], X - where[PEND_X0]
+                pend.cover[py, px] += np.float32(q * cover[y, x])
+            if joins:
                 if joined.shape[0] > 0:
                     joined[y, x] += np.float32(dd)
-            # an earlier top layer worth keeping out of the layer below: hold the new
-            # paint back until we know how well the stroke covers it
-            known_harmless = False  # (as worked out here: it is the same below)
-            if (
-                holding
-                and old
-                and _pending_at(pend.where, Y, X)
-                and top[Y, X, IV] > 1e-4
-            ):
-                known_harmless = harmless(top[Y, X], und[Y, X])
-                if not known_harmless:
+                continue
+            # An earlier top layer worth keeping out of the layer below:
+            # hold the new paint back until we know how well the stroke
+            # covers it. A pushed pile waits for the brush in any case.
+            here = holding and old and _pending_at(where, Y, X)
+            known_harmless = False
+            if here:
+                pile = pend.pile[Y - where[PEND_Y0], X - where[PEND_X0]]
+                layer = not moved and top[Y, X, IV] > 1e-4
+                known_harmless = (
+                    layer and pile <= 0.0 and harmless(top[Y, X], und[Y, X])
+                )
+                if pile > 0.0 or (layer and not known_harmless):
                     _hold_back(
-                        cv, pend, dep, cover, reach, has_reach, y, x, Y, X, stroke_id
+                        cv,
+                        pend,
+                        dep,
+                        cover,
+                        reach,
+                        has_reach,
+                        y,
+                        x,
+                        Y,
+                        X,
+                        stroke_id,
+                        pushed,
+                        complete,
                     )
-                    laid, touched, old = True, False, False
+                    continue
             if old:
                 # paint from an earlier stroke stops being "top" once new paint covers
                 # it (an empty top layer has no coverage to pass on)
@@ -1608,6 +1679,10 @@ def deposit(
                         top, und, dd, reach, has_reach, y, x, Y, X, known_harmless
                     )
                     _bury_share(top, und, top_a, und_a, Y, X, np.float32(k))
+                    # A ridge can reach a pixel while a film is still
+                    # waiting there. Keep both on top in that case.
+                    if here:
+                        _add_pending(cv, pend, Y, X)
                 ids[Y, X] = stroke_id
             # the tool covers what it passes over with this stroke's paint, also where
             # it adds nothing new in this step (it already laid paint there)
@@ -1615,9 +1690,8 @@ def deposit(
                 top_a[Y, X] = min(
                     top_a[Y, X] + np.float32(cover[y, x]), np.float32(1.0)
                 )
-            if not laid:
-                for c in range(PACKED):
-                    top[Y, X, c] += np.float32(dep[y, x, c])
+            for c in range(PACKED):
+                top[Y, X, c] += np.float32(dep[y, x, c])
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -1652,42 +1726,275 @@ def _pending_at(where, Y, X):
     """Whether canvas pixel (Y, X) lies in the box of pending paint (``where``,
     see Pending)."""
     y0, x0 = where[PEND_Y0], where[PEND_X0]
-    return y0 <= Y < y0 + where[PEND_H] and x0 <= X < x0 + where[PEND_W]
+    h, w = where[PEND_H], where[PEND_W]
+    return y0 <= Y < y0 + h and x0 <= X < x0 + w
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _hold_back(cv, pend, dep, cover, reach, has_reach, y, x, Y, X, stroke_id):
-    """Hold the paint ``dep`` laid at window pixel (y, x), canvas pixel (Y, X),
-    back in the pending paint (see deposit), with the ``cover`` and ``reach``
-    it brought. Once the body of the brush has been over it, or it laid a
-    covering film, it goes on top of the old top, which it buries."""
-    top, und, top_a, und_a, ids = cv.top, cv.und, cv.top_a, cv.und_a, cv.top_id
-    paint, pcov, prch, pon = pend.paint, pend.cover, pend.reach, pend.held
+def _protected(cv, pend, Y, X, stroke_id):
+    """The part of the top that the tips can no longer lift. Most
+    covered paint has gone under already. Where a ridge mixes with
+    the old top, part can still be on top but masked by the ridge."""
+    # In these per-pixel helpers keep the array accesses in a loop
+    # that runs once or never. A conditional return leaves numba counting
+    # references to every array in Pending at every pixel. Bounds still
+    # matter where a window extends past the box of pending paint.
+    where, covered, pressed = pend.where, pend.protected, pend.pressed
+    own = cv.top_id[Y, X] == stroke_id
+    y, x = Y - where[PEND_Y0], X - where[PEND_X0]
+    active = where[PEND_PARTIAL] != 0
+    inside = _pending_at(where, Y, X)
+    q = np.float32(1.0 if own else 0.0)
+    for _ in range(int(active and inside and not own)):
+        was = pressed[y, x]
+        q = np.float32((covered[y, x] - was) / (1.0 - was))
+    return q
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _overtaken(pend, Y, X):
+    """Share of a waiting pile already reached by the bristles."""
+    where, covered = pend.where, pend.protected
+    y, x = Y - where[PEND_Y0], X - where[PEND_X0]
+    active = where[PEND_PARTIAL] != 0
+    inside = _pending_at(where, Y, X)
+    q = np.float32(0.0)
+    for _ in range(int(active and inside)):
+        q = covered[y, x]
+    return q
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _wet_height(top, und, pend, Y, X):
+    """Both layers plus what the bristles have reached of a pile."""
+    # Read both the fraction and the paint in one guarded loop, so
+    # numba can drop the reference counts here too (see _protected).
     where = pend.where
-    py, px = Y - where[PEND_Y0], X - where[PEND_X0]
+    y, x = Y - where[PEND_Y0], X - where[PEND_X0]
+    active = where[PEND_PARTIAL] != 0
+    inside = _pending_at(where, Y, X)
+    h = top[Y, X, IV] + und[Y, X, IV]
+    for _ in range(int(active and inside)):
+        q = pend.protected[y, x]
+        if q > 0.0:
+            h += q * pend.paint[y, x, IV]
+    return h
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _add_pending(cv, pend, Y, X):
+    """The brush is taking over the top layer. Bring any paint that
+    waited here with it, so it cannot later bury this fresh paint."""
+    py, px = Y - pend.where[PEND_Y0], X - pend.where[PEND_X0]
+    if not pend.held[py, px]:
+        return
     for c in range(PACKED):
-        paint[py, px, c] += np.float32(dep[y, x, c])
-    pcov[py, px] += cover[y, x]
-    if has_reach:
-        prch[py, px] += reach[y, x]
-    pon[py, px] = True
-    # (where paint is held)
+        cv.top[Y, X, c] += pend.paint[py, px, c]
+        pend.paint[py, px, c] = 0.0
+    cv.top_a[Y, X] = max(cv.top_a[Y, X], min(pend.cover[py, px], 1.0))
+    pend.cover[py, px] = 0.0
+    pend.reach[py, px] = 0.0
+    pend.protected[py, px] = 0.0
+    pend.pressed[py, px] = 0.0
+    pend.coated[py, px] = 0.0
+    pend.shared[py, px] = 0.0
+    pend.held[py, px] = False
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _include_pending(where, py, px):
+    """Settle the pixel (py, px) once the brush has passed."""
     where[PEND_ROW0] = min(where[PEND_ROW0], py)
     where[PEND_ROW1] = max(where[PEND_ROW1], py + 1)
     where[PEND_COL0] = min(where[PEND_COL0], px)
     where[PEND_COL1] = max(where[PEND_COL1], px + 1)
-    if buried(paint[py, px, IV], prch[py, px]) >= BURIED:
-        if top[Y, X, IV] > EMPTY:
-            und_a[Y, X] = max(und_a[Y, X], top_a[Y, X])
-        for c in range(PACKED):
-            und[Y, X, c] += top[Y, X, c]
-            top[Y, X, c] = paint[py, px, c]
-            paint[py, px, c] = 0.0
-        top_a[Y, X] = min(pcov[py, px], 1.0)
-        ids[Y, X] = stroke_id
-        pcov[py, px] = 0.0
-        prch[py, px] = 0.0
-        pon[py, px] = False
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _hold_back(
+    cv,
+    pend,
+    dep,
+    cover,
+    reach,
+    has_reach,
+    y,
+    x,
+    Y,
+    X,
+    stroke_id,
+    pushed,
+    complete,
+):
+    """Hold back the paint at window pixel (y, x), canvas pixel (Y, X),
+    until the body of the brush passes over it or lays a covering film.
+    The pile pushed ahead goes with that film but cannot claim the pixel
+    for the stroke before the bristles get there."""
+    top, und, top_a, und_a, ids = cv.top, cv.und, cv.top_a, cv.und_a, cv.top_id
+    paint, pcov, prch, pon = pend.paint, pend.cover, pend.reach, pend.held
+    where = pend.where
+    py, px = Y - where[PEND_Y0], X - where[PEND_X0]
+    pile = pend.pile[py, px]
+    for c in range(PACKED):
+        paint[py, px, c] += np.float32(dep[y, x, c])
+    pcov[py, px] += cover[y, x]
+    pon[py, px] = True
+    _include_pending(where, py, px)
+    if pushed:
+        # The mean depth of the arriving pile presses down on the
+        # exposed old coat. Splitting the push gives the same decay.
+        exposed = 1.0 - _protected(cv, pend, Y, X, stroke_id)
+        k = exposed * buries(0.5 * dep[y, x, IV])
+        _bury_share(top, und, top_a, und_a, Y, X, np.float32(k), True)
+        return
+
+    # Count all the paint, but only the part landing on the exposed
+    # coat presses it down again. On a trace of a pile this gives the
+    # same protection as the stroke taking over the top layer. The
+    # ridges from one step arrive in several packets, so use their
+    # protection as of the previous step (see _finish_ridges).
+    arriving = np.float32(dep[y, x, IV])
+    bearing = 1.0
+    if (not has_reach or complete) and 0.0 < pile < FILM_KNOWN:
+        extent = float(pile) / FILM_KNOWN
+        coated = (
+            _protected(cv, pend, Y, X, stroke_id)
+            if complete
+            else smoothstep(0.0, FILM_KNOWN, pend.coated[py, px])
+        )
+        bearing = (1.0 - coated) + coated * extent
+        arriving *= np.float32(bearing)
+    if has_reach:
+        prch[py, px] += reach[y, x] * bearing
+    pend.film[py, px] += arriving
+    film = pend.film[py, px]
+    b = buried(film, prch[py, px])
+    if pile <= 0.0:
+        pend.shared[py, px] = pcov[py, px]
+        if b < BURIED:
+            return
+        bury_top(top, und, top_a, und_a, Y, X)
+    else:
+        # Use the two old colours before the new film began to cover
+        # them. Testing them again after each transfer lets the mixing
+        # itself decide whether the brush takes over the whole pixel.
+        extent = min(float(pile) / FILM_KNOWN, 1.0)
+        if pend.protected[py, px] == 0.0:
+            pend.contrast[py, px] = _contrast(top[Y, X], und[Y, X], extent)
+        was = pend.pressed[py, px]
+        if not has_reach:
+            pend.ridge[py, px] += arriving
+        contact, b, over = _ridge_pressure(
+            pile, pend.ridge[py, px], b, film, prch[py, px], top[Y, X, IV], was
+        )
+        pressure, covered = _overrun(
+            film,
+            pile,
+            b,
+            over,
+            contact,
+            pend.contrast[py, px],
+            extent,
+            top[Y, X, IV],
+            was,
+        )
+        # Only the original coat goes under. Of the share left after
+        # earlier steps, take just enough to reach this cumulative depth.
+        now = np.float32(max(pressure, was))
+        if now > was:
+            _press_lower(top, und, top_a, und_a, Y, X, was, now, extent)
+        pend.pressed[py, px] = now
+        if now < 1.0:
+            pend.protected[py, px] = max(covered, pend.protected[py, px])
+            if has_reach and extent < 1.0:
+                # A film on the exposed old coat shares its area.
+                # On the part already contacted it adds its own area
+                # and shields that paint from a later ridge.
+                share = (pend.protected[py, px] - now) / (1.0 - now)
+                pend.coated[py, px] += np.float32(arriving * share)
+                pend.shared[py, px] += np.float32(cover[y, x] * (1.0 - share))
+            if pend.protected[py, px] > 0.0:
+                where[PEND_PARTIAL] = 1
+            return
+    _add_pending(cv, pend, Y, X)
+    ids[Y, X] = stroke_id
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _contrast(top, und, extent):
+    """How distinctly the old coats show through a pile. The colour
+    test for a new layer broadens as displaced paint builds up, until
+    the pile itself is more than a trace. A vanishing pile therefore
+    gives the ordinary layer decision (see harmless)."""
+    depth = extent * (FILM_KNOWN - 1e-4)
+    lower = smoothstep(0.0, depth, und[IV] - 1e-4)
+    upper = smoothstep(1e-4, FILM_KNOWN, top[IV])
+    visibility = min(lower, 1.0 - extent * (1.0 - upper))
+    if visibility <= 0.0:
+        return np.float32(0.0)
+    colour = smoothstep(-SAME_LAYER * extent, 0.0, alike(top, und) - SAME_LAYER)
+    return np.float32(visibility * colour)
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _thin_upper(extent, top, was):
+    """How nearly absent the old top was before the film took over."""
+    depth = extent * (FILM_KNOWN - 1e-4)
+    return smoothstep(depth, 0.0, top / (1.0 - was) - 1e-4)
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _ridge_pressure(pile, ridge, b, film, reach, top, was):
+    """How far the ridge reached, the mean pressure across the pixel
+    and the pressure under the ridge. Over a trace of old paint the
+    first film or ridge mixes in directly. The other joins it without
+    burying it again. With a larger pile both wait together until
+    their combined depth is known."""
+    if ridge <= 0.0:
+        return 0.0, b, b
+    contact = smoothstep(0.0, min(pile, FILM_KNOWN), ridge)
+    extent = min(float(pile) / FILM_KNOWN, 1.0)
+    direct = 1.0 - extent
+    over = b
+    if direct > 0.0:
+        thin = _thin_upper(extent, top, was)
+        swept = smoothstep(0.0, pile, film - ridge)
+        by_body = buried(film - ridge, reach)
+        by_ridge = buries(ridge)
+        # The first arrival already pressed the paint down. If the
+        # brush got there first, a later ridge cannot press the part
+        # it covered a second time. In the other order, the pressure
+        # already reached (was) keeps the ridge in place.
+        by_ridge -= thin * swept * max(0.0, by_ridge - by_body)
+        over += direct * (by_ridge - b)
+    return contact, b + contact * (over - b), over
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _overrun(film, pile, b, over, contact, contrast, extent, top, was):
+    """How much of the old top is pressed down and how much the
+    bristles have overtaken. A ridge mixes into a distinct wet coat
+    while the body of the brush lays its paint over that coat."""
+    trace = smoothstep(0.0, min(pile, FILM_KNOWN), film)
+    ready = smoothstep(-extent * (BURIED - BODY1), 0.0, b - BURIED)
+    pressure = ready + (1.0 - contrast) * max(0.0, trace - ready)
+    direct = contact
+    if extent < 1.0:
+        # With no earlier top the brush lays its paint directly on
+        # the lower coat (see deposit). Count the part already pressed
+        # down when measuring how thick that earlier top was.
+        direct = max(contact, (1.0 - extent) * _thin_upper(extent, top, was))
+    if direct > 0.0:
+        # The pressure over the pixel (b) already includes the
+        # ridge's share. Use its local pressure where it actually
+        # touched the paint. Weighting that part twice let the
+        # first small packet press harder than the entire ridge.
+        b += (contact / direct) * (over - b)
+        k = b + (1.0 - contrast) * max(0.0, trace - b)
+        return pressure + direct * (k - pressure), pressure + direct * (
+            max(trace, b) - pressure
+        )
+    return pressure, pressure
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -1720,25 +2027,87 @@ def _film_buries(top, und, dd, reach, has_reach, y, x, Y, X, known_harmless):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _bury_share(top, und, top_a, und_a, Y, X, k32):
+def _pile_cover(area, added):
+    """Paint pressed into a layer spreads as a thin film. Count only
+    what arrived. Where paint dragged in earlier has no recorded area,
+    leave estimating that area to fix_coverage. A speck arriving there
+    must not set the coverage of all the paint already there."""
+    if added <= 0.0:
+        return area
+    return np.float32(min(1.0, area + added / MIN_FILM))
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _bury_share(top, und, top_a, und_a, Y, X, k32, pushed=False):
     """The share ``k32`` (single precision) of the top layer of pixel (Y, X)
-    goes under, and it covers that much less of the pixel; the layer below
-    covers as much as either did once more than a speck of it went."""
+    goes under. A new film takes over that share of the top. A pile
+    pushed ahead presses the coat down over the same area. Dividing
+    that area between the two layers left gaps in a solid colour."""
     has_top = top[Y, X, IV] > EMPTY
+    if pushed:
+        und_a[Y, X] = _pile_cover(und_a[Y, X], k32 * top[Y, X, IV])
+    else:
+        if k32 > 0.01 and has_top:
+            und_a[Y, X] = max(und_a[Y, X], top_a[Y, X])
+        top_a[Y, X] *= np.float32(1.0) - k32
+    _move_down(top, und, Y, X, k32)
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _move_down(top, und, Y, X, k32):
     for c in range(PACKED):
         going = k32 * top[Y, X, c]
         und[Y, X, c] += going
         top[Y, X, c] -= going
-    if k32 > 0.01 and has_top:
-        und_a[Y, X] = max(und_a[Y, X], top_a[Y, X])
-    top_a[Y, X] *= np.float32(1.0) - k32
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _film_area(old, new, pile, shared, covered, pressed):
+    """The area of a film and the paint it meets. Stirring needs
+    the same coverage as settling, even before the pile joins the
+    old layer. On a trace of a pile a waiting film shares the old
+    coverage (see _add_pending). A later film adds its own area."""
+    area = max(old, new)
+    if 0.0 < pile < FILM_KNOWN:
+        q = (covered - pressed) / (1.0 - pressed)
+        added = min(1.0, max(0.0, old - shared) + new)
+        area += q * (1.0 - pile / FILM_KNOWN) * (added - area)
+    return area
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _press_lower(top, und, top_a, und_a, Y, X, was, now, extent):
+    """Move only the further share of the old top the film has pressed
+    down. A layer pressed directly down retains its footprint (see
+    _bury_share). In a pile the displaced paint spreads. Scale the
+    spread before capping the area, once for the cumulative pressure."""
+    k = np.float32((now - was) / (1.0 - was))
+    depth = top[Y, X, IV]
+    if extent < 1.0:
+        # The same visibility limits as _bury_share, softened by
+        # the pile. Subtract the limit before scaling. A very small
+        # pile can make two endpoints round to the same number.
+        visible = smoothstep(-0.01 * extent, 0.0, now - 0.01)
+        visible *= smoothstep(0.0, EMPTY * extent, depth / (1.0 - was) - EMPTY)
+        original = top_a[Y, X] / (1.0 - was)
+        spread = extent * depth / (MIN_FILM * (1.0 - was))
+        direct = visible * (1.0 - extent) * original
+        under = max(und_a[Y, X], direct + was * spread)
+        und_a[Y, X] = min(1.0, under + (now - was) * spread)
+    else:
+        und_a[Y, X] = _pile_cover(und_a[Y, X], k * depth)
+    top_a[Y, X] *= np.float32(1.0) - k
+    _move_down(top, und, Y, X, k)
 
 
 @njit(cache=True, error_model="numpy")
 def settle_pending(cv, pend, stroke_id):
     """The stroke has passed: settle the pixels its edge only grazed (see
     Pending). The old top keeps its place, the share the faint new
-    film would bury goes under, and the new paint stirs into the rest."""
+    film would bury goes under, and the new paint stirs into the rest.
+    The pile pushed ahead covers at least what its volume spreads over
+    as a thin film. Count this once alongside the brush's own coverage,
+    whether it covered that pixel before or after the pile reached it."""
     top, und, top_a, und_a, ids = cv.top, cv.und, cv.top_a, cv.und_a, cv.top_id
     paint, pcov, prch, pon = pend.paint, pend.cover, pend.reach, pend.held
     where = pend.where
@@ -1746,11 +2115,30 @@ def settle_pending(cv, pend, stroke_id):
         return
     for py in range(where[PEND_ROW0], where[PEND_ROW1]):
         for px in range(where[PEND_COL0], where[PEND_COL1]):
-            if not pon[py, px]:
-                continue
             Y, X = where[PEND_Y0] + py, where[PEND_X0] + px
-            k = buried(paint[py, px, IV], prch[py, px])
-            if k < 1.0 and harmless(top[Y, X], und[Y, X]):
+            pushed = pend.pile[py, px]
+            if not pon[py, px]:
+                if pushed > 0:
+                    top_a[Y, X] = _over_pile(top_a[Y, X], pushed)
+                continue
+            # The pile has already pressed on the wet coat. Only a film
+            # from the brush itself can bury any more of the old top.
+            film = pend.film[py, px]
+            k = buried(film, prch[py, px])
+            if pushed > 0.0:
+                # The part already pressed down cannot go under twice.
+                was = pend.pressed[py, px]
+                _, k, _ = _ridge_pressure(
+                    pushed,
+                    pend.ridge[py, px],
+                    k,
+                    film,
+                    prch[py, px],
+                    top[Y, X, IV],
+                    was,
+                )
+                k = max(k - was, 0.0) / (1.0 - was)
+            elif k < 1.0 and harmless(top[Y, X], und[Y, X]):
                 k = 1.0
             k32 = np.float32(k)
             # (an empty top layer has no coverage to pass on)
@@ -1760,11 +2148,24 @@ def settle_pending(cv, pend, stroke_id):
                 going = k32 * top[Y, X, c]
                 und[Y, X, c] += going
                 top[Y, X, c] += paint[py, px, c] - going
-            top_a[Y, X] = max(
+            area = _film_area(
                 top_a[Y, X] * (np.float32(1.0) - k32),
                 min(pcov[py, px], np.float32(1.0)),
+                pushed,
+                pend.shared[py, px],
+                pend.protected[py, px],
+                pend.pressed[py, px],
             )
+            top_a[Y, X] = _over_pile(area, pushed)
             ids[Y, X] = stroke_id
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _over_pile(area, pushed):
+    """The area covered by either the brush or the pile it pushed."""
+    if pushed <= 0:
+        return area
+    return np.float32(min(1.0, max(area, pushed / MIN_FILM)))
 
 
 @njit(cache=True, error_model="numpy")
@@ -2026,11 +2427,16 @@ def lay_off(
     together (see _feed_tips and _exchange)."""
     tip = br.tip
     demand = demand_with(taps, d, extra)
-    if exchange is not None:
-        _feed_tips(tip, br.belly, demand, exchange[0], exchange[1])
-    give, comp = _give(tip, demand)
-    if exchange is not None:
-        _exchange(give, demand, br, exchange[2])
+    if exchange is None:
+        give, comp = _give(tip, demand)
+    else:
+        col_glob, is_dab, loads, at_end = exchange
+        _feed_tips(tip, br.belly, demand, col_glob, is_dab)
+        give, comp = _give(tip, demand)
+        # A brush's reach is its exposure. Count how much of the end
+        # of the mark each column has swept, just as for the demand.
+        end_area = column_demand(taps, reach) if at_end else None
+        _exchange(give, demand, br, loads, end_area)
     used = np.zeros(COLUMNS)
     dep, d_px, total = _from_columns(taps, d, give, comp, used)
     gone = 0.0
@@ -2061,6 +2467,7 @@ def lay_off(
         reach,
         has_reach,
         joined,
+        complete=has_reach,
     )
     if total > 0 or gone > 0:
         for b in range(COLUMNS):
@@ -2085,7 +2492,7 @@ def _give(tip, demand):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _exchange(give, demand, br, exchange):
+def _exchange(give, demand, br, exchange, end_area=None):
     """A column takes and gives paint throughout a step. Reading its load
     after all the pickup and before any lay-off empties the brush the more
     the longer the step, even where it would take as much as it gives.
@@ -2100,7 +2507,10 @@ def _exchange(give, demand, br, exchange):
     Take the smaller root, as a share x/d of the demand and still limited
     by what the tip holds. On a dry stroke the column only gives. Fade in
     the exchange as the paint lifted per unit area swept by this column
-    reaches a wet film (see _contact). A dab only presses down once."""
+    reaches a wet film (see _contact). When the brush touches down or
+    lifts off, the area swept can exceed the strip it travels, even
+    covering the whole footprint on a tiny pull (see _swept).
+    A dab only presses down once."""
     before, loaded, width, ds = exchange
     scale = COLUMNS / (width * width)
     for b in range(before.size):
@@ -2115,7 +2525,10 @@ def _exchange(give, demand, br, exchange):
         a = f * (u + 2.0 * HALF_LOAD) + d
         root = math.sqrt(max(a * a - 4.0 * f * u * d, 0.0))
         ratio = 2.0 * u / (a + root)
-        wet = smoothstep(0.0, WET_MIN, pickup * COLUMNS / (width * ds))
+        area = width * ds
+        if end_area is not None:
+            area = max(area, COLUMNS * end_area[b])
+        wet = smoothstep(0.0, WET_MIN, pickup * COLUMNS / area)
         give[b] = min(give[b], (1.0 - wet) + wet * ratio)
 
 
@@ -2336,7 +2749,9 @@ def shift_taps(sx, sy, h, w):
         dx, wx = (ix, 1.0 - fx) if kx == 0 else (ix + 1, fx)
         for ky in range(2):
             dy, wy = (iy, 1.0 - fy) if ky == 0 else (iy + 1, fy)
-            if wx * wy < 1e-6 or abs(dx) >= w or abs(dy) >= h:
+            # Even a rise of one path grid interval carries paint.
+            # Omitting its tap lost that share at every step.
+            if wx * wy == 0 or abs(dx) >= w or abs(dy) >= h:
                 continue
             dxs[n], dys[n], wgts[n] = dx, dy, np.float32(wx * wy)
             n += 1
@@ -2363,7 +2778,8 @@ def shift_row(a, y, dxs, dys, wgts, out_row):
 @njit(cache=True, error_model="numpy")
 def take(top, und, sy0, sx0, excess, tv):
     """Take volume ``excess`` per pixel off the wet paint of the window at
-    (sy0, sx0), from the top layer (of volume ``tv``) first, and return it (packed)."""
+    (sy0, sx0), from the exposed part of the top layer (volume ``tv``)
+    first, and return it (packed)."""
     hh, ww = excess.shape
     moved = np.empty((hh, ww, PACKED))
     for y in range(hh):
@@ -2376,7 +2792,10 @@ def take(top, und, sy0, sx0, excess, tv):
             uv = uv if uv >= 0 else np.float32(0.0)
             from_top = min(excess[y, x], t)
             from_und = clip(excess[y, x] - from_top, 0.0, uv)
-            ft = np.float32(from_top / (t if t > 0 else 1.0))
+            # A brush can reach only part of the top. Take this much
+            # from the whole layer. A knife reaches it all.
+            volume = top[Y, X, IV]
+            ft = np.float32(from_top / (volume if volume > 0 else 1.0))
             fu = np.float32(from_und / (uv if uv > 0 else 1.0))
             for c in range(PACKED):
                 mt, mu = top[Y, X, c] * ft, und[Y, X, c] * fu
@@ -2403,13 +2822,23 @@ def place(cv, pend, pk, x0, y0, sx, sy, stroke_id):
     moved = shift(buf, sx, sy)
     d = np.empty((ry1 - ry0, rx1 - rx0))
     dmax = 0.0
+    where = pend.where
     for y in range(d.shape[0]):
         for x in range(d.shape[1]):
             d[y, x] = moved[y, x, IV]
             dmax = max(dmax, d[y, x])
+            if (
+                d[y, x] > 0.0
+                and where[PEND_ON]
+                and _pending_at(where, ry0 + y, rx0 + x)
+            ):
+                py = ry0 + y - where[PEND_Y0]
+                px = rx0 + x - where[PEND_X0]
+                pend.pile[py, px] += moved[y, x, IV]
+                _include_pending(where, py, px)
     if dmax <= 0:
         return
-    # moved paint doesn't change how much of each pixel is covered
+    # The pile's coverage waits for the brush (see settle_pending).
     none = np.zeros((0, 0), np.float32)  # (what joins an earlier layer: not asked)
     deposit(
         cv,
@@ -2425,11 +2854,12 @@ def place(cv, pend, pk, x0, y0, sx, sy, stroke_id):
         d,
         False,
         none,
+        True,
     )
 
 
 @njit(cache=True, error_model="numpy")
-def drag(top, und, f, x0, y0, sx, sy, p, wx0, wy0, wh, ww):
+def drag(top, und, pend, f, x0, y0, sx, sy, p, wx0, wy0, wh, ww):
     """Move a fraction ``f`` of the wet paint by (sx, sy) pixels. ``f`` is
     defined on the footprint window whose top-left pixel is (x0, y0) (all of
     it, or the part of it where ``f`` isn't 0 of the whole window at (wx0,
@@ -2456,8 +2886,9 @@ def drag(top, und, f, x0, y0, sx, sy, p, wx0, wy0, wh, ww):
     for li in range(2):
         layer = top if li == 0 else und
         scale = np.float32(1.0 if li == 0 else p)
-        if not scale <= 0 and _any_wet(layer, hy0, hy1, hx0, hx1):
-            _shift_share(layer, frac, scale, ry0, rx0, sx, sy)
+        over = li == 0 and pend.where[PEND_PARTIAL] != 0
+        if not scale <= 0 and (over or _any_wet(layer, hy0, hy1, hx0, hx1)):
+            _shift_share(layer, frac, scale, ry0, rx0, sx, sy, pend, over)
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -2472,7 +2903,22 @@ def _any_wet(layer, y0, y1, x0, x1):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _shift_share(layer, frac, scale, ry0, rx0, sx, sy):
+def _land_on_film(pend, row, width, Y, x0):
+    """Of the paint dragged into a row, the part that lands on the
+    already covered area joins the new film instead of the old coat."""
+    for x in range(width):
+        q = _overtaken(pend, Y, x0 + x)
+        if q > 0.0:
+            py, px = Y - pend.where[PEND_Y0], x0 + x - pend.where[PEND_X0]
+            for c in range(PACKED):
+                i = x * PACKED + c
+                a = q * row[i]
+                pend.paint[py, px, c] += a
+                row[i] -= a
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _shift_share(layer, frac, scale, ry0, rx0, sx, sy, pend, over):
     """Move the share ``frac`` times ``scale`` (single precision, per pixel)
     of the paint in ``layer`` over the block at (ry0, rx0) the size of
     ``frac`` by (sx, sy) pixels (see drag)."""
@@ -2484,6 +2930,19 @@ def _shift_share(layer, frac, scale, ry0, rx0, sx, sy):
             if fr != 0:
                 for c in range(PACKED):
                     moved[y, x, c] = fr * layer[ry0 + y, rx0 + x, c]
+                if over:
+                    # Only the overtaken part moves with the top.
+                    py, px = (
+                        ry0 + y - pend.where[PEND_Y0],
+                        rx0 + x - pend.where[PEND_X0],
+                    )
+                    q = _overtaken(pend, ry0 + y, rx0 + x)
+                    if q > 0.0:
+                        for c in range(PACKED):
+                            a = (fr * q) * pend.paint[py, px, c]
+                            pend.paint[py, px, c] -= a
+                            layer[ry0 + y, rx0 + x, c] += a
+                            moved[y, x, c] += a
     n = rw * PACKED
     zero = np.float32(0.0)
     # (what lands in each row, shifted a row at a time: see shift)
@@ -2492,6 +2951,8 @@ def _shift_share(layer, frac, scale, ry0, rx0, sx, sy):
     for y in range(rh):
         s_row[:] = 0.0
         shift_row(moved, y, dxs, dys, wgts, s_row)
+        if over:
+            _land_on_film(pend, s_row, rw, ry0 + y, rx0)
         # (a row at a time: its pixels' channels lie in one run; rounding
         # doesn't leave less than nothing where all of it moved on)
         row = layer[ry0 + y, rx0 : rx0 + rw].reshape(-1)
@@ -2501,8 +2962,22 @@ def _shift_share(layer, frac, scale, ry0, rx0, sx, sy):
             row[i] = max(v, zero)
 
 
+@njit(cache=True, error_model="numpy", inline="always")
+def _stir_waiting(top, und, film, q, m):
+    """The share q of a pile already met by the brush participates in
+    stirring. Keep the three volumes separate until the film settles."""
+    tv, uv, v = top[IV], und[IV], film[IV]
+    amount = tv + uv + q * v
+    for c in range(PACKED):
+        total = top[c] + und[c] + q * film[c]
+        mixed = total / amount
+        top[c] += m * (tv * mixed - top[c])
+        und[c] += m * (uv * mixed - und[c])
+        film[c] += (q * m) * (v * mixed - film[c])
+
+
 @njit(cache=True, error_model="numpy")
-def stir(cv, sy0, sx0, m):
+def stir(cv, sy0, sx0, m, pend=None):
     """Homogenise the two wet sublayers of the window at (sy0, sx0) by a
     fraction ``m`` (0 = untouched, 1 = both become the same mixture). Each
     sublayer keeps its volume."""
@@ -2513,6 +2988,24 @@ def stir(cv, sy0, sx0, m):
             Y, X = sy0 + y, sx0 + x
             mm = np.float32(m[y, x])
             tv, uv = top[Y, X, IV], und[Y, X, IV]
+            if pend is not None and mm > 0.0 and uv > EMPTY:
+                q = _overtaken(pend, Y, X)
+                if q > 0.0:
+                    py, px = Y - pend.where[PEND_Y0], X - pend.where[PEND_X0]
+                    film = pend.paint[py, px]
+                    if tv + q * film[IV] > EMPTY:
+                        if mm > 0.01:
+                            a = _film_area(
+                                top_a[Y, X],
+                                q * min(pend.cover[py, px], np.float32(1.0)),
+                                pend.pile[py, px],
+                                pend.shared[py, px],
+                                q,
+                                pend.pressed[py, px],
+                            )
+                            und_a[Y, X] = max(und_a[Y, X], a)
+                        _stir_waiting(top[Y, X], und[Y, X], film, q, mm)
+                    continue
             # (with no paint in one of the two layers there is nothing to stir:
             # specks of dust are not paint)
             if mm == 0 or not (tv > EMPTY and uv > EMPTY):
@@ -2799,6 +3292,28 @@ def lay_ridges_off(cv, pend, br, K, st, ridges, grid, c_tab, h_tab, hair, lose_o
                         w_t[y, x] = 0.0
                         w_g[y, x] = 0.0
             _spread_ridge(cv, pend, br, K, pk, weights, win, box, lose_off)
+    if pend.where[PEND_PARTIAL]:
+        _finish_ridges(pend, win, box)
+
+
+@njit(cache=True, error_model="numpy")
+def _finish_ridges(pend, win, box):
+    """Where a ridge has overtaken a trace of pushed paint it now
+    protects the old coat from ridges on later steps. Wait for the
+    whole ridge so splitting one step into packets has no effect."""
+    where, piles, ridges, coated = pend.where, pend.pile, pend.ridge, pend.coated
+    wy0, wx0 = where[PEND_Y0], where[PEND_X0]
+    oy0, ox0, oy1, ox1 = box
+    y0 = max(where[PEND_ROW0], win[0] + oy0 - wy0)
+    y1 = min(where[PEND_ROW1], win[0] + oy1 - wy0)
+    x0 = max(where[PEND_COL0], win[1] + ox0 - wx0)
+    x1 = min(where[PEND_COL1], win[1] + ox1 - wx0)
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            pile = piles[y, x]
+            if 0.0 < pile < FILM_KNOWN:
+                shield = min(1.0, ridges[y, x] / float(pile))
+                coated[y, x] = max(coated[y, x], shield * FILM_KNOWN)
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -3119,9 +3634,9 @@ def _lifted(h, k, depth):
 @njit(cache=True, error_model="numpy", inline="always")
 def _lift_shares(t, u, own, k, p, dab):
     """Shares lifted from the two layers. The tips reach into the bed
-    ahead of the fresh paint they lay. When the first part of the sweep
-    buries the old top, the remaining bristles still meet the same bed,
-    now in the lower layer. A dab is a single press into both layers."""
+    ahead of the fresh share of the top layer (``own``). When the first
+    part of the sweep buries the old top, later bristles still meet the
+    same bed, now in the lower layer. A dab presses into both layers."""
     if dab:
         return (
             np.float32(0.0 if own else 1.0 - math.exp(-k)),
@@ -3132,15 +3647,15 @@ def _lift_shares(t, u, own, k, p, dab):
     # for deep pickup (as on a dab) to this reach, wherever the old paint
     # lies. At p = 0.5 this gives 0.94 units, at p = 0.9 about 2.2.
     depth = PICKUP_DEPTH * _pickup_strength(max(p, 0.5) ** 2)
-    old = 0.0 if own else t
+    old = t * (1.0 - own)
     lifted = _lifted(old, k, depth)
-    above = min(lifted / old, 1.0) if old > 0 else 0.0
+    above = min(lifted / t, 1.0) if t > 0 else 0.0
     below = clip((_lifted(old + u, k, depth) - lifted) / u, 0.0, 1.0) if u > 0 else 0.0
     return np.float32(above), np.float32(below)
 
 
 @njit(cache=True, error_model="numpy")
-def pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, after):
+def pick_up(cv, pend, br, taps, F, part, p, K, f_pick, st, ploughing, after):
     """The tool lifts wet paint. Bristles plough through it: they lift paint
     along the hair lines and leave it between them (brush marks). The paint
     near the surface shields the paint below. What is lifted goes into the columns
@@ -3152,12 +3667,21 @@ def pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, after):
     stiff clumps cut a groove, that share of the tips lifts from what
     remains ``after`` the cut (see _ploughs). Split the exposure, so
     without a cut the two calls lift the same as one (see _lifted)."""
-    top, und, ids = cv.top, cv.und, cv.top_id
+    top, und = cv.top, cv.und
     tip, belly = br.tip, br.belly
     cols, wts, ntap = taps.cols, taps.wts, taps.ntap
     gain = K.pickup * 1.2 * _pickup_strength(p)
     if gain <= 0:
         return
+    win = st.win
+    # Under a wide brush only part of a groove clears before the tips
+    # reach it. Across the strip between the two freely draining edges,
+    # thinning under pressure slows with the square of the width (see
+    # EDGE_FREE). Measure that strip in widths of the two edges together.
+    clears = 1.0
+    if ploughing[1] and _wide(K, st):
+        strip = (st.hold.r * st.hold.lmax - EDGE_FREE) / EDGE_FREE
+        clears = 1.0 / (1.0 + strip * strip)
     lifted = np.empty(PACKED)
     lifted_und = np.empty(PACKED)
     for y in range(part.ch):
@@ -3166,7 +3690,7 @@ def pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, after):
             q = y * part.cw + x
             factor = f_pick[y, x]
             if ploughing[1]:
-                cut = ploughing[0][Y - win.cy0, X - win.cx0]
+                cut = ploughing[0][Y - win.cy0, X - win.cx0] * clears
                 factor *= cut if after else 1.0 - cut
             exposure = F[F_EXPO, part.wy0 + y, part.wx0 + x] * max(
                 2.0 - F[F_STREAK, part.wy0 + y, part.wx0 + x], 0.0
@@ -3174,8 +3698,8 @@ def pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, after):
             k = gain * exposure * factor
             if k == 0:
                 continue
-            own = ids[Y, X] == K.stroke_id
-            other = und[Y, X, IV] + (0.0 if own else top[Y, X, IV])
+            own = _protected(cv, pend, Y, X, K.stroke_id)
+            other = und[Y, X, IV] + (1.0 - own) * top[Y, X, IV]
             if other <= 0.0:
                 continue
             a_top, a_und = _lift_shares(
@@ -3395,18 +3919,19 @@ def brush_step_on(
     # (true and false as run-time values, not constants: one compiled kernel
     # for these calls and a knife's)
     brush, knife = not K.rigid, K.rigid
-    f_pick, f_dep, f_mix, f_drag = surface_factors_on(cv, aux, st, part, K)
+    f_pick, f_dep, f_mix, f_drag = surface_factors_on(cv, aux, pend, st, part, K)
     # how far the bristles plough through thick wet paint at each pixel of the
     # step's window on the canvas (see _plough), and whether anywhere
     ploughing = _ploughs(cv, F, st, K, pend)
 
     # 0) drag: wet paint under the brush is pushed along with it
     if K.drag > 0:
-        f = _drag_fraction(cv, br, F, st, part, K, f_drag)
+        f = _drag_fraction(cv, pend, br, F, st, part, K, f_drag)
         ds = st.motion.ds
         drag(
             top,
             und,
+            pend,
             f,
             part.cx0,
             part.cy0,
@@ -3430,19 +3955,20 @@ def brush_step_on(
     #    a way before the tips lift. Lifting it all first let a long
     #    step take paint that shorter steps had already pushed aside,
     #    doubling the load after a hard pull.
-    pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, False)
+    pick_up(cv, pend, br, taps, F, part, p, K, f_pick, st, ploughing, False)
     loads = _column_loads(br, st, K)
     ridges = Ridges(np.zeros(PACKED), np.zeros(PACKED), np.zeros(PACKED))
     _plough(cv, aux, pend, br, F, st, K, loads[-1], ridges, ploughing)
-    # What the leading clumps collect is there from the start of the
-    # exchange at the tips. Only the tips' own pickup builds up over it.
+    # Leading clumps collect paint throughout the cut, ahead of the
+    # tips. By the time the tips reach the middle of the step half
+    # that collection is already there. Count the rest with their pickup.
     shifted = False
     for b in range(before.size):
         taken = tip[b, IV] + belly[b, IV] - loads[0][b]
-        before[b] += taken
+        before[b] += 0.5 * taken
         shifted = shifted or taken > 0
     if ploughing[1]:
-        pick_up(cv, br, taps, F, part, p, K, f_pick, win, ploughing, True)
+        pick_up(cv, pend, br, taps, F, part, p, K, f_pick, st, ploughing, True)
     if shifted or ploughing[1]:
         loads = _column_loads(br, st, K)
 
@@ -3458,7 +3984,7 @@ def brush_step_on(
     #    coated and keep laying a continuous smear for a short distance.
     #    (Only where it passes over: elsewhere its contact is 0.)
     contact, off, o_taps, q, o_q, wet, dry = _contact_catch_wet_dry(
-        st, part, wet, dry, K, F, taps, cv, aux, col_fill, load
+        st, part, wet, dry, K, F, taps, cv, aux, pend, col_fill, load
     )
     # A moving brush can also lay what the heel has just squeezed into
     # the belly, even if the tips were empty (see _feed_tips).
@@ -3466,7 +3992,9 @@ def brush_step_on(
         lift_gain = OWN_LIFT * K.pickup * 1.2 * (0.05 + 1.9 * min(p, 1.0))
         laying = (col_thick, col_glob, lift_gain)
         d = _lay_on(aux, F, st.win, part, K, taps, laying, q, f_dep, f_pick, ploughing)
-        d_off = _lay_beyond(cv, aux, F, st.win, off, K, o_taps, laying, o_q, ploughing)
+        d_off = _lay_beyond(
+            cv, aux, pend, F, st.win, off, K, o_taps, laying, o_q, ploughing
+        )
         if ploughing[1]:
             # ploughing, it lays its paint more into the grooves it cuts
             _into_grooves(d, d_off, st.win, part, off, K, ploughing)
@@ -3479,6 +4007,8 @@ def brush_step_on(
         if K.is_dab:
             share_by_reach(tip, taps, d, extra, K.ring)
         ch, cw, wy0, wx0 = part.ch, part.cw, part.wy0, part.wx0
+        at_end = not K.is_dab and K.end_k > 0 and (st.motion.first or st.motion.last)
+        transfer = (before, col_vol, st.hold.Wn, st.motion.ds)
         lay_off(
             cv,
             pend,
@@ -3495,7 +4025,7 @@ def brush_step_on(
             brush,
             extra,
             np.zeros((0, 0), np.float32),
-            (col_glob, K.is_dab, (before, col_vol, st.hold.Wn, st.motion.ds)),
+            (col_glob, K.is_dab, transfer, at_end),
         )
     overflow(tip, belly, capacity)
 
@@ -3503,20 +4033,19 @@ def brush_step_on(
     # other; ploughing, the old paint between the clumps folds over the new
     if ploughing[1]:
         m = _fold_fractions(K, p, contact, f_mix, st, part, ploughing, pend)
-        stir(cv, part.cy0, part.cx0, m)
+        stir(cv, part.cy0, part.cx0, m, pend)
     else:
-        stir(cv, part.cy0, part.cx0, _stir_fraction(K, p, contact, f_mix))
+        stir(cv, part.cy0, part.cx0, _stir_fraction(K, p, contact, f_mix), pend)
     return wet, dry
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _drag_fraction(cv, br, F, st, part, K, f_drag):
+def _drag_fraction(cv, pend, br, F, st, part, K, f_drag):
     """The share of each pixel's wet paint the brush drags along in a step
     (over the ``part`` of its window it passes over), on a surface that lets
     it drag ``f_drag``. A loaded brush glides on the paint it has just laid;
     one running dry has nothing to glide on and smears it on ahead (a
     dry-brush tail)."""
-    ids = cv.top_id
     tip, belly = br.tip, br.belly
     f = np.empty((part.ch, part.cw))
     coef = K.drag * f_drag * (0.5 + st.hold.p)
@@ -3536,8 +4065,20 @@ def _drag_fraction(cv, br, F, st, part, K, f_drag):
                 * clip(F[F_OVERLAP, wy, wx] / st.motion.ds, 0.0, 1.0),
                 1.0,
             )
-            if ids[part.cy0 + y, part.cx0 + x] == K.stroke_id:
+            Y, X = part.cy0 + y, part.cx0 + x
+            own = _overtaken(pend, Y, X)
+            if cv.top_id[Y, X] == K.stroke_id:
+                own = np.float32(1.0)
+            if own == 1.0:
                 f[y, x] *= own_drag
+            else:
+                # On the part still exposed the brush starts gliding
+                # on its own paint as it lays it. Average the drag
+                # before and after this share of the sweep.
+                if K.deposits and not K.is_dab:
+                    contact = min(F[F_EXPO, wy, wx], 1.0)
+                    own += (1.0 - own) * 0.5 * contact
+                f[y, x] *= 1.0 - own * (1.0 - own_drag)
     return f
 
 
@@ -3731,14 +4272,15 @@ def _plough(cv, aux, pend, br, F, st, K, thick, ridges, ploughing):
     gap = _gap(p, K.stiffness)
     hb = max(1.25 * thick, gap)
     digging = K.dig > 0
-    vmax = 0.0
-    for y in range(win.ch):
-        for x in range(win.cw):
-            Y, X = win.cy0 + y, win.cx0 + x
-            vmax = max(vmax, top[Y, X, IV] + und[Y, X, IV])
-    if not (digging or ploughs or vmax > (1.0 - 0.4 * K.streaks) * hb):
-        return
-    tv, wet_h, excess, emax = _excess(cv, aux, F, st, K, (hb, gap), ploughing)
+    if not (digging or ploughs):
+        vmax = 0.0
+        for y in range(win.ch):
+            for x in range(win.cw):
+                Y, X = win.cy0 + y, win.cx0 + x
+                vmax = max(vmax, _wet_height(top, und, pend, Y, X))
+        if not vmax > (1.0 - 0.4 * K.streaks) * hb:
+            return
+    tv, wet_h, excess, emax = _excess(cv, aux, pend, F, st, K, (hb, gap), ploughing)
     if not emax > 1e-3:
         return
     share_pick = 0.5 * min(K.pickup, 1.0)
@@ -3982,16 +4524,16 @@ def _to_sides(ridges, moved, lat, to_side, more):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _excess(cv, aux, F, st, K, levels, ploughing):
+def _excess(cv, aux, pend, F, st, K, levels, ploughing):
     """How much of the earlier strokes' wet paint at each pixel of the step's
     window on the canvas stands above the bristles and is shifted as they
     pass (``levels``: (how high they ride on the paint they carry, the gap
     they leave pressed through it), see _riding and _ploughing, as far as
     they plough there, ``ploughing``: see _ploughs); or, digging, the share
-    of it a point cuts through. Returns (the volume of the top layer there,
+    of it a point cuts through. Returns (the exposed volume of the top there,
     of all the wet paint, the excess, the most of it)."""
     win = st.win
-    top, und, ids = cv.top, cv.und, cv.top_id
+    top, und = cv.top, cv.und
     floor = aux.floor
     hb, gap = levels
     plough, ploughs, lane = ploughing
@@ -4012,7 +4554,8 @@ def _excess(cv, aux, F, st, K, levels, ploughing):
         for x in range(cw):
             Y, X = cy0 + y, cx0 + x
             # (heights summed in single precision, like the paint itself)
-            t = top[Y, X, IV] if ids[Y, X] != K.stroke_id else np.float32(0.0)
+            own = _protected(cv, pend, Y, X, K.stroke_id)
+            t = (np.float32(1.0) - own) * top[Y, X, IV]
             tv[y, x] = t
             wet_h[y, x] = t + und[Y, X, IV]
             e = F[F_EXPO, wy0 + y, wx0 + x]
@@ -4084,7 +4627,9 @@ def _onto_brush(br, moved, wet_h, F, st, K, share_pick):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _contact_catch_wet_dry(st, part, wet, dry, K, F, taps, cv, aux, col_fill, load):
+def _contact_catch_wet_dry(
+    st, part, wet, dry, K, F, taps, cv, aux, pend, col_fill, load
+):
     """How the brush touches the paint in a step (it lays nothing): its
     contact at each pixel it passes over (see _contact); the pixels off the
     canvas it passes over and the bristle taps there; how much of what its
@@ -4094,14 +4639,14 @@ def _contact_catch_wet_dry(st, part, wet, dry, K, F, taps, cv, aux, col_fill, lo
     and whether the brush has run dry (see _runs_dry; ``dry`` before).
     Returns (contact, off, o_taps, q, o_q, wet, dry)."""
     top = cv.top
-    contact, wet_contact, sums = _contact(cv, F, part)
+    contact, wet_contact, sums = _contact(cv, pend, F, part)
     # Where the brush sticks out past the edge of the canvas, it goes on as if
     # the canvas went on as it is at its edge (see off_canvas): those bristles
     # use up the paint they would lay there, and count in how the brush as a
     # whole is doing, as they would on a larger canvas. (Taking that paint
     # from all the bristles alike emptied the ones on the canvas early.)
     off = off_canvas(st, F, top.shape[0], top.shape[1])
-    o_contact, o_wet, o_u, sums = _contact_off(cv, F, off, sums)
+    o_contact, o_wet, o_u, sums = _contact_off(cv, pend, F, off, sums)
     sum_contact, sum_wet = sums
     o_taps = bristle_taps(o_u, st.hold.span, st.hold.nsub, K.ring, st.hold.rho)
     norm = max(sum_contact, 1e-12)
@@ -4127,12 +4672,12 @@ def _contact_catch_wet_dry(st, part, wet, dry, K, F, taps, cv, aux, col_fill, lo
     q_norm = max(sum_q / norm, 0.2)
     q /= q_norm
     o_q /= q_norm
-    dry = _runs_dry(cv, part, K, off, contact, o_contact, norm, sum_all, dry)
+    dry = _runs_dry(cv, pend, part, K, off, contact, o_contact, norm, sum_all, dry)
     return contact, off, o_taps, q, o_q, wet, dry
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _contact(cv, F, part):
+def _contact(cv, pend, F, part):
     """How the brush touches each pixel of the ``part`` of its window it
     passes over: its contact (exposure along the streaks), and how wet the
     paint there is, 0 to 1; and (the sum of the contact, of contact times
@@ -4153,7 +4698,7 @@ def _contact(cv, F, part):
         for x in range(cw):
             Y, X = cy0 + y, cx0 + x
             ct = F[F_EXPO, wy0 + y, wx0 + x] * F[F_STREAK, wy0 + y, wx0 + x]
-            wc = smoothstep(WET_MIN, 0.35, top[Y, X, IV] + und[Y, X, IV])
+            wc = smoothstep(WET_MIN, 0.35, _wet_height(top, und, pend, Y, X))
             contact[y, x] = ct
             wet_contact[y, x] = wc
             sum_contact += ct
@@ -4162,7 +4707,7 @@ def _contact(cv, F, part):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _contact_off(cv, F, off, sums):
+def _contact_off(cv, pend, F, off, sums):
     """:func:`_contact` at the pixels ``off`` the canvas (see off_canvas),
     added to its ``sums``; and the brush's position across its bristles there
     (as a row of pixels). (The sums carry on from the canvas's, in the same
@@ -4176,7 +4721,7 @@ def _contact_off(cv, F, off, sums):
     for i in range(no):
         wy, wx, Y, X = off[i, 0], off[i, 1], off[i, 2], off[i, 3]
         ct = F[F_EXPO, wy, wx] * F[F_STREAK, wy, wx]
-        wc = smoothstep(WET_MIN, 0.35, top[Y, X, IV] + und[Y, X, IV])
+        wc = smoothstep(WET_MIN, 0.35, _wet_height(top, und, pend, Y, X))
         o_contact[i] = ct
         o_wet[i] = wc
         o_u[0, i] = F[F_U, wy, wx]
@@ -4269,7 +4814,7 @@ def _within_reach(q, contact, pt, at):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _runs_dry(cv, part, K, off, contact, o_contact, norm, sum_all, was_dry):
+def _runs_dry(cv, pend, part, K, off, contact, o_contact, norm, sum_all, was_dry):
     """Whether the brush has run dry after this step: once the paint it
     offers effectively catches nowhere (``sum_all`` of its whole ``norm``
     contact). A brush that has run dry only comes back to life by dragging
@@ -4279,20 +4824,20 @@ def _runs_dry(cv, part, K, off, contact, o_contact, norm, sum_all, was_dry):
     s = 0.0
     for y in range(part.ch):
         for x in range(part.cw):
-            other = _earlier_wet(cv, part.cy0 + y, part.cx0 + x, K.stroke_id)
+            other = _earlier_wet(cv, pend, part.cy0 + y, part.cx0 + x, K.stroke_id)
             s += contact[y, x] * smoothstep(WET_MIN, 0.35, other)
     for i in range(off.shape[0]):
-        other = _earlier_wet(cv, off[i, 2], off[i, 3], K.stroke_id)
+        other = _earlier_wet(cv, pend, off[i, 2], off[i, 3], K.stroke_id)
         s += o_contact[i] * smoothstep(WET_MIN, 0.35, other)
     return s / norm < 0.12
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _earlier_wet(cv, Y, X, stroke_id):
+def _earlier_wet(cv, pend, Y, X, stroke_id):
     """The volume of wet paint at pixel (Y, X) from strokes before
     ``stroke_id``."""
-    top, und, ids = cv.top, cv.und, cv.top_id
-    return und[Y, X, IV] + (top[Y, X, IV] if ids[Y, X] != stroke_id else 0.0)
+    exposed = np.float32(1.0) - _protected(cv, pend, Y, X, stroke_id)
+    return cv.und[Y, X, IV] + np.float64(exposed * cv.top[Y, X, IV])
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -4350,7 +4895,7 @@ def _lay_on(aux, F, win, part, K, taps, laying, q, f_dep, f_pick, ploughing):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _lay_beyond(cv, aux, F, win, off, K, o_taps, laying, o_q, ploughing):
+def _lay_beyond(cv, aux, pend, F, win, off, K, o_taps, laying, o_q, ploughing):
     """:func:`_lay_on` at each of the pixels ``off`` the canvas the brush
     passes over, as on the canvas at its edge."""
     col_thick, col_glob, lift_gain = laying
@@ -4365,7 +4910,7 @@ def _lay_beyond(cv, aux, F, win, off, K, o_taps, laying, o_q, ploughing):
     o_glob = at_pixels(o_taps, col_glob, 1, no)
     for i in range(no):
         wy, wx, Y, X = off[i, 0], off[i, 1], off[i, 2], off[i, 3]
-        fp, fd = surface_at(cv, aux, Y, X, K)
+        fp, fd = surface_at(cv, aux, pend, Y, X, K)
         d_off[i] = lay_amount(
             F,
             wy,

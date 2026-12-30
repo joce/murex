@@ -789,12 +789,13 @@ def test_a_ridge_s_cover_reaches_its_paint_by_the_footprint_s_width(w, angle):
 
 
 def test_a_clean_wide_brush_picks_up_and_leaves_the_rest_under_it():
-    """A clean 120 px flat dragged hard down the bed picks up at least as much
-    as when it threw what it couldn't get out of the way aside (21 000
-    units now, 16 000 before; 14 600 when the brush's share was taken only
-    of what it shifted): it meets again what stays under it. Under its
-    middle the bed stays in the lower layer, 2.3 units of it (1.0
-    before)."""
+    """A clean 120 px flat dragged hard down the bed meets again what
+    stays under it. It takes up 18,290 units with pickup by exposure
+    (#96), about 21,000 before that and 16,000 when it threw everything
+    it couldn't get out of the way aside. Taking the brush's share only
+    from what it shifted gave it 14,600. Under its middle 2.39 units of
+    the bed stay in the lower layer, up from 1.0 when it pushed the
+    paint aside."""
     c = _canvas(400, True)
     brush = Brush(brushes.FLAT_HOG.sized(120))
     c.stroke([(200, Y0), (200, Y1)], None, brush=brush, pressure=0.9, seed=1)

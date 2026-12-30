@@ -623,13 +623,16 @@ def _pending(y0, y1, x0, x1):
     paint becomes the new top. Pixels only ever grazed by the brush's
     feathered edge are settled when the stroke ends: the old top keeps its
     place, the share the faint new film would bury goes under, and the new
-    paint stirs into the rest. It also keeps how far the wet paint the brush
-    meets at each pixel can be ploughed (see _engine._meet), and how far the
-    old paint there folds up over the new when the stroke has passed (see
+    paint stirs into the rest. The brush may push paint there ahead of
+    it. That pile waits with the new paint, but only paint the brush lays
+    itself counts toward a covering film. Where the two meet, the box
+    keeps the share already protected by the fresh paint. It also records how far
+    the wet paint met at each pixel can be ploughed (see _engine._meet),
+    and how far it folds up over the new when the stroke has passed (see
     _engine.fold_pending). Returns an
     :class:`_engine.Pending`, as :func:`_engine.deposit` takes it."""
     h, w = y1 - y0, x1 - x0
-    where = [0] * 14
+    where = [0] * 15
     where[eng.PEND_ON] = 1
     where[eng.PEND_Y0], where[eng.PEND_X0] = y0, x0
     where[eng.PEND_H], where[eng.PEND_W] = h, w
@@ -641,6 +644,14 @@ def _pending(y0, y1, x0, x1):
     where[eng.PEND_FOLD_COL0], where[eng.PEND_FOLD_COL1] = w, 0
     return eng.Pending(
         paint=np.zeros((h, w, PACKED), np.float32),
+        pile=np.zeros((h, w), np.float32),
+        film=np.zeros((h, w), np.float32),
+        ridge=np.zeros((h, w), np.float32),
+        protected=np.zeros((h, w), np.float32),
+        pressed=np.zeros((h, w), np.float32),
+        contrast=np.zeros((h, w), np.float32),
+        coated=np.zeros((h, w), np.float32),
+        shared=np.zeros((h, w), np.float32),
         cover=np.zeros((h, w), np.float32),
         reach=np.zeros((h, w), np.float32),
         held=np.zeros((h, w), bool),
@@ -655,10 +666,18 @@ def _pending(y0, y1, x0, x1):
 # does not compile a write to a read-only array.)
 _NO_PENDING = eng.Pending(
     paint=np.zeros((1, 1, PACKED), np.float32),
+    pile=np.zeros((1, 1), np.float32),
+    film=np.zeros((1, 1), np.float32),
+    ridge=np.zeros((1, 1), np.float32),
+    protected=np.zeros((1, 1), np.float32),
+    pressed=np.zeros((1, 1), np.float32),
+    contrast=np.zeros((1, 1), np.float32),
+    coated=np.zeros((1, 1), np.float32),
+    shared=np.zeros((1, 1), np.float32),
     cover=np.zeros((1, 1), np.float32),
     reach=np.zeros((1, 1), np.float32),
     held=np.zeros((1, 1), bool),
-    where=np.zeros(14, np.int64),
+    where=np.zeros(15, np.int64),
     met=np.full((1, 1), -1.0, np.float32),
     folds=np.zeros((1, 1), np.float32),
 )
@@ -668,9 +687,9 @@ class _Own(NamedTuple):
     """A stroke's path cut into its own steps (a quarter of its width,
     _OWN_STEP px at most), whatever steps it is painted in: the distance
     along it (px) at each of those points, and the tool's width (px) and
-    pressure there. And the length of the path itself (px), which the way
-    along its points comes up to at no cut (cut finer, a path is a little
-    longer where it bends).
+    pressure there. And the length of the path itself (px). The chords
+    through the samples come up a little short around bends. Rounding a
+    brush's points to the grid can also put them just over that length.
 
     What must not depend on how a stroke is cut is worked out from this: how
     many random numbers its textures draw and what they cover (see
@@ -905,7 +924,7 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         finer = _comb_points(points, cut[1])
         if finer is not None:
             cut = sample(*finer)
-    pts, widths, pressure, angles, rolls, arc, is_dab = cut
+    pts, widths, pressure, angles, rolls, arc, is_dab, _ = cut
     return _Samples(
         pts,
         widths,
@@ -915,12 +934,15 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         w_typ,
         is_dab,
         arc,
-        # (a dab's path has no length: its two points lie a little apart)
+        # A dab's path has no length, but its two points lie a little
+        # apart. For a moving brush use the unrounded length. Counting
+        # steps from the grid can add a draw to the wobble and change
+        # every texture drawn after it.
         _Own(
             own[5],
             own[1],
             own[2],
-            max(float(path.length), float(own[5][-1])),
+            max(float(path.length), own[7]),
             own_step,
             own[0],
         ),
@@ -931,7 +953,8 @@ def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
     """The sampled points of a stroke, and the width, pressure, angle and
     roll at each, as its steps take them. Set a moving tool or a knife
     on the path grid, and turn a dab's single point into two. Also return
-    the distance along them (px) at each, and whether it is a dab."""
+    the distance along them (px) at each, whether it is a dab, and the
+    length used to size the textures."""
     is_dab = len(pts) == 1
     # a dab: press the brush down with a tiny movement (small next to its narrow
     # side)
@@ -942,14 +965,18 @@ def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
         pressure = np.repeat(pressure, 2)
         angles = np.repeat(angles, 2)
         rolls = np.repeat(rolls, 2)
-    # A moving brush can lay a full mark in one grid spacing or less.
-    # Rounding can erase the step (even two ties a full spacing apart
-    # can round to the same point) or change its direction (see _segment).
-    if bt.rigid or (
-        not is_dab and np.all(np.any(np.abs(np.diff(pts, axis=0)) > _PATH_GRID, axis=1))
-    ):
+    if bt.rigid:
         pts = _on_grid(pts)
-    return pts, widths, pressure, angles, rolls, _arc_length(pts), is_dab
+    arc = _arc_length(pts)
+    length = float(arc[-1])
+    # A tiny pull can still leave a full brush mark. Rounding can erase
+    # the step or turn the footprint through 45 degrees. At a quarter
+    # pixel and up the grid changes its heading by at most 6e-6 radians.
+    if not (bt.rigid or is_dab) and np.all(np.diff(arc) >= 0.25):
+        # Round the offsets as for the comb (see _comb_at).
+        pts = _on_grid(pts[0]) + _on_grid(pts - pts[0])
+        arc = _arc_length(pts)
+    return pts, widths, pressure, angles, rolls, arc, is_dab, length
 
 
 class _Textures(NamedTuple):
@@ -1828,6 +1855,11 @@ class _Run:
         its edge, its ridges reaching ``ridges`` px past the mark (by default
         as far as they may: its room)."""
         out = self.room if ridges is None else ridges
+        # A brush can push paint a full step beyond its footprint (see
+        # _engine.place). Allow room for it, including on a stage past
+        # the canvas edge. What actually settles is usually less.
+        if ridges is None and not self.bt.rigid and not self.is_dab:
+            out = max(out, self.longest_step)
         pad = self.r_max * self.reach + out + 2.0
         y0, y1, x0, x1 = self.path_box
         return (
@@ -1848,9 +1880,26 @@ class _Run:
     def settles_over(self):
         """(y0, y1, x0, x1): all the paint settles over after the stroke
         (see :meth:`settle`), on the canvas or past its edge: as far as the
-        stroke's ridges reached."""
-        reach = float(self.pend.where[eng.PEND_REACH])
-        return self._reach(max(self.margin, min(reach, self.room)))
+        stroke's ridges reached, and out to any paint pushed ahead."""
+        where = self.pend.where
+        reach = float(where[eng.PEND_REACH])
+        box = self._reach(max(self.margin, min(reach, self.room)))
+        if self._pend_at is None or self.is_dab:
+            return box
+        # The pile can pass the side ridges. Allow the same two pixels
+        # around it as around the ridges. Settling the entire room for it
+        # also levelled untouched paint to the sides of long steps.
+        r0, r1, c0, c1 = (int(where[k]) for k in _HELD)
+        if r0 >= r1:
+            return box
+        py, px = self._pend_at
+        y0, y1, x0, x1 = box
+        return (
+            min(y0, py + r0 - 2),
+            max(y1, py + r1 + 2),
+            min(x0, px + c0 - 2),
+            max(x1, px + c1 + 2),
+        )
 
     def settle(self, on: _Canvas | None = None, part=None, thick=None):
         """The paint settles: fluid paint levels out, sheer edges of thick paint
