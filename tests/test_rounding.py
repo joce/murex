@@ -127,7 +127,8 @@ def test_rounding_the_scale_keeps_the_tooth_and_the_draws_after_it(paper):
         return tooth, rng.random()
 
     tooth, following = draw(4.0)
+    tolerance = float(np.finfo(np.float32).eps)
     for scale in _nudged(4.0):
         other, after = draw(scale)
         assert after == following
-        np.testing.assert_allclose(other, tooth, rtol=0, atol=np.finfo(np.float32).eps)
+        np.testing.assert_allclose(other, tooth, rtol=0, atol=tolerance)
