@@ -13,7 +13,7 @@ def _smooth(t):
 
 def value_noise_2d(h: int, w: int, cell: float, rng: np.random.Generator) -> np.ndarray:
     """Smooth value noise in [0, 1] with features about ``cell`` pixels wide."""
-    gh, gw = int(h / cell) + 3, int(w / cell) + 3
+    gh, gw = whole_floor(h / cell) + 3, whole_floor(w / cell) + 3
     grid = rng.random((gh, gw))
     y = np.arange(h) / cell
     x = np.arange(w) / cell
@@ -87,7 +87,7 @@ def lattice_noise(U, V, rng: np.random.Generator) -> np.ndarray:
     """Smooth value noise evaluated at arbitrary lattice coordinates (U, V)."""
     U = U - U.min()
     V = V - V.min()
-    grid = rng.random((int(U.max()) + 3, int(V.max()) + 3))
+    grid = rng.random((whole_floor(U.max()) + 3, whole_floor(V.max()) + 3))
     iu, iv = U.astype(int), V.astype(int)
     fu, fv = _smooth(U - iu), _smooth(V - iv)
     g00, g01 = grid[iu, iv], grid[iu, iv + 1]
@@ -133,7 +133,7 @@ def woven(h, w, period, rng, irregularity=0.3, twill=False) -> np.ndarray:
     gx, gy = x / period, y / period
     i, j = np.floor(gx), np.floor(gy)
     fx, fy = gx - i, gy - j
-    nx, ny = int(w / period) + 8, int(h / period) + 8
+    nx, ny = whole_floor(w / period) + 8, whole_floor(h / period) + 8
     # thread-to-thread thickness
     warp_t = 1.0 + 0.7 * irregularity * (rng.random(nx) - 0.5) * 2
     weft_t = 1.0 + 0.7 * irregularity * (rng.random(ny) - 0.5) * 2
