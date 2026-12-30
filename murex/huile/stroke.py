@@ -721,6 +721,7 @@ class _Samples(NamedTuple):
     is_dab: bool  # a single point, pressed down with a tiny movement
     arc: np.ndarray  # the distance along the path (px) at each point
     own: _Own  # the stroke in its own steps
+    axis: np.ndarray | None  # brush samples before rounding to the grid
 
 
 def _circular(bt: BrushType) -> bool:
@@ -949,6 +950,7 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
             own_step,
             own[0],
         ),
+        points[0] if not (bt.rigid or is_dab) and pts is not points[0] else None,
     )
 
 
@@ -1090,6 +1092,7 @@ class _Segment(NamedTuple):
     first: bool  # the tool is set down in it
     last: bool  # the tool is lifted off in it
     arc: float  # how far along the stroke it ends (px)
+    axis: tuple[float, float, float, float] | None
 
 
 def _sides(phi: float) -> tuple[float, float]:
@@ -1419,6 +1422,7 @@ class _Run:
         # points: on the stroke's own canvas, and on what it is painted on,
         # see paint_on)
         self._path = self._pts = [(float(x), float(y)) for x, y in pts]
+        self._axis = None if smp.axis is None else smp.axis.tolist()
         self._pressure, self._angles, self._rolls = (
             smp.pressure.tolist(),
             smp.angles.tolist(),
@@ -1581,10 +1585,26 @@ class _Run:
         ang = 0.5 * (angles[i] + angles[i - 1])
         phi = ang if self.eff["follow_path"] else ang + math.atan2(tx, -ty)
         side, phi = _sides(phi)
+        axis = None
+        if self._axis is not None:
+            # The grid stabilises the geometry, but rounding can put a
+            # centred pixel either side of the axis or turn an edge-on
+            # brush past 90 degrees. Keep the original line for these
+            # decisions, translated to the stage the step is painted on.
+            (u, v), (x, y) = self._axis[i - 1], self._axis[i]
+            dx, dy = x - u, y - v
+            length = math.hypot(dx, dy)
+            axis = (x - self.at[1], y - self.at[0], dx / length, dy / length)
+            # A step's displacement changes by at most a grid diagonal,
+            # turning it through less than two grid spacings over ds.
+            if not self.eff["follow_path"] and (
+                abs(phi) >= math.pi / 2 - eng.ROUND_ANGLE - 2 * _PATH_GRID / ds
+            ):
+                side, phi = _sides(ang + math.atan2(dx, -dy))
         first, last = i == 1, i == len(pts) - 1
         return _Segment(
             i, ax, ay, cx, cy, tx, ty, ds, p, r0, r1, r, 2.0 * r, phi, side,
-            first, last, self._arc[i],
+            first, last, self._arc[i], axis,
         )  # fmt: skip
 
     def _parts(self, seg: _Segment) -> tuple[_Segment, ...]:
@@ -1732,6 +1752,7 @@ class _Run:
                 ds=seg.ds,
                 arc_i=seg.arc,
                 lip=self._lip[i],
+                axis=seg.axis or (seg.cx, seg.cy, seg.tx, seg.ty),
             ),
             hold=eng.Hold(
                 p=p,

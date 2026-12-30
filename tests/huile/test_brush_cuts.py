@@ -1331,6 +1331,61 @@ def test_a_short_pull_keeps_its_mark_and_direction(tool):
     np.testing.assert_allclose(a, b, atol=1e-5)
 
 
+@pytest.mark.parametrize("cap", [8.0, 1.0])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_split_load_stays_on_the_same_sides_edge_on(monkeypatch, cap, reverse):
+    """Along a 30 degree line a fixed -30 degree flat is edge on.
+    Rounding the steps swapped the two colours several times. A real
+    turn through the same tiny angle must still swap the sides."""
+    monkeypatch.setattr(stm, "_MAX_STEP", cap)
+    ends = [(16.0, 16.0), (16.0 + 12 * math.sqrt(3), 28.0)]
+    path = Polyline(ends[::-1] if reverse else ends)
+
+    def pull(follow, angle):
+        c = Canvas(60, 48, texture=0, seed=7)
+        b = Brush(brushes.FLAT_HOG.sized(12).with_(blending=0))
+        b.load(BLUE, 5, across="left")
+        b.load(WHITE, 5, across="right")
+        c.stroke(path, brush=b, pressure=0.5, seed=3, angle=angle, follow_path=follow)
+        return c.top, c.und, b.tip, b.reservoir, b.heel
+
+    edge = -90.0 if reverse else 90.0
+    for offset in (0.0, math.degrees(1e-7), -math.degrees(1e-7)):
+        relative = pull(True, edge + offset)
+        fixed = pull(False, -30.0 + offset)
+        for a, b in zip(relative, fixed, strict=True):
+            np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_flat_shares_paint_centred_on_its_axis(reverse):
+    """A stroke of slope 1/3 passes through the middle of a wet spot.
+    Moving both ends along the line used to shift the paint to one
+    side. Only moving the line across the spot should do that."""
+    ground = Canvas(42, 34, texture=0, seed=7)
+    for _ in range(6):
+        ground.stroke(
+            [(19.5, 16.5)],
+            BLUE.with_body(1),
+            brush=brushes.ROUND.sized(1),
+            amount=3,
+            pressure=0.75,
+            seed=7,
+        )
+
+    def pull(along=0.0, across=0.0):
+        c = ground.copy()
+        ends = [(x + 3 * along, y + along + across) for x, y in [(12, 14), (27, 19)]]
+        path = Polyline(ends[::-1] if reverse else ends)
+        c.stroke(path, brush=Brush(brushes.FLAT_HOG.sized(12)), pressure=0.9, seed=3)
+        return c.wet_thickness
+
+    middle = pull()
+    np.testing.assert_allclose(pull(along=0.47 * stm._PATH_GRID), middle, atol=1e-6)
+    for offset in (-1e-7, 1e-7):
+        assert np.abs(pull(across=offset) - middle).sum() > 0.01
+
+
 def test_rounding_a_brush_path_cannot_redraw_its_textures(monkeypatch):
     """A 10 px line at 8 degrees takes twenty half-pixel steps. Rounding
     the points could lengthen it by a millionth of a pixel, enough to

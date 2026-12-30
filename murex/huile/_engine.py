@@ -461,10 +461,24 @@ Window = namedtuple(
 #: How the tool moves in a step: step ``i`` of the stroke (the ``first`` or
 #: ``last``, or one that sets it down, ``touchdown``), to (cx, cy) along
 #: (tx, ty) over ``ds`` px, ending ``arc_i`` px along the stroke, where the
-#: lips squeezed out along it swell by ``lip``.
+#: lips squeezed out along it swell by ``lip``. The axis gives the centre
+#: and direction before a moving brush's step is put on the path grid.
 Motion = namedtuple(
     "Motion",
-    ["i", "first", "last", "touchdown", "cx", "cy", "tx", "ty", "ds", "arc_i", "lip"],
+    [
+        "i",
+        "first",
+        "last",
+        "touchdown",
+        "cx",
+        "cy",
+        "tx",
+        "ty",
+        "ds",
+        "arc_i",
+        "lip",
+        "axis",
+    ],
 )
 
 #: How the tool is held in a step.
@@ -2610,6 +2624,13 @@ def take_tips(tip, taps, d):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
+def _across_axis(axis, x, y):
+    """Signed distance of pixel (x, y) from the axis for right_share."""
+    cx, cy, tx, ty = axis
+    return -(x + 0.5 - cx) * ty + (y + 0.5 - cy) * tx
+
+
+@njit(cache=True, error_model="numpy", inline="always")
 def right_share(lat):
     """The share of what a pixel ``lat`` px across a step sends to the side
     of the step's right (the rest goes to its left): all of it right of the
@@ -3162,14 +3183,11 @@ def squeeze_out(br, K, st, col_vol, col_load, hold, ridges, col_u):
     # bead all round where it landed. What it squeezes out as any step does
     # goes to its sides along the way it moves in this step, as at the steps
     # after it: its side ridges start where it was set down and join the
-    # bead (as what it ploughs aside does, see _into_bead). (They used to
-    # start a step late: hard flats pressed at 0.9 and loaded 45 w / 36 had
-    # their side crest fall just past the bead to 0.79, 0.55 and 0.56 of its
-    # height further on at 36, 70 and 120 px on bare canvas, now 1.05, 1.02
-    # and 0.99; down 5 units of wet blue to 0.17, 0.34 and 0.46, now 0.84,
-    # 0.99 and 1.02; 30 strokes each.) A knife's and a dab's all go into the
-    # rim round them, as before: a dab doesn't move, and a knife lays no
-    # bead (its rim is the slab's edge all round).
+    # bead (as what it ploughs aside does, see _into_bead). Starting the
+    # ridges a step late left a notch at each corner (see the measured
+    # crest heights in test_wide.py). A knife's and a dab's all go into
+    # the rim round them. A dab doesn't move and a knife lays no bead
+    # (its rim is the slab's edge all round).
     aside = 1.0
     if st.motion.touchdown:
         set_down = 0.03 * (0.3 + p)
@@ -3296,7 +3314,9 @@ def lay_ridges_off(cv, pend, br, K, st, ridges, grid, c_tab, h_tab, hair, lose_o
             for y in range(e_lat.shape[0]):
                 for x in range(e_lat.shape[1]):
                     lat = e_lat[y, x]
-                    r = right_share(lat)
+                    r = right_share(
+                        _across_axis(st.motion.axis, win[1] + x, win[0] + y)
+                    )
                     part = r if k == 1 else 1.0 - r
                     if part > 0.0:
                         t, g = _side_weight(
@@ -4309,12 +4329,19 @@ def _plough(cv, aux, pend, br, F, st, K, thick, ridges, ploughing):
         return
     share_pick = 0.5 * min(K.pickup, 1.0)
     wy0, wx0 = win.wy0, win.wx0
-    lat = np.ascontiguousarray(F[F_LAT, wy0 : wy0 + win.ch, wx0 : wx0 + win.cw])
+    # Split the displaced paint about the same axis as the ridges it
+    # ends up in. Keep the footprint's own distances for the depth the
+    # paint must travel under a wide brush.
+    lat = np.empty((win.ch, win.cw))
+    for y in range(win.ch):
+        for x in range(win.cw):
+            lat[y, x] = _across_axis(st.motion.axis, win.cx0 + x, win.cy0 + y)
     if _wide(K, st) and not digging:
         # paint deep under a wide brush that can't get out to its sides is
         # not shifted at all: it stays where it is (see _held_back)
         s_side = _side_shares(st, K, ploughing, share_pick)
-        picks = _held_back(excess, s_side, lat, st.hold.r * st.hold.lmax, share_pick)
+        across = F[F_LAT, wy0 : wy0 + win.ch, wx0 : wx0 + win.cw]
+        picks = _held_back(excess, s_side, across, st.hold.r * st.hold.lmax, share_pick)
         moved = take(top, und, win.cy0, win.cx0, excess, tv)
         _onto_brush_each(br, moved, wet_h, F, st, K, picks)
         if not st.motion.touchdown:
