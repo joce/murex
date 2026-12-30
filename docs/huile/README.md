@@ -882,7 +882,11 @@ the blade is filled up to the blade and everything above it is pushed away, so:
 * **Lifting off.** A knife lifted off thick paint pulls it up into torn ridges
   and peaks along its trailing edge (`lift`).
 * **Comb knives.** The teeth score grooves into wet paint and push it into
-  ridges between them (sgraffito).
+  ridges between them (sgraffito). Paint enters the front half of each
+  gap as the comb passes. A tooth can cut through a ridge that has just
+  formed. Where a stroke tapers, the comb takes shorter steps as the teeth
+  move sideways across those ridges. If the gaps together cover less than a
+  pixel, they take only that fraction of the paint. The rest stays on the comb.
 * **Edge lines.** For lines with the edge of the blade, use a blade with a tiny
   `aspect` (the blade held upright, only its edge touching) and dab it. For
   example, `canvas.stroke([(x, y)], paint, amount=80,
@@ -1088,9 +1092,11 @@ in patches a blade carries 13% less far.) Over dried
 paint with no wet paint on it thick enough to hold the blade up (0.05
 units), a knife's steps are 2 px at most: the blade follows the relief.
 Such a pull takes about two and a half times as long loaded or skimming,
-and up to 1.6 times clean. A comb is not a blade in this: what
-its teeth carry still depends on the cut, by a factor of 2.5 between a
-stroke's own steps and steps of half a pixel. The footprint is swept at its current angle and size (both can change
+and up to 1.6 times clean. In a slanting pull through wet paint, a clean
+or loaded comb carries the paint within a few percent of the same distance
+at all five step sizes.
+
+The footprint is swept at its current angle and size (both can change
 along the stroke), which is what makes a flat's square ends, its thin edge
 and its twisted ribbons.
 

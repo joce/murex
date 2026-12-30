@@ -5539,6 +5539,80 @@ def blade_excess(
 
 
 @njit(cache=True, error_model="numpy")
+def comb_gaps(st, K, F, active, above, grip):
+    """Follow the volume above the blade through the sweep of a comb.
+
+    A pixel at the edge of a tooth can take paint from a gap and give
+    it back in the same step. Keep what lands in each gap separate from
+    what stood there before the pass. Only the height changes here:
+    _knife._push_aside transfers the packed paint once for the step.
+    """
+    hold, ds = st.hold, st.motion.ds
+    ys, xs = active
+    n = len(ys)
+    rate = np.zeros(n)
+    falloff = np.empty(n)
+    for j in range(n):
+        y, x = ys[j] + st.win.wy0, xs[j] + st.win.wx0
+        # The same fraction as blade_excess, per pixel of travel.
+        overlap = F[F_OVERLAP, y, x]
+        if overlap > 0:
+            rate[j] = 4.0 * grip[j] * F[F_EXPO, y, x] / overlap
+        falloff[j] = F[F_AA, y, x]
+        if K.softness > 0:
+            r = radius_at(F[F_ALONG, y, x], ds, hold.r0, hold.r1, hold.r)
+            lr = 1.0 - F[F_EDGE, y, x] / (r * hold.lmax)
+            falloff[j], _ = _lateral_profile(
+                K, hold.p, lr, falloff[j], 1.0 + 4.0 * K.softness
+            )
+
+    # Resolve the gap's one-pixel trailing ramp at four points per pixel.
+    # Shorten just the first interval so the others stay put as a new
+    # one appears. A change in width can move every gap off the pixel
+    # centres, so sample the width as the comb travels (even when wide).
+    spacing = 0.25
+    parts = max(1, whole_ceil(ds / spacing))
+    fresh = np.zeros(n)
+    gap = np.empty(n)
+    held = 0.0
+    for i in range(parts - 1, -1, -1):
+        offset = i * spacing
+        dt = ds - offset if i == parts - 1 else spacing
+        r = radius_at(-offset - 0.5 * dt, ds, hold.r0, hold.r1, hold.r)
+        area, released = 0.0, 0.0
+        for j in range(n):
+            y, x = ys[j] + st.win.wy0, xs[j] + st.win.wx0
+            h = F[F_H, y, x]
+            a = F[F_REL, y, x] + offset
+            overlap = min(0.0, a + h) - max(-dt, a - h)
+            if overlap > 0 and rate[j] > 0:
+                share = -math.expm1(-rate[j] * overlap)
+                cut = share * max(above[j], 0.0)
+                recut = share * max(fresh[j] + min(above[j], 0.0), 0.0)
+                above[j] -= cut
+                fresh[j] -= recut
+                released += cut + recut
+            # A gap receives paint in its front half, at mid-interval.
+            a += 0.5 * dt
+            gap[j] = 0.0
+            if -1.0 < a < h + 1.0 and falloff[j] > 0:
+                u = F[F_LAT, y, x] / r * hold.uscale
+                _, between = _clumps(K, u, F[F_HAIR, y, x], falloff[j])
+                gap[j] = (
+                    between * smoothstep(-1.0, 0.0, a) * smoothstep(1.0, -1.0, a - h)
+                )
+                area += gap[j]
+        # The opening is measured in pixels. Together the gaps can take
+        # the whole cut once they cover one pixel. A smaller opening
+        # takes just its share of a pixel, so a gap about to close
+        # cannot concentrate the whole cut on its last sliver.
+        for j in range(n):
+            fresh[j] += released * (gap[j] / max(1.0, area))
+        held += released * max(0.0, 1.0 - area)
+    return fresh, held
+
+
+@njit(cache=True, error_model="numpy")
 def blade_folds(und, floor, sy0, sx0, level, mix, F, wy0, wx0):
     """How far the blade folds the two wet layers of each pixel of the window
     at (sy0, sx0) into each other (see _knife._fold_layers): ``mix`` (1 -

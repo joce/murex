@@ -222,7 +222,7 @@ def test_a_knife_pressed_harder_than_a_skim_has_no_roll(dark_ground, ground, pre
 @pytest.mark.parametrize(
     ("tool", "load", "was"),
     [
-        (brushes.KNIFE_COMB.sized(60), 3.0, (178.347, 2891.531)),
+        (brushes.KNIFE_COMB.sized(60), 3.0, (178.347, 2907.826)),
         (KNIFE, 0.0, (0.0, 3576.929)),
     ],
     ids=["comb", "clean blade"],
@@ -230,9 +230,10 @@ def test_a_knife_pressed_harder_than_a_skim_has_no_roll(dark_ground, ground, pre
 def test_a_comb_and_a_clean_blade_skim_as_they_did(dark_ground, tool, load, was):
     """A comb's teeth carry no roll, and a blade with no paint on it has no
     bead: at a skim's pressure they have none, and do what they do when
-    none is asked for, to the bit (the gate, as above); and they move the
-    paint they moved on origin/main (the wet paint added in all, and the
-    sum of what changed place by place, to a part in ten thousand)."""
+    none is asked for, to the bit (the gate, as above). Pin the wet paint
+    added in all and the sum of what changed place by place to a part in
+    ten thousand. Sweeping the gaps between the teeth (#98) changed the
+    latter for the comb from 2891.531 to 2907.826."""
     a, b = dark_ground(), dark_ground()
     laid, _, run = _skim(a, SKIM, load=load, knife=tool)
     assert run.roll is None
