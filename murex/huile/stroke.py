@@ -1636,9 +1636,9 @@ class _Run:
             # chord_table changes at each half-hundredth of a radian.
             # Use the exact tie within ROUND_ANGLE, including the last
             # places lost subtracting two interpolated offsets and
-            # folding the angle. Allow four ulps for each (two ends,
-            # two coordinates), converting lengths to radians, and at
-            # most one extra ROUND_ANGLE. Neither depends on position.
+            # folding the angle. Allow four units in the last place
+            # for each (two ends, two coordinates), converting lengths
+            # to radians. Cap the extra allowance at ROUND_ANGLE.
             tie = (math.floor(100 * table_phi) + 0.5) / 100
             if abs(table_phi - tie) <= 2.0 * eng.ROUND_ANGLE:
                 error = 4 * (
