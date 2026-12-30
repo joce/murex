@@ -1241,6 +1241,14 @@ def _travel(rel, h, ds):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
+def _lift_overlap(rel, h, half_aa, end_k):
+    """The part of the pass the footprint completes on lifting off."""
+    return (
+        end_k * smoothstep(h + half_aa, h - half_aa, rel) * clip(h + rel, 0.0, 2.0 * h)
+    )
+
+
+@njit(cache=True, error_model="numpy", inline="always")
 def _swept(st, K, rel, h, ds, half_aa):
     """How far (px) the footprint's chord through a pixel (``rel`` px past
     its centre, ``h`` its half-length) passes over it in this step of ``ds``
@@ -1255,11 +1263,7 @@ def _swept(st, K, rel, h, ds, half_aa):
             * clip(h - a0, 0.0, 2.0 * h)
         )
     if st.motion.last and K.end_k > 0:
-        overlap += (
-            K.end_k
-            * smoothstep(h + half_aa, h - half_aa, rel)
-            * clip(h + rel, 0.0, 2.0 * h)
-        )
+        overlap += _lift_overlap(rel, h, half_aa, K.end_k)
     swept = overlap / (2.0 * h)  # fraction of a full pass
     if K.is_dab:
         # pressed down once: one full pass at most (where the mark is short,
@@ -4426,7 +4430,12 @@ def _step_shares(st, K, ploughing, share_pick, first=None):
                 overlap = first[F_OVERLAP, wy, wx]
                 if overlap > 0.0:
                     rel, h = first[F_REL, wy, wx], first[F_H, wy, wx]
-                    down = 1.0 - _travel(rel, h, st.motion.ds) / overlap
+                    later = _travel(rel, h, st.motion.ds)
+                    # In a one-step pull the final footprint also adds
+                    # a share, even beyond the reach of the first.
+                    if st.motion.last and K.end_k > 0:
+                        later += _lift_overlap(rel, h, 0.5 * EDGE_PX, K.end_k)
+                    down = 1.0 - later / overlap
                     s *= 1.0 - plough[y, x] * st.hold.p * bite * down
             s_side[y, x] = s
     return s_side

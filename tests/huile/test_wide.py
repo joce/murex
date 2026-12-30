@@ -685,6 +685,46 @@ def _ploughed(w, touchdown, dab=False):
     return ridges.left[IV] + ridges.right[IV], ridges.ring[IV]
 
 
+@pytest.mark.parametrize("angle", [0.0, 90.0])
+def test_the_end_of_a_one_step_pull_does_not_feed_the_set_down_bead(angle):
+    """A short mark both starts and ends in the first step. Only the
+    footprint at its start can press paint into the set-down bead."""
+    c = Canvas(64, 60, seed=5, texture=0)
+    stroke = Stroke(
+        [(20.5, 30.5), (22.375, 30.5)],
+        brush=Brush(brushes.FLAT_HOG.sized(8)),
+        pressure=0.9,
+        angle=angle,
+        seed=13,
+    )
+    run = sm._Run.begin(c, stroke)
+    got = run.step(1)
+    assert got is not None
+    st, tables = got
+    assert st.motion.first and st.motion.last and not run.K.is_dab
+    F, _ = eng.footprint(st, run.K, run.tex, run.tex2, *tables)
+    win = st.win
+    cut = np.ones((win.ch, win.cw))
+    ploughing = cut, True, cut
+    moving = eng._step_shares(st, run.K, ploughing, 0.0)
+    first = eng._step_shares(st, run.K, ploughing, 0.0, F)
+    y, x = win.wy0, win.wx0
+    here = F[:, y : y + win.ch, x : x + win.cw]
+    start = here[eng.F_REL] + st.motion.ds
+    h, whole = here[eng.F_H], here[eng.F_OVERLAP]
+    end = (start >= h) & (whole > 0)
+    assert end.any()
+    np.testing.assert_array_equal(first[end], moving[end])
+    assert np.any(first < moving)
+    # On its edge the flat reaches some pixels both at set-down and at
+    # lift-off. Only the part of the chord behind the start feeds the bead.
+    t = np.clip(0.5 + (start + h) / eng.EDGE_PX, 0.0, 1.0)
+    down = run.K.end_k * t**2 * (3.0 - 2.0 * t) * np.clip(h - start, 0.0, 2.0 * h)
+    share = np.divide(down, whole, out=np.zeros_like(whole), where=whole > 0)
+    expected = moving * (1.0 - st.hold.p * eng._bite(run.K) * share)
+    np.testing.assert_allclose(first, expected, rtol=1e-12)
+
+
 def test_a_brush_set_down_ploughs_aside_as_any_step_does():
     """As a brush is set down on wet paint, it ploughs out to its sides as
     much as the same step under way would (a 36 px flat 238 units, a 120 px
