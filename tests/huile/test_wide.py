@@ -60,7 +60,7 @@ def _stroke(w, bed, bt=brushes.FLAT_HOG, seed=1):
     """A hard white stroke of ``bt`` sized ``w`` down the middle of a
     canvas (with a bed or bare): (canvas, wet volume before, its centre
     column, the totals of canvas and brush before and after)."""
-    key = (w, bed, bt.name, seed)
+    key = (w, bed, bt.name, seed, sm._MAX_STEP)
     if key not in _STROKES:
         width = 2 * w + 160
         x = width // 2
@@ -276,6 +276,15 @@ def test_a_brush_s_side_ridges_start_where_it_is_set_down(w, bed, least):
     them clear the bounds down the bed in none of 20 000 draws."""
     low, high = _notch(w, bed)
     assert low > least
+    assert high < 1.6
+
+
+def test_a_fine_cut_does_not_stack_the_first_steps_paint_at_the_corners(monkeypatch):
+    """The paint squeezed out by pressing straight down at set-down
+    does not all belong to the first pixel of travel."""
+    monkeypatch.setattr(sm, "_MAX_STEP", 1.0)
+    low, high = _notch(70, True)
+    assert low > 0.7
     assert high < 1.6
 
 
@@ -956,7 +965,7 @@ def test_the_slope_cover_is_not_run_for_a_brush_dragged_edge_on(
     between RAMP_FROM and EDGE_FREE), they are covered only in part:
     ``ramps`` blends from none to all."""
     calls = []
-    monkeypatch.setattr(eng, "cover_ramps", lambda *a: calls.append(a[-1]))
+    monkeypatch.setattr(eng, "cover_ramps", lambda *a: calls.append(a[5]))
     c = _canvas(400, False)
     c.stroke(
         [(200, 100), (200, 250)],

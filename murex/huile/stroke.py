@@ -475,8 +475,11 @@ def apply_stroke(canvas: _Canvas, stroke: Stroke) -> Brush:
     if edge.runs and run.pend.where[eng.PEND_ON]:
         # (the paint held back has settled: its room is given up before the
         # paint settles on pieces of the canvas and what lies past its edge,
-        # all but how far the stroke's ridges reached)
-        run.pend = _NO_PENDING._replace(where=run.pend.where.copy())
+        # all but how far the stroke's ridges reached and the share of
+        # the old paint that cannot soften with the stroke's)
+        run.pend = _NO_PENDING._replace(
+            where=run.pend.where.copy(), protected=run.pend.protected
+        )
     edge.settle(run)
     return run.brush
 
@@ -1928,6 +1931,9 @@ class _Run:
             )
         elif bx0 < bx1 and by0 < by1 and thick:
             _level(canvas, part)
+        sy, sx = self._pend_at or (0, 0)
+        if isinstance(on, _Stage):
+            sy, sx = sy - on.y0, sx - on.x0
         # (a brush with no paint of its own only moves the wet paint about)
         if bx0 < bx1 and by0 < by1 and not self.bt.rigid and self.lays_paint:
             eng.soften(
@@ -1941,15 +1947,18 @@ class _Run:
                 bx0,
                 bx1,
                 _SOFTEN_PASSES,
+                self.pend.protected,
+                sy,
+                sx,
             )
         if bx0 < bx1 and by0 < by1:
             eng.clear_negative(canvas.top, canvas.und, by0, by1, bx0, bx1)
             eng.fix_coverage(
                 canvas.top, canvas.und, canvas.top_a, canvas.und_a, by0, by1, bx0, bx1
             )
-            self._cover_ramps(canvas, by0, by1, bx0, bx1)
+            self._cover_ramps(canvas, part, sy, sx)
 
-    def _cover_ramps(self, canvas, by0: int, by1: int, bx0: int, bx1: int) -> None:
+    def _cover_ramps(self, canvas, part, sy: int, sx: int) -> None:
         """Where a wide brush's own paint ends in a slope, the last pixel
         covers as the slope says (see _engine.cover_ramps): by how wide its
         footprint reached across the stroke (``lateral``, see RAMP_FROM)."""
@@ -1962,8 +1971,11 @@ class _Run:
                 canvas.top_a,
                 canvas.top_id,
                 self.stroke_id,
-                (by0, by1, bx0, bx1),
+                part,
                 ramps,
+                self.pend.protected,
+                sy,
+                sx,
             )
 
 

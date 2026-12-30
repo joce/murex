@@ -165,7 +165,181 @@ def test_a_push_only_protects_a_layer_the_stroke_has_covered():
     assert c.top_v[1, 1] > 0.99
     assert c.top_v[1, 3] > 0.99
     eng.settle_pending(layers, pending, 2)
+    np.testing.assert_array_equal(c.top_id[1, 1:5], [1, 2, 1, 1])
     np.testing.assert_allclose((c.top_v + c.und_v)[1, 1:5], 4.0001, rtol=2e-7)
+
+
+def _lay_one_pixel(layers, pending, y, x, paint, film, coverage, reach):
+    eng.deposit(
+        layers,
+        pending,
+        y,
+        x,
+        _pack(paint, film)[None, None, :],
+        np.array([[film]]),
+        np.array([[coverage]]),
+        2,
+        False,
+        True,
+        np.array([[reach]]),
+        True,
+        np.zeros((0, 0), np.float32),
+        complete=True,
+    )
+
+
+def _soften_over(amount, film=0.0, crest=True):
+    """Blue pushed between two fresh deposits, then the film of umber
+    from the brush. An older crest there, or only a lower layer."""
+    c = Canvas(5, 5, seed=11, texture=0)
+    paint = UMBER.with_body(0.65)
+    c.top[2, 1:4] = _pack(paint, 2.0)
+    c.top_id[2, 1:4] = [2, 1, 2]
+    c.top_a[2, 1:4] = 1.0
+    if crest:
+        c.top[2, 2] = _pack(paint, 3.5)
+    else:
+        c.top[2, 2] = c.top_a[2, 2] = 0.0
+        c.und[2, 2] = _pack(BLUE, 0.5)
+        c.und_a[2, 2] = 1.0
+    layers = eng.Layers(c.top, c.und, c.top_a, c.und_a, c.top_id)
+    pending = stm._pending(0, 5, 0, 5)
+    push = _pack(BLUE, amount)[None, None, :]
+    eng.place(layers, pending, push, 2, 2, 0.0, 0.0, 2)
+    if film:
+        _lay_one_pixel(layers, pending, 2, 2, paint, film, 0.09, 0.1)
+    eng.settle_pending(layers, pending, 2)
+    before = c.top_v[2, 2]
+    eng.soften(
+        c.top, c.und, c.dry_height, c.top_id, 2, 0, 5, 0, 5, 2, pending.protected, 0, 0
+    )
+    return c, before
+
+
+@pytest.mark.parametrize("amount", [0.0, 1e-30, 1e-8, 0.01])
+def test_only_the_strokes_own_paint_softens_with_its_neighbours(amount):
+    """Pushing a trace onto an old crest used to level it by 0.63."""
+    c, _ = _soften_over(amount)
+    np.testing.assert_array_equal(c.top_id[2, 1:4], [2, 1, 2])
+    np.testing.assert_allclose(
+        (c.top_v + c.und_v)[2, 1:4], [2.0, 3.5 + amount, 2.0], rtol=2e-7
+    )
+
+
+def test_a_thin_film_does_not_soften_the_old_crest_but_a_new_crest_softens():
+    """A trace of umber leaves the old crest either side of SOFTEN_MIN.
+    In neither case did the brush lay that thick a film. On bare blue
+    the whole of the new layer really is fresh."""
+    for amount in (3.28833e-6, 3.30836e-6):
+        c, before = _soften_over(amount, film=2e-6)
+        assert c.top_v[2, 2] == pytest.approx(before, abs=1e-6)
+    a, _ = _soften_over(0.0, film=1.25, crest=False)
+    b, _ = _soften_over(1e-8, film=1.25, crest=False)
+    assert a.top_id[2, 2] == b.top_id[2, 2] == 2
+    assert a.wet_thickness[2, 2] > 1.8
+    np.testing.assert_allclose(a.wet_thickness, b.wet_thickness, atol=1e-6)
+
+
+@pytest.mark.parametrize("bed", ["crest", "edge", "fresh"])
+@pytest.mark.parametrize("shift", [0, 18])
+def test_the_end_of_a_short_pull_softens_the_same_across_a_trace(bed, shift):
+    """A tiny push onto an old crest, a trace of fresh paint over a
+    larger push, and a fresh deposit on blue. Check on the canvas and
+    where the stroke and its settling reach past the left edge."""
+
+    def pull(other):
+        c = Canvas(40, 34, seed=1, texture=0)
+        paint = UMBER.with_body(0.75 if bed == "crest" else 0.78)
+        x, y = 20.0, 16.5
+        dy = 1.65e-6 if other else 0.0
+        if bed == "crest":
+            c.top[13:21, 22 - shift : 25 - shift] = _pack(paint, 2.0)
+            c.top[16, 20 - shift] = _pack(paint, 1.9)
+            c.top[17, 22 - shift] = _pack(paint, 3.5)
+        elif bed == "edge":
+            x, dy = (20.851313 if other else 20.851308), 0.0
+            c.top[14:20, 21 - shift : 25 - shift] = _pack(paint, 2.0)
+            c.top[16, 20 - shift] = _pack(paint, 2.2)
+            c.top[16, 22 - shift] = _pack(paint, 3.5)
+        else:
+            x, y = 21.79, 16.25
+            c.und[14:20, 21 - shift : 25 - shift] = _pack(BLUE.with_body(0.78), 0.5)
+            c.und[16, 20 - shift] = _pack(paint, 5.0)
+        c.top_a[c.top_v > 0] = 1.0
+        c.und_a[c.und_v > 0] = 1.0
+        brush = Brush(brushes.FLAT_HOG.sized(8)).load(
+            paint, 0.2 if bed == "crest" else 42.0
+        )
+        c.stroke(
+            Polyline([(x - shift - 4.0, y), (x - shift, y + dy)]),
+            brush=brush,
+            pressure=0.5,
+            angle=0.0,
+            seed=13,
+            drag=0.0,
+            mixing=0.0,
+            pickup=0.0,
+            lift=0.0,
+        )
+        return c
+
+    a, b = pull(False), pull(True)
+    x = 22 - shift
+    np.testing.assert_allclose(
+        a.wet_thickness[16:18, x], b.wet_thickness[16:18, x], atol=1e-5
+    )
+    if bed == "fresh":
+        assert a.top_id[17, x] == b.top_id[17, x] == 1
+    if bed == "crest":
+        assert a.top_id[17, x] == b.top_id[17, x] == 0
+
+
+@pytest.mark.parametrize(
+    "y, x", [(4, 1), (4, 2), (3, 2), (3, 3), (4, 3), (4, 4), (4, 5)]
+)
+def test_only_the_strokes_share_of_a_pile_counts_toward_a_slope(y, x):
+    """A trace of fresh paint on a pile cannot make the old coat part
+    of a wide stroke's slope. Check the foot, its neighbours along
+    and up the slope, and the pixel just beyond the edge."""
+
+    def area(pushed, film):
+        c = Canvas(9, 9, seed=11, texture=0)
+        paint = UMBER.with_body(1.0)
+        c.top[1:8, 2:8] = np.stack([_pack(paint, d) for d in (1, 3, 5, 5, 5, 5)])
+        c.top_id[1:8, 2:8] = 2
+        c.top_id[y, x] = 1
+        c.top_a[1:8, 2:8] = 1.0
+        c.top_a[1:8, 2] = 0.25
+        if x == 1:
+            c.top[y, x] = _pack(paint, 1.0)
+            c.top_a[y, x] = 1.0
+        c.und[y, x] = _pack(BLUE, 0.5)
+        c.und_a[y, x] = 1.0
+        layers = eng.Layers(c.top, c.und, c.top_a, c.und_a, c.top_id)
+        pending = stm._pending(0, 9, 0, 9)
+        push = _pack(BLUE, pushed)[None, None, :]
+        eng.place(layers, pending, push, x, y, 0.0, 0.0, 2)
+        _lay_one_pixel(layers, pending, y, x, paint, film, film, film)
+        eng.settle_pending(layers, pending, 2)
+        eng.fix_coverage(c.top, c.und, c.top_a, c.und_a, 0, 9, 0, 9)
+        eng.cover_ramps(
+            c.top, c.top_a, c.top_id, 2, (0, 9, 0, 9), 1.0, pending.protected, 0, 0
+        )
+        return c.top_a[4, 2]
+
+    for film in (0.0, 0.99 * eng.SPECK, 1.01 * eng.SPECK):
+        for trace in (1e-30, 1e-8):
+            assert area(0.0, film) == pytest.approx(area(trace, film), abs=1e-6)
+    assert area(0.01, 0.99 * eng.SPECK) == pytest.approx(
+        area(0.01, 1.01 * eng.SPECK), abs=1e-6
+    )
+    # The slope gains coverage as the fresh paint takes over, or
+    # loses it as the outside pixel fills in. Using a fractional height
+    # for the geometry made the whole foot jump between 0.25 and 1.
+    first = area(0.01, 0.0)
+    last = area(0.01, eng.FILM_KNOWN)
+    middle = area(0.01, 0.5 * eng.FILM_KNOWN)
+    assert min(first, last) + 0.05 < middle < max(first, last) - 0.05
 
 
 def _push_blue(
@@ -243,6 +417,36 @@ def _push_blue(
             lay_film()
     eng.settle_pending(layers, pending, 2)
     return c
+
+
+def test_a_trace_under_a_matching_ridge_does_not_decide_which_coat_it_joins():
+    """Dragging white under white left a trace there. A speck of dust
+    changed its apparent colour enough to bury an entire white ridge
+    under the film the brush laid next."""
+    empty = np.float32(eng.EMPTY)
+    for depth in (
+        0.0,
+        np.nextafter(empty, np.float32(0.0)),
+        empty,
+        np.nextafter(empty, np.float32(1.0)),
+        3.706e-6,
+        5.21652e-5,
+        1e-4,
+    ):
+        for dust in (0.0, -1e-8, 1e-8):
+            under = _pack(WHITE, float(depth))
+            under[eng.IV] += dust
+            c = _push_blue(
+                0.0,
+                under,
+                old=WHITE,
+                thickness=0.0032734,
+                area=0.00593,
+                ridge=2.2224,
+                film=0.081718,
+            )
+            assert c.top_v[1, 1] > 2.3
+            assert c.und_v[1, 1] < 0.004
 
 
 @pytest.mark.parametrize("bed", [0.0, 1.0])

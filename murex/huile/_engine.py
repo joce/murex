@@ -82,10 +82,10 @@ SAME_PAINT = 0.6
 #
 # A layer below that is itself no more than a trace is that paint less
 # surely: what lay in the pixel before it, a speck of dust (SPECK) of
-# whatever colour, is the more of it the thinner it is, and for what a
-# blade shoves the line is drawn that much further out (see
-# _join_top_if_alike; what a brush shoves is held to 1e-5 as it always
-# was: its strokes leave no such traces). (The flow under a
+# whatever colour, is the more of it the thinner it is. Draw the line
+# that much further out for a ridge squeezed from a brush as for paint
+# a blade shoves (see _join_top_if_alike). A brush can drag a trace
+# under the paint its ridge is about to land on too. (The flow under a
 # knife leaves such traces all along its front, a millionth of a unit of
 # the paint it pushes on under paint it has not reached yet, and what the
 # blade spills beside it lands there, the very same paint. Held to 1e-5, a
@@ -1235,12 +1235,18 @@ def _pressed_down(profile, st, K, p, lr, rel_h, hair, soft_pow):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
+def _travel(rel, h, ds):
+    """Length of the chord's pass due to motion alone (see _swept)."""
+    return max(min(0.0, rel + h) - max(-ds, rel - h), 0.0)
+
+
+@njit(cache=True, error_model="numpy", inline="always")
 def _swept(st, K, rel, h, ds, half_aa):
     """How far (px) the footprint's chord through a pixel (``rel`` px past
     its centre, ``h`` its half-length) passes over it in this step of ``ds``
     px, topped up to a full pass where the tool touches down or lifts off
     (solid ends); and that as a fraction of a full pass."""
-    overlap = max(min(0.0, rel + h) - max(-ds, rel - h), 0.0)
+    overlap = _travel(rel, h, ds)
     if st.motion.first and K.end_k > 0:
         a0 = rel + ds
         overlap += (
@@ -1600,7 +1606,6 @@ def deposit(
     top, und, top_a, und_a, ids = cv.top, cv.und, cv.top_a, cv.und_a, cv.top_id
     where = pend.where
     holding = where[PEND_ON] != 0 and by_film
-    rigid = not by_film
     hh, ww = d.shape
     for y in range(hh):
         Y = sy0 + y
@@ -1613,14 +1618,13 @@ def deposit(
             # it straight to the old top can change which layer
             # the brush sees, even when the trace is below SPECK.
             old = (touched or (pushed and dd > 0.0)) and ids[Y, X] != stroke_id
-            # (shoved by a blade, which buries what it covers whole: its
-            # flow leaves traces under the paint around it, see
-            # SAME_TO_ROUNDING)
+            # Both a blade's flow and a brush's drag leave traces
+            # under the paint a ridge lands on (see SAME_TO_ROUNDING).
             joins = (
                 moved
                 and not pushed
                 and old
-                and _join_top_if_alike(top, und, dep[y, x], Y, X, rigid)
+                and _join_top_if_alike(top, und, dep[y, x], Y, X, True)
             )
             if (
                 (joins or not touched)
@@ -2107,8 +2111,14 @@ def settle_pending(cv, pend, stroke_id):
     film would bury goes under, and the new paint stirs into the rest.
     The pile pushed ahead covers at least what its volume spreads over
     as a thin film. Count this once alongside the brush's own coverage,
-    whether it covered that pixel before or after the pile reached it."""
-    top, und, top_a, und_a, ids = cv.top, cv.und, cv.top_a, cv.und_a, cv.top_id
+    whether it covered that pixel before or after the pile reached it.
+
+    A pile alone is old paint. Only an actual deposit from the brush
+    claims the pixel. Where the two meet, leave in ``pend.protected``
+    the fraction of the remaining old coat still outside that deposit,
+    to keep it from softening or spreading with the fresh paint (see
+    soften and cover_ramps)."""
+    top, und, top_a, und_a = cv.top, cv.und, cv.top_a, cv.und_a
     paint, pcov, prch, pon = pend.paint, pend.cover, pend.reach, pend.held
     where = pend.where
     if where[PEND_ON] == 0:
@@ -2157,7 +2167,17 @@ def settle_pending(cv, pend, stroke_id):
                 pend.pressed[py, px],
             )
             top_a[Y, X] = _over_pile(area, pushed)
-            ids[Y, X] = stroke_id
+            if film > 0.0:
+                cv.top_id[Y, X] = stroke_id
+                if pushed > 0.0:
+                    # A trace of film on the pile claims only the part
+                    # it reaches (as in _overrun). Some of that has
+                    # already gone under. Counting the entire old crest
+                    # as fresh let a speck level it with its neighbours.
+                    trace = smoothstep(0.0, min(pushed, FILM_KNOWN), film)
+                    contact = max(np.float32(trace), pend.protected[py, px])
+                    left = 1.0 - pend.pressed[py, px]
+                    pend.protected[py, px] = min(1.0, (1.0 - contact) / left)
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -4293,18 +4313,21 @@ def _plough(cv, aux, pend, br, F, st, K, thick, ridges, ploughing):
         picks = _held_back(excess, s_side, lat, st.hold.r * st.hold.lmax, share_pick)
         moved = take(top, und, win.cy0, win.cx0, excess, tv)
         _onto_brush_each(br, moved, wet_h, F, st, K, picks)
-        if st.motion.touchdown:
-            s_step = np.zeros((win.ch, win.cw))
-            if not K.is_dab:
-                s_step = _step_shares(st, K, ploughing, share_pick)
-            _into_bead(ridges, moved, lat, s_step)
+        if not st.motion.touchdown:
+            _to_sides_or_ahead(cv, pend, st, K, ridges, moved, lat, s_side)
             return
-        _to_sides_or_ahead(cv, pend, st, K, ridges, moved, lat, s_side)
-        return
-    moved = take(top, und, win.cy0, win.cx0, excess, tv)
-    _onto_brush(br, moved, wet_h, F, st, K, share_pick)
-    moved *= 1.0 - share_pick
-    _aside_and_ahead(cv, pend, st, K, ridges, moved, lat, ploughing, share_pick)
+    else:
+        moved = take(top, und, win.cy0, win.cx0, excess, tv)
+        _onto_brush(br, moved, wet_h, F, st, K, share_pick)
+        moved *= 1.0 - share_pick
+        if not st.motion.touchdown:
+            _aside_and_ahead(cv, pend, st, K, ridges, moved, lat, ploughing, share_pick)
+            return
+    if digging or K.is_dab:
+        s_step = np.zeros((win.ch, win.cw))
+    else:
+        s_step = _step_shares(st, K, ploughing, share_pick, F)
+    _into_bead(ridges, moved, lat, s_step)
 
 
 @njit(cache=True, error_model="numpy", inline="always")
@@ -4312,19 +4335,11 @@ def _aside_and_ahead(cv, pend, st, K, ridges, moved, lat, ploughing, share_pick)
     """What the bristles of a brush no wider than 2 EDGE_FREE (or a point)
     shifted (``moved``, per pixel of the step's window on the canvas, less
     what went onto the brush): a share out to its sides, the rest pushed
-    ahead; as the brush is set down, what would be pushed ahead into the
-    bead instead (see _into_bead; a point's and a dab's, all of it). See
-    _plough."""
+    ahead. Only steps under way (for set-down see _into_bead)."""
     win = st.win
     plough, ploughs = ploughing[0], ploughing[1]
     p = st.hold.p
     digging = K.dig > 0
-    if st.motion.touchdown:
-        s_step = np.zeros((win.ch, win.cw))
-        if not (digging or K.is_dab):
-            s_step = _step_shares(st, K, ploughing, share_pick)
-        _into_bead(ridges, moved, lat, s_step)
-        return
     # a point pushes it all aside
     to_side = 1.0 if digging else SIDE_SHARE / (1.0 - share_pick)
     if ploughs:
@@ -4385,19 +4400,35 @@ def _side_shares(st, K, ploughing, share_pick):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _step_shares(st, K, ploughing, share_pick):
+def _step_shares(st, K, ploughing, share_pick, first=None):
     """The share of the paint the bristles shift at each pixel of the step's
     window on the canvas (less what the brush picked up) that a step of the
-    brush under way pushes out to its sides (see _side_shares)."""
+    brush under way pushes out to its sides (see _side_shares).
+
+    At set-down (``first`` is the footprint), the bristles also press
+    straight down on the paint under them. That part of a groove feeds
+    the bead all round the footprint. Adding it to the side ridges along
+    the first step piled it up at both corners as the step got shorter.
+    Use the same pressure, bite and local depth of cut as for the side
+    push, over the part of the pass due to pressing down (see _swept)."""
     win = st.win
     s_side = np.ones((win.ch, win.cw))
     plough, ploughs = ploughing[0], ploughing[1]
     to_side = SIDE_SHARE / (1.0 - share_pick)
-    more = SIDE_PLOUGH * st.hold.p * _bite(K) / (1.0 - share_pick)
+    bite = _bite(K)
+    more = SIDE_PLOUGH * st.hold.p * bite / (1.0 - share_pick)
     for y in range(win.ch):
         for x in range(win.cw):
             m = more * plough[y, x] if ploughs else 0.0
-            s_side[y, x] = min(max(to_side + m, 0.0), 1.0)
+            s = min(max(to_side + m, 0.0), 1.0)
+            if first is not None and ploughs:
+                wy, wx = win.wy0 + y, win.wx0 + x
+                overlap = first[F_OVERLAP, wy, wx]
+                if overlap > 0.0:
+                    rel, h = first[F_REL, wy, wx], first[F_H, wy, wx]
+                    down = 1.0 - _travel(rel, h, st.motion.ds) / overlap
+                    s *= 1.0 - plough[y, x] * st.hold.p * bite * down
+            s_side[y, x] = s
     return s_side
 
 
@@ -5316,13 +5347,15 @@ SOFTEN_SAME = 0.1
 
 
 @njit(cache=True, error_model="numpy")
-def soften(top, und, dry_h, ids, stroke_id, ry0, ry1, rx0, rx1, passes):
+def soften(top, und, dry_h, ids, stroke_id, ry0, ry1, rx0, rx1, passes, old, sy, sx):
     """The fresh paint of a stroke rounds off a little where it is thick: the
     sharpest crests and furrows soften (a diffusion of its surface height,
     volume-conserving), more in tube paint than in paint stiffened with
     impasto medium, not at all in thin paint. Only the stroke's own top layer
     moves, and only between pixels that both hold a thick film of it, of
-    much the same paint (the bands of a double load stay as they were laid)."""
+    much the same paint (the bands of a double load stay as they were laid).
+    ``old``, starting at (sy, sx), keeps the share still belonging to an
+    earlier stroke out of that flow (see settle_pending)."""
     H, W = ry1 - ry0, rx1 - rx0
     if H < 3 or W < 3:
         return
@@ -5332,7 +5365,7 @@ def soften(top, und, dry_h, ids, stroke_id, ry0, ry1, rx0, rx1, passes):
         return
     oy, ox = ry0 + y_lo, rx0 + x_lo
     H, W = y_hi - y_lo + 1, x_hi - x_lo + 1
-    k, sig = _soften_rates(top, ids, stroke_id, oy, ox, H, W)
+    k, sig = _soften_rates(top, ids, stroke_id, oy, ox, H, W, old, sy, sx)
     same_r, same_d = _same_neighbours(k, sig)
     S = np.empty((H, W), np.float32)
     snap = np.empty((H, W, PACKED), np.float32)
@@ -5363,7 +5396,18 @@ def _own_thick_box(top, ids, stroke_id, ry0, ry1, rx0, rx1):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _soften_rates(top, ids, stroke_id, oy, ox, H, W):
+def _fresh_share(old, sy, sx, Y, X):
+    """The share of the paint at a stroke's edge that moves with
+    the stroke (see settle_pending). The box of paint the stroke
+    held back starts at (sy, sx) in the piece being settled."""
+    py, px = Y - sy, X - sx
+    if old is not None and 0 <= py < old.shape[0] and 0 <= px < old.shape[1]:
+        return 1.0 - old[py, px]
+    return 1.0
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _soften_rates(top, ids, stroke_id, oy, ox, H, W, old, sy, sx):
     """How readily the stroke's thick paint on top at each pixel of the (H,
     W) box at canvas pixel (oy, ox) rounds off, by its body (0 where there is
     none to soften); and what its paint is (as alike compares paints)."""
@@ -5379,6 +5423,7 @@ def _soften_rates(top, ids, stroke_id, oy, ox, H, W):
             k[y, x] = SOFTEN_STIFF + (SOFTEN_TUBE - SOFTEN_STIFF) * smoothstep(
                 0.82, 0.66, body
             )
+            k[y, x] *= _fresh_share(old, sy, sx, Y, X)
             for c in range(IV):
                 sig[y, x, c] = math.log1p(top[Y, X, c] / v)
     return k, sig
@@ -5609,7 +5654,7 @@ def _film_cover(v, inside, reliable, y, x):
 
 
 @njit(cache=True, error_model="numpy")
-def cover_ramps(top, top_a, ids, stroke_id, region, ramps):
+def cover_ramps(top, top_a, ids, stroke_id, region, ramps, old=None, sy=0, sx=0):
     """Where the paint the stroke ``stroke_id`` laid on top ends in a slope
     (a wide brush's ridge, or its heavy paint slumped to its edge), the last
     pixel covers at least as much as the slope says, not as little as the
@@ -5620,7 +5665,9 @@ def cover_ramps(top, top_a, ids, stroke_id, region, ramps):
     Only the stroke's own paint on top, at the edge of it (a pixel beside
     one holding less than MIN_FILM of it) and holding at least MIN_FILM:
     other strokes' paint, the lower layer and thinner traces keep the
-    coverage fix_coverage gave them. The slope is read only from the
+    coverage fix_coverage gave them. Where a pile met the old paint,
+    count only the share of the slope owned by the stroke (see
+    _ramp_share). The slope is read only from the
     stroke's own pixels that it covers (RAMP_SOLID) and that are not at the
     edge themselves, so a pixel this covers more never tells the slope:
     running it again changes nothing."""
@@ -5631,8 +5678,9 @@ def cover_ramps(top, top_a, ids, stroke_id, region, ramps):
     own = np.zeros((H, W), np.float32)
     for y in range(H):
         for x in range(W):
-            if ids[ry0 + y, rx0 + x] == stroke_id:
-                own[y, x] = top[ry0 + y, rx0 + x, IV]
+            Y, X = ry0 + y, rx0 + x
+            if ids[Y, X] == stroke_id:
+                own[y, x] = top[Y, X, IV]
     solid = np.zeros((H, W), np.float32)
     for y in range(H):
         for x in range(W):
@@ -5643,9 +5691,9 @@ def cover_ramps(top, top_a, ids, stroke_id, region, ramps):
         for x in range(W):
             a = top_a[ry0 + y, rx0 + x]
             v = own[y, x]
-            if not (v >= MIN_FILM and a < RAMP_SOLID and _at_edge(own, y, x)):
+            if not (v >= MIN_FILM and a < RAMP_SOLID):
                 continue
-            need = ramps * _ramp_cover(v, solid, own, y, x)
+            need = ramps * _ramp_cover(v, solid, own, y, x, old, sy - ry0, sx - rx0)
             if need > a:
                 top_a[ry0 + y, rx0 + x] = need
 
@@ -5683,7 +5731,37 @@ def _along(own, y, x, dy, dx):
 
 
 @njit(cache=True, error_model="numpy", inline="always")
-def _ramp_cover(v, solid, own, y, x):
+def _ramp_share(own, old, sy, sx, y, x, dy, dx):
+    """How much of the edge belongs to the fresh stroke. The foot of
+    the slope, both pixels along it and both heights inward must all
+    belong to the stroke, including the neighbours that keep those
+    heights off the edge. The pixel outward must not. Count the share
+    they have in common, keeping the geometric heights for comparing
+    the slope. Scaling the heights themselves made a trace decide
+    whether a whole neighbour lay along the edge or in a stair step."""
+    H, W = own.shape
+    yo, xo = y - dy, x - dx
+    if not (0 <= yo < H and 0 <= xo < W):
+        return 0.0
+    outer = 0.0
+    if own[yo, xo] >= MIN_FILM:
+        outer = _fresh_share(old, sy, sx, yo, xo)
+        if outer == 1.0:
+            return 0.0
+    share = 1.0
+    for depth in (0, 1, 2, 3):
+        for side in (-1, 0, 1):
+            # The farthest inward pixel is only the last neighbour.
+            if depth == 3 and side != 0:
+                continue
+            yy, xx = y + depth * dy + side * dx, x + depth * dx + side * dy
+            if 0 <= yy < H and 0 <= xx < W:
+                share = min(share, _fresh_share(old, sy, sx, yy, xx))
+    return max(share - outer, 0.0)
+
+
+@njit(cache=True, error_model="numpy", inline="always")
+def _ramp_cover(v, solid, own, y, x, old, sy, sx):
     """How much of pixel (y, x) of the region paint of volume ``v`` covers at
     the foot of a slope, at least (0: nothing to say): as much as makes it
     as thick as the films of the two pixels inward of it (left, right, above
@@ -5697,19 +5775,21 @@ def _ramp_cover(v, solid, own, y, x):
     of the edge (see _along). It depends on nothing it changes: the result
     of cover_ramps doesn't either."""
     H, W = solid.shape
-    rise, r1, r2 = 0.0, 0.0, 0.0
+    rise, r1, r2, share = 0.0, 0.0, 0.0, 0.0
     for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
         y1, x1, y2, x2 = y + dy, x + dx, y + 2 * dy, x + 2 * dx
         if not (0 <= y2 < H and 0 <= x2 < W):
             continue
         f1, f2 = solid[y1, x1], solid[y2, x2]
         if f1 > 0 and f2 - f1 > rise and _along(own, y, x, dy, dx):
-            rise, r1, r2 = f2 - f1, f1, f2
+            q = _ramp_share(own, old, sy, sx, y, x, dy, dx)
+            if q > 0.0:
+                rise, r1, r2, share = f2 - f1, f1, f2, q
     if not rise > 0:
         return 0.0
     g = smoothstep(RAMP_RISE[0], RAMP_RISE[1], rise / r2)
     film = max(2.0 * r1 - r2, 0.25 * r1)
-    return g * min(v / film, 1.0)
+    return share * (g * min(v / film, 1.0))
 
 
 @njit(cache=True, error_model="numpy")
