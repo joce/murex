@@ -672,7 +672,7 @@ def test_a_speck_under_wet_paint_does_not_decide_where_shoved_paint_goes():
         und[0, 0] = red * np.float32(2e-6)
         und[0, 0, eng.IV] += np.float32(dust)
         assert not eng._join_top_if_alike(top.copy(), und, pk, 0, 0, True), dust
-    # (held to rounding, as what a brush shoves still is, the dust decided)
+    # (held to rounding alone, the dust decided)
     assert not eng._join_top_if_alike(top.copy(), und * 0 + red * 2e-6, pk, 0, 0, False)
     assert eng._join_top_if_alike(top.copy(), und, pk, 0, 0, False)
     # (a layer below that is more than a trace is held to rounding)

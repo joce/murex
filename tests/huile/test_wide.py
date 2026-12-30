@@ -60,7 +60,7 @@ def _stroke(w, bed, bt=brushes.FLAT_HOG, seed=1):
     """A hard white stroke of ``bt`` sized ``w`` down the middle of a
     canvas (with a bed or bare): (canvas, wet volume before, its centre
     column, the totals of canvas and brush before and after)."""
-    key = (w, bed, bt.name, seed)
+    key = (w, bed, bt.name, seed, sm._MAX_STEP)
     if key not in _STROKES:
         width = 2 * w + 160
         x = width // 2
@@ -264,18 +264,25 @@ def _notch(w, bed):
     ],
 )
 def test_a_brush_s_side_ridges_start_where_it_is_set_down(w, bed, least):
-    """The side ridges of a hard stroke join its bead, down wet paint as on
-    bare canvas: just past the bead their crest stands at least ``least`` of
-    its height further on, and less than 1.6 times it (no lump at the
-    corner). Over 30 strokes: down the bed 0.84 at 36 px, 0.99 at 70 and
-    1.02 at 120; on bare canvas 1.05, 1.02 and 0.99; five of them chosen at
-    random fall short of a bound in none of 20 000 draws. They used to
-    start a step late, all the brush squeezed out and ploughed aside as it
-    was set down going into the bead: a notch at each corner, 0.17, 0.34
-    and 0.46 down the bed, 0.79, 0.55 and 0.56 on bare canvas, and five of
-    them clear the bounds down the bed in none of 20 000 draws."""
+    """The side ridges join the bead without a notch or lump at the corner.
+
+    For the five fixed strokes, compare the crest just past the bead with
+    its steady height. Averaging seeds 1 to 30 instead, the low ratios at
+    36, 70 and 120 px are 0.89, 1.00 and 1.03 on wet paint and 1.04, 1.02
+    and 0.99 on bare canvas. Other groups of five can miss a bound. At
+    120 px a rear peak can win the search for the bead, so the minimum
+    can include a hollow behind the point of set-down."""
     low, high = _notch(w, bed)
     assert low > least
+    assert high < 1.6
+
+
+def test_a_fine_cut_does_not_stack_the_first_steps_paint_at_the_corners(monkeypatch):
+    """The paint squeezed out by pressing straight down at set-down
+    does not all belong to the first pixel of travel."""
+    monkeypatch.setattr(sm, "_MAX_STEP", 1.0)
+    low, high = _notch(70, True)
+    assert low > 0.7
     assert high < 1.6
 
 
@@ -676,6 +683,46 @@ def _ploughed(w, touchdown, dab=False):
     return ridges.left[IV] + ridges.right[IV], ridges.ring[IV]
 
 
+@pytest.mark.parametrize("angle", [0.0, 90.0])
+def test_the_end_of_a_one_step_pull_does_not_feed_the_set_down_bead(angle):
+    """A short mark both starts and ends in the first step. Only the
+    footprint at its start can press paint into the set-down bead."""
+    c = Canvas(64, 60, seed=5, texture=0)
+    stroke = Stroke(
+        [(20.5, 30.5), (22.375, 30.5)],
+        brush=Brush(brushes.FLAT_HOG.sized(8)),
+        pressure=0.9,
+        angle=angle,
+        seed=13,
+    )
+    run = sm._Run.begin(c, stroke)
+    got = run.step(1)
+    assert got is not None
+    st, tables = got
+    assert st.motion.first and st.motion.last and not run.K.is_dab
+    F, _ = eng.footprint(st, run.K, run.tex, run.tex2, *tables)
+    win = st.win
+    cut = np.ones((win.ch, win.cw))
+    ploughing = cut, True, cut
+    moving = eng._step_shares(st, run.K, ploughing, 0.0)
+    first = eng._step_shares(st, run.K, ploughing, 0.0, F)
+    y, x = win.wy0, win.wx0
+    here = F[:, y : y + win.ch, x : x + win.cw]
+    start = here[eng.F_REL] + st.motion.ds
+    h, whole = here[eng.F_H], here[eng.F_OVERLAP]
+    end = (start >= h) & (whole > 0)
+    assert end.any()
+    np.testing.assert_array_equal(first[end], moving[end])
+    assert np.any(first < moving)
+    # On its edge the flat reaches some pixels both at set-down and at
+    # lift-off. Only the part of the chord behind the start feeds the bead.
+    t = np.clip(0.5 + (start + h) / eng.EDGE_PX, 0.0, 1.0)
+    down = run.K.end_k * t**2 * (3.0 - 2.0 * t) * np.clip(h - start, 0.0, 2.0 * h)
+    share = np.divide(down, whole, out=np.zeros_like(whole), where=whole > 0)
+    expected = moving * (1.0 - st.hold.p * eng._bite(run.K) * share)
+    np.testing.assert_allclose(first, expected, rtol=1e-12)
+
+
 def test_a_brush_set_down_ploughs_aside_as_any_step_does():
     """As a brush is set down on wet paint, it ploughs out to its sides as
     much as the same step under way would (a 36 px flat 238 units, a 120 px
@@ -789,12 +836,13 @@ def test_a_ridge_s_cover_reaches_its_paint_by_the_footprint_s_width(w, angle):
 
 
 def test_a_clean_wide_brush_picks_up_and_leaves_the_rest_under_it():
-    """A clean 120 px flat dragged hard down the bed picks up at least as much
-    as when it threw what it couldn't get out of the way aside (21 000
-    units now, 16 000 before; 14 600 when the brush's share was taken only
-    of what it shifted): it meets again what stays under it. Under its
-    middle the bed stays in the lower layer, 2.3 units of it (1.0
-    before)."""
+    """A clean 120 px flat dragged hard down the bed meets again what
+    stays under it. It takes up 18,279 units with pickup by exposure
+    (#96), about 21,000 before that and 16,000 when it threw everything
+    it couldn't get out of the way aside. Taking the brush's share only
+    from what it shifted gave it 14,600. Under its middle 2.39 units of
+    the bed stay in the lower layer, up from 1.0 when it pushed the
+    paint aside."""
     c = _canvas(400, True)
     brush = Brush(brushes.FLAT_HOG.sized(120))
     c.stroke([(200, Y0), (200, Y1)], None, brush=brush, pressure=0.9, seed=1)
@@ -923,6 +971,32 @@ def test_the_slope_cover_goes_by_the_footprint_s_width_across_the_stroke():
         assert lo < run.lateral < hi
 
 
+def test_a_foot_covered_more_cannot_support_a_second_slope():
+    """Two slopes meet. Covering the foot of the first at (4, 4) can
+    make it look solid enough for the other to run out to (4, 2).
+    The partly covered old paint above it rules that out."""
+    top = np.zeros((9, 9, eng.PACKED), np.float32)
+    v = top[..., IV]
+    v[3:6, 2:6] = 1.0
+    v[3, 5] = 0.0
+    v[5:8, 3:6] = np.array([6.0, 10.0, 10.0])[:, None]
+    v[4, 2], v[4, 4] = 0.25, 3.5
+    own = (v > 0).astype(np.int32)
+    old = np.zeros_like(v)
+    solid = eng.RAMP_SOLID
+    for border in (solid, 1.0 - solid * (1.0 - solid), 0.956):
+        for toward in (0.0, border, 1.0):
+            old[3, 4] = np.nextafter(np.float32(border), np.float32(toward))
+            area = own.astype(np.float32)
+            area[4, 2], area[4, 4] = 0.02, 0.28
+            eng.cover_ramps(top, area, own, 1, (0, 9, 0, 9), 1.0, old, 0, 0)
+            if border == 0.956:
+                assert area[4, 4] > solid
+            once = area.copy()
+            eng.cover_ramps(top, area, own, 1, (0, 9, 0, 9), 1.0, old, 0, 0)
+            np.testing.assert_array_equal(area, once)
+
+
 def test_covering_a_real_stroke_s_feet_again_changes_nothing():
     """Once a heavily loaded 120 px stroke has settled, covering the feet of
     its slopes again changes no pixel's coverage (a pixel it covered more
@@ -955,7 +1029,7 @@ def test_the_slope_cover_is_not_run_for_a_brush_dragged_edge_on(
     between RAMP_FROM and EDGE_FREE), they are covered only in part:
     ``ramps`` blends from none to all."""
     calls = []
-    monkeypatch.setattr(eng, "cover_ramps", lambda *a: calls.append(a[-1]))
+    monkeypatch.setattr(eng, "cover_ramps", lambda *a: calls.append(a[5]))
     c = _canvas(400, False)
     c.stroke(
         [(200, 100), (200, 250)],

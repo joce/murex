@@ -999,17 +999,27 @@ the footprint through the current roll), each with a tip, a belly
 (reservoir) and a heel that only gives paint up when squeezed. At each step
 along the spline it does four things:
 
-1. It pushes some of the wet paint ahead of it (drag).
-2. It lifts some of the wet paint (pickup). A thin film only wets the tip;
-   deeper wet paint comes further up between the hairs, more so when pressing
-   bends them, so part of it goes into the reservoir and stays in the brush
-   for longer. It glides on the paint it has just laid itself: it doesn't lift
-   that (it lays a little less instead, what its own bristles would have
-   carried on), and while it is loaded it doesn't push it either; a brush
-   running dry smears its own last paint on ahead.
+1. It pushes some of the wet paint ahead of it (drag). As a loaded brush
+   covers a pixel, it starts gliding on its own paint and drags less.
+2. It lifts some of the wet paint (pickup). The moving tips reach into the
+   paint from earlier strokes, taking more near the surface. When the brush
+   ploughs a groove, its leading bristles clear the way and the tips lift
+   from what remains. A wide brush clears a groove more slowly because
+   paint under its middle has further to travel to escape. The pile pushed
+   ahead presses on the wet coat beneath it. The tips can still reach that
+   coat as they overtake the pile. They glide over the part they have
+   covered with fresh paint and keep working through the rest.
+   A thin film only wets the tip. Deeper paint comes further up between the
+   hairs, especially when pressure bends them, so part of it goes into the
+   reservoir and stays in the brush for longer. The brush lays a little less
+   to account for the fresh paint its own bristles would have carried on.
+   While loaded, it glides over that paint. Running dry, it smears it ahead.
 3. It lays down a mix of what the tip holds (deposit), refilling the tip from
-   the reservoir. Neighbouring columns and layers slowly share their paint as
-   the brush flexes (the `blending` setting).
+   the reservoir as it goes. Even a tip that holds very little can keep
+   laying paint. A column takes and gives paint throughout the step, so
+   the share it can release depends on its average load over the step.
+   Neighbouring columns and layers slowly share their paint as the brush
+   flexes (the `blending` setting).
 4. It stirs the new paint into the wet paint below, more with more pressure
    and `mixing` (ploughing, less: the old paint folds up over the new between
    its grooves instead, once the stroke has passed, as far as `mixing` lets
@@ -1129,8 +1139,12 @@ off towards white rather than clip.
   minutes.
 * Each pixel keeps two wet layers (the latest one and everything wet beneath
   it). A third wet layer is merged into one of them: new paint goes on top
-  where it covers (a faint trace stirs into the top layer instead), while
-  paint that is only pushed around merges with the layer it is most like.
+  where it covers (a faint trace stirs into the top layer instead). Paint
+  pushed aside merges with the layer it is most like. The pile a brush
+  pushes ahead waits for the bristles to catch up. Where a ridge and a
+  fresh film meet that pile, their combined depth determines how much of
+  the old paint goes under. What the bristles miss settles where the pile
+  came to rest.
   Very complex wet layering (three different colours stacked, then scraped)
   loses some of its structure.
 * Wet paint under a knife flows as a thin film along the knife's direction of

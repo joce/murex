@@ -24,6 +24,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, NamedTuple, Protocol
 
@@ -31,7 +32,15 @@ import numpy as np
 
 from ..filters import smoothstep
 from ..noise import value_noise_1d, value_noise_at
-from ..spline import Path, Profile, as_path, evaluate_profile
+from ..spline import (
+    Bezier,
+    CatmullRom,
+    Path,
+    Polyline,
+    Profile,
+    as_path,
+    evaluate_profile,
+)
 from . import _engine as eng
 from ._dab import dab_pattern
 from ._engine import COLUMNS, IB, IV, PACKED
@@ -134,14 +143,14 @@ _DRY_STEP = 2.0
 # Any dried paint at all once made the steps short: up to four times the
 # steps over the dust of a dried glaze.)
 _DRY_RELIEF = 0.2
-# The points of a knife's path lie on a grid this fine (px): a millionth of
-# a pixel. A path given a whole number of pixels further on is sampled at
-# points a few units in the last place off, and the steps between them were
-# as far off in length and heading; on the grid they are the same steps, to
-# the bit, wherever the stroke is. (What a blade riding on wet paint does in
-# a step it works out in a dozen sub-steps, each from the difference between
-# the paint's surface and the blade's level: enough arithmetic for those
-# last places to show in a last bit of a pixel or two of the picture.)
+# The tool's path lies on a grid this fine (px), a millionth of a pixel.
+# A path given a whole number of pixels further on is sampled at points a
+# few units in the last place off, and the steps between them were as far
+# off in length and heading. Those last places show up in a brush's load
+# as it takes and gives paint, and in a knife's level over the wet paint,
+# enough to change a last bit of the picture. The grid stabilises the
+# geometry of the steps. It leaves profiles sampled along the original
+# path alone. A varying pressure may still differ in the last places.
 _PATH_GRID = 2.0**-20
 
 
@@ -475,8 +484,11 @@ def apply_stroke(canvas: _Canvas, stroke: Stroke) -> Brush:
     if edge.runs and run.pend.where[eng.PEND_ON]:
         # (the paint held back has settled: its room is given up before the
         # paint settles on pieces of the canvas and what lies past its edge,
-        # all but how far the stroke's ridges reached)
-        run.pend = _NO_PENDING._replace(where=run.pend.where.copy())
+        # all but how far the stroke's ridges reached and the share of
+        # the old paint that cannot soften with the stroke's)
+        run.pend = _NO_PENDING._replace(
+            where=run.pend.where.copy(), protected=run.pend.protected
+        )
     edge.settle(run)
     return run.brush
 
@@ -623,13 +635,16 @@ def _pending(y0, y1, x0, x1):
     paint becomes the new top. Pixels only ever grazed by the brush's
     feathered edge are settled when the stroke ends: the old top keeps its
     place, the share the faint new film would bury goes under, and the new
-    paint stirs into the rest. It also keeps how far the wet paint the brush
-    meets at each pixel can be ploughed (see _engine._meet), and how far the
-    old paint there folds up over the new when the stroke has passed (see
+    paint stirs into the rest. The brush may push paint there ahead of
+    it. That pile waits with the new paint, but only paint the brush lays
+    itself counts toward a covering film. Where the two meet, the box
+    keeps the share already protected by the fresh paint. It also records how far
+    the wet paint met at each pixel can be ploughed (see _engine._meet),
+    and how far it folds up over the new when the stroke has passed (see
     _engine.fold_pending). Returns an
     :class:`_engine.Pending`, as :func:`_engine.deposit` takes it."""
     h, w = y1 - y0, x1 - x0
-    where = [0] * 14
+    where = [0] * 15
     where[eng.PEND_ON] = 1
     where[eng.PEND_Y0], where[eng.PEND_X0] = y0, x0
     where[eng.PEND_H], where[eng.PEND_W] = h, w
@@ -641,6 +656,14 @@ def _pending(y0, y1, x0, x1):
     where[eng.PEND_FOLD_COL0], where[eng.PEND_FOLD_COL1] = w, 0
     return eng.Pending(
         paint=np.zeros((h, w, PACKED), np.float32),
+        pile=np.zeros((h, w), np.float32),
+        film=np.zeros((h, w), np.float32),
+        ridge=np.zeros((h, w), np.float32),
+        protected=np.zeros((h, w), np.float32),
+        pressed=np.zeros((h, w), np.float32),
+        contrast=np.zeros((h, w), np.float32),
+        coated=np.zeros((h, w), np.float32),
+        shared=np.zeros((h, w), np.float32),
         cover=np.zeros((h, w), np.float32),
         reach=np.zeros((h, w), np.float32),
         held=np.zeros((h, w), bool),
@@ -655,10 +678,18 @@ def _pending(y0, y1, x0, x1):
 # does not compile a write to a read-only array.)
 _NO_PENDING = eng.Pending(
     paint=np.zeros((1, 1, PACKED), np.float32),
+    pile=np.zeros((1, 1), np.float32),
+    film=np.zeros((1, 1), np.float32),
+    ridge=np.zeros((1, 1), np.float32),
+    protected=np.zeros((1, 1), np.float32),
+    pressed=np.zeros((1, 1), np.float32),
+    contrast=np.zeros((1, 1), np.float32),
+    coated=np.zeros((1, 1), np.float32),
+    shared=np.zeros((1, 1), np.float32),
     cover=np.zeros((1, 1), np.float32),
     reach=np.zeros((1, 1), np.float32),
     held=np.zeros((1, 1), bool),
-    where=np.zeros(14, np.int64),
+    where=np.zeros(15, np.int64),
     met=np.full((1, 1), -1.0, np.float32),
     folds=np.zeros((1, 1), np.float32),
 )
@@ -668,9 +699,9 @@ class _Own(NamedTuple):
     """A stroke's path cut into its own steps (a quarter of its width,
     _OWN_STEP px at most), whatever steps it is painted in: the distance
     along it (px) at each of those points, and the tool's width (px) and
-    pressure there. And the length of the path itself (px), which the way
-    along its points comes up to at no cut (cut finer, a path is a little
-    longer where it bends).
+    pressure there. And the length of the path itself (px). The chords
+    through the samples come up a little short around bends. Rounding a
+    brush's points to the grid can also put them just over that length.
 
     What must not depend on how a stroke is cut is worked out from this: how
     many random numbers its textures draw and what they cover (see
@@ -695,11 +726,11 @@ class _Samples(NamedTuple):
     pressure: np.ndarray
     angles: np.ndarray
     rolls: np.ndarray
-    spacing: float  # the nominal step (px)
     w_typ: float  # the stroke's typical width (px)
     is_dab: bool  # a single point, pressed down with a tiny movement
     arc: np.ndarray  # the distance along the path (px) at each point
     own: _Own  # the stroke in its own steps
+    axis: np.ndarray | None  # end and displacement of each unrounded brush step
 
 
 def _circular(bt: BrushType) -> bool:
@@ -853,6 +884,11 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
             # change cannot add a step.
             spacing = min(spacing, 0.5 * path.length)
         pts, _, u, knot = path.sample(spacing)
+        if not bt.rigid and len(pts) > 1:
+            # Custom samples can wrap on subtraction or overflow on the
+            # grid. Widen before measuring and keep the same array for
+            # the identity check below when a tiny pull stays unrounded.
+            pts = np.asarray(pts, dtype=np.float64)
         if varying_comb:
             # The profile fractions can differ by a last bit on a whole-
             # pixel shift. Use the uniform fractions directly and snap
@@ -906,34 +942,67 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         finer = _comb_points(points, cut[1])
         if finer is not None:
             cut = sample(*finer)
-    pts, widths, pressure, angles, rolls, arc, is_dab = cut
+    pts, widths, pressure, angles, rolls, arc, is_dab, _ = cut
+    axis = None
+    if not (bt.rigid or is_dab) and pts is not points[0]:
+        axis = _brush_axis(path, points[0], eff["follow_path"])
     return _Samples(
         pts,
         widths,
         pressure,
         angles,
         rolls,
-        spacing,
         w_typ,
         is_dab,
         arc,
-        # (a dab's path has no length: its two points lie a little apart)
+        # A dab's path has no length, but its two points lie a little
+        # apart. For a moving brush use the unrounded length. Counting
+        # steps from the grid can add a draw to the wobble and change
+        # every texture drawn after it.
         _Own(
             own[5],
             own[1],
             own[2],
-            max(float(path.length), float(own[5][-1])),
+            max(float(path.length), own[7]),
             own_step,
             own[0],
         ),
+        axis,
     )
+
+
+def _brush_axis(path, points, follow):
+    """The end and displacement of each step before grid rounding."""
+    samples = np.asarray(points, dtype=np.float64)
+    if not follow and type(path) in (Bezier, CatmullRom, Polyline):
+        # A fixed brush's heading picks its chord table. Take the same
+        # samples relative to the start so a translation cannot change
+        # the last places of their directions. This must precede even
+        # the interpolation of the dense curve. Keep a custom path's
+        # own samples, which need not be evenly spaced.
+        # Replacing the controls can change how the path measures its
+        # legs (integer differences can wrap). Keep the actual samples
+        # in that case. A single straight leg is still sampled in equal
+        # fractions whatever its measured length.
+        controls = np.asarray(path.points)
+        if controls.dtype == np.float64 or (
+            type(path) is Polyline and len(controls) == 2
+        ):
+            local = copy(path)
+            controls = np.asarray(controls, dtype=np.float64)
+            local.points = controls - controls[0]
+            dense, _, arc, _ = local._measured()
+            at = np.linspace(0.0, arc[-1], len(points))
+            samples = np.column_stack([np.interp(at, arc, p) for p in dense.T])
+    return np.column_stack((points[1:], np.diff(samples, axis=0)))
 
 
 def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
     """The sampled points of a stroke, and the width, pressure, angle and
-    roll at each, as its steps take them: a single point as a dab's two, a
-    knife's on its grid. And the distance along them (px) at each, and
-    whether it is a dab."""
+    roll at each, as its steps take them. Set a moving tool or a knife
+    on the path grid, and turn a dab's single point into two. Also return
+    the distance along them (px) at each, whether it is a dab, and the
+    length used to size the textures."""
     is_dab = len(pts) == 1
     # a dab: press the brush down with a tiny movement (small next to its narrow
     # side)
@@ -946,7 +1015,16 @@ def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
         rolls = np.repeat(rolls, 2)
     if bt.rigid:
         pts = _on_grid(pts)
-    return pts, widths, pressure, angles, rolls, _arc_length(pts), is_dab
+    arc = _arc_length(pts)
+    length = float(arc[-1])
+    # A tiny pull can still leave a full brush mark. Rounding can erase
+    # the step or turn the footprint through 45 degrees. At a quarter
+    # pixel and up the grid changes its heading by at most 6e-6 radians.
+    if not (bt.rigid or is_dab) and np.all(np.diff(arc) >= 0.25):
+        # Round the offsets as for the comb (see _comb_at).
+        pts = _on_grid(pts[0]) + _on_grid(pts - pts[0])
+        arc = _arc_length(pts)
+    return pts, widths, pressure, angles, rolls, arc, is_dab, length
 
 
 class _Textures(NamedTuple):
@@ -1057,6 +1135,8 @@ class _Segment(NamedTuple):
     first: bool  # the tool is set down in it
     last: bool  # the tool is lifted off in it
     arc: float  # how far along the stroke it ends (px)
+    axis: tuple[float, float, float, float] | None
+    table_phi: float  # angle for the footprint table, before rounding the path
 
 
 def _sides(phi: float) -> tuple[float, float]:
@@ -1103,8 +1183,8 @@ class _Window(NamedTuple):
 
 
 def _on_grid(x):
-    """The nearest point to ``x`` (px; a number or an array) on the grid a
-    knife's path lies on (see _PATH_GRID)."""
+    """The nearest point to ``x`` (px, a number or an array) on the path
+    grid (see _PATH_GRID)."""
     return np.round(x / _PATH_GRID) * _PATH_GRID
 
 
@@ -1386,6 +1466,7 @@ class _Run:
         # points: on the stroke's own canvas, and on what it is painted on,
         # see paint_on)
         self._path = self._pts = [(float(x), float(y)) for x, y in pts]
+        self._axis = None if smp.axis is None else smp.axis.tolist()
         self._pressure, self._angles, self._rolls = (
             smp.pressure.tolist(),
             smp.angles.tolist(),
@@ -1411,7 +1492,9 @@ class _Run:
             room=self.room,
             arc_end=float(arc[-1]),
             hair_at=hair_at,
-            spacing=smp.spacing,
+            # The number of rows of bristles that pass over the same mark
+            # is a property of the brush, whatever the cut (see own_lift).
+            spacing=own.step,
             max_pressure=float(np.max(smp.pressure)),
             beyond_weave=beyond_weave,
         )
@@ -1546,10 +1629,46 @@ class _Run:
         ang = 0.5 * (angles[i] + angles[i - 1])
         phi = ang if self.eff["follow_path"] else ang + math.atan2(tx, -ty)
         side, phi = _sides(phi)
+        axis = None
+        table_phi = phi
+        if self._axis is not None:
+            # Keep the original axis for deciding which pixels and
+            # bristles lie to either side of the stroke. It is in the
+            # coordinates of the stage the step is painted on.
+            x, y, dx, dy = self._axis[i - 1]
+            # A nonzero step cannot have stopped or reversed in local
+            # coordinates. If it did, keep the step's own direction.
+            if dx * tx + dy * ty <= 0.0:
+                dx, dy = cx - ax, cy - ay
+            length = math.hypot(dx, dy)
+            axis = (x - self.at[1], y - self.at[0], dx / length, dy / length)
+            if not self.eff["follow_path"]:
+                # Rounding can turn a fixed brush past a quarter turn
+                # or into a different chord table on every other step.
+                side, table_phi = _sides(ang + math.atan2(dx, -dy))
+                # Keep the projected width on the grid except at a
+                # quarter turn, where its sign matters. Rounding changes
+                # the step by at most a grid diagonal.
+                if abs(phi) >= math.pi / 2 - eng.ROUND_ANGLE - 2 * _PATH_GRID / ds:
+                    phi = table_phi
+            # chord_table changes at each half-hundredth of a radian.
+            # Use the exact tie within ROUND_ANGLE, including the last
+            # places lost subtracting two interpolated offsets and
+            # folding the angle. Allow four units in the last place
+            # for each (two ends, two coordinates), converting lengths
+            # to radians. Cap the extra allowance at ROUND_ANGLE.
+            tie = (math.floor(100 * table_phi) + 0.5) / 100
+            if abs(table_phi - tie) <= 2.0 * eng.ROUND_ANGLE:
+                error = 4 * (
+                    math.ulp(self._arc[-1]) / length
+                    + math.ulp(max(abs(ang), 2 * math.pi))
+                )
+                if abs(table_phi - tie) <= eng.ROUND_ANGLE + error:
+                    table_phi = tie
         first, last = i == 1, i == len(pts) - 1
         return _Segment(
             i, ax, ay, cx, cy, tx, ty, ds, p, r0, r1, r, 2.0 * r, phi, side,
-            first, last, self._arc[i],
+            first, last, self._arc[i], axis, table_phi,
         )  # fmt: skip
 
     def _parts(self, seg: _Segment) -> tuple[_Segment, ...]:
@@ -1652,7 +1771,7 @@ class _Run:
             tables, lmax, across, h_max, uscale = _NO_TABLES, 1.0, 1.0, 1.0, side
         else:
             grid, c_tab, h_tab, lmax, h_max = _chord_table(
-                self.bt.shape, self.aspect, seg.phi
+                self.bt.shape, self.aspect, seg.table_phi
             )
             tables = (grid, c_tab, h_tab)
             sf = _signed_floor(math.cos(seg.phi), self.aspect)
@@ -1697,6 +1816,7 @@ class _Run:
                 ds=seg.ds,
                 arc_i=seg.arc,
                 lip=self._lip[i],
+                axis=seg.axis or (seg.cx, seg.cy, seg.tx, seg.ty),
             ),
             hold=eng.Hold(
                 p=p,
@@ -1823,6 +1943,11 @@ class _Run:
         its edge, its ridges reaching ``ridges`` px past the mark (by default
         as far as they may: its room)."""
         out = self.room if ridges is None else ridges
+        # A brush can push paint a full step beyond its footprint (see
+        # _engine.place). Allow room for it, including on a stage past
+        # the canvas edge. What actually settles is usually less.
+        if ridges is None and not self.bt.rigid and not self.is_dab:
+            out = max(out, self.longest_step)
         pad = self.r_max * self.reach + out + 2.0
         y0, y1, x0, x1 = self.path_box
         return (
@@ -1843,9 +1968,26 @@ class _Run:
     def settles_over(self):
         """(y0, y1, x0, x1): all the paint settles over after the stroke
         (see :meth:`settle`), on the canvas or past its edge: as far as the
-        stroke's ridges reached."""
-        reach = float(self.pend.where[eng.PEND_REACH])
-        return self._reach(max(self.margin, min(reach, self.room)))
+        stroke's ridges reached, and out to any paint pushed ahead."""
+        where = self.pend.where
+        reach = float(where[eng.PEND_REACH])
+        box = self._reach(max(self.margin, min(reach, self.room)))
+        if self._pend_at is None or self.is_dab:
+            return box
+        # The pile can pass the side ridges. Allow the same two pixels
+        # around it as around the ridges. Settling the entire room for it
+        # also levelled untouched paint to the sides of long steps.
+        r0, r1, c0, c1 = (int(where[k]) for k in _HELD)
+        if r0 >= r1:
+            return box
+        py, px = self._pend_at
+        y0, y1, x0, x1 = box
+        return (
+            min(y0, py + r0 - 2),
+            max(y1, py + r1 + 2),
+            min(x0, px + c0 - 2),
+            max(x1, px + c1 + 2),
+        )
 
     def settle(self, on: _Canvas | None = None, part=None, thick=None):
         """The paint settles: fluid paint levels out, sheer edges of thick paint
@@ -1874,6 +2016,9 @@ class _Run:
             )
         elif bx0 < bx1 and by0 < by1 and thick:
             _level(canvas, part)
+        sy, sx = self._pend_at or (0, 0)
+        if isinstance(on, _Stage):
+            sy, sx = sy - on.y0, sx - on.x0
         # (a brush with no paint of its own only moves the wet paint about)
         if bx0 < bx1 and by0 < by1 and not self.bt.rigid and self.lays_paint:
             eng.soften(
@@ -1887,15 +2032,18 @@ class _Run:
                 bx0,
                 bx1,
                 _SOFTEN_PASSES,
+                self.pend.protected,
+                sy,
+                sx,
             )
         if bx0 < bx1 and by0 < by1:
             eng.clear_negative(canvas.top, canvas.und, by0, by1, bx0, bx1)
             eng.fix_coverage(
                 canvas.top, canvas.und, canvas.top_a, canvas.und_a, by0, by1, bx0, bx1
             )
-            self._cover_ramps(canvas, by0, by1, bx0, bx1)
+            self._cover_ramps(canvas, part, sy, sx)
 
-    def _cover_ramps(self, canvas, by0: int, by1: int, bx0: int, bx1: int) -> None:
+    def _cover_ramps(self, canvas, part, sy: int, sx: int) -> None:
         """Where a wide brush's own paint ends in a slope, the last pixel
         covers as the slope says (see _engine.cover_ramps): by how wide its
         footprint reached across the stroke (``lateral``, see RAMP_FROM)."""
@@ -1908,8 +2056,11 @@ class _Run:
                 canvas.top_a,
                 canvas.top_id,
                 self.stroke_id,
-                (by0, by1, bx0, bx1),
+                part,
                 ramps,
+                self.pend.protected,
+                sy,
+                sx,
             )
 
 
