@@ -24,6 +24,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, NamedTuple, Protocol
 
@@ -31,7 +32,15 @@ import numpy as np
 
 from ..filters import smoothstep
 from ..noise import value_noise_1d, value_noise_at
-from ..spline import Path, Profile, as_path, evaluate_profile
+from ..spline import (
+    Bezier,
+    CatmullRom,
+    Path,
+    Polyline,
+    Profile,
+    as_path,
+    evaluate_profile,
+)
 from . import _engine as eng
 from ._dab import dab_pattern
 from ._engine import COLUMNS, IB, IV, PACKED
@@ -721,7 +730,7 @@ class _Samples(NamedTuple):
     is_dab: bool  # a single point, pressed down with a tiny movement
     arc: np.ndarray  # the distance along the path (px) at each point
     own: _Own  # the stroke in its own steps
-    axis: np.ndarray | None  # brush samples before rounding to the grid
+    axis: np.ndarray | None  # end and displacement of each unrounded brush step
 
 
 def _circular(bt: BrushType) -> bool:
@@ -929,6 +938,9 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
         if finer is not None:
             cut = sample(*finer)
     pts, widths, pressure, angles, rolls, arc, is_dab, _ = cut
+    axis = None
+    if not (bt.rigid or is_dab) and pts is not points[0]:
+        axis = _brush_axis(path, points[0], eff["follow_path"])
     return _Samples(
         pts,
         widths,
@@ -950,8 +962,25 @@ def _sample_stroke(path: Path, stroke: Stroke, bt: BrushType, eff: dict) -> _Sam
             own_step,
             own[0],
         ),
-        points[0] if not (bt.rigid or is_dab) and pts is not points[0] else None,
+        axis,
     )
+
+
+def _brush_axis(path, points, follow):
+    """The end and displacement of each step before grid rounding."""
+    samples = points
+    if not follow and type(path) in (Bezier, CatmullRom, Polyline):
+        # A fixed brush's heading picks its chord table. Take the same
+        # samples relative to the start so a translation cannot change
+        # the last places of their directions. This must precede even
+        # the interpolation of the dense curve. Keep a custom path's
+        # own samples, which need not be evenly spaced.
+        local = copy(path)
+        local.points = path.points - path.points[0]
+        dense, _, arc, _ = local._measured()
+        at = np.linspace(0.0, arc[-1], len(points))
+        samples = np.column_stack([np.interp(at, arc, p) for p in dense.T])
+    return np.column_stack((points[1:], np.diff(samples, axis=0)))
 
 
 def _as_steps(bt: BrushType, pts, widths, pressure, angles, rolls):
@@ -1093,6 +1122,7 @@ class _Segment(NamedTuple):
     last: bool  # the tool is lifted off in it
     arc: float  # how far along the stroke it ends (px)
     axis: tuple[float, float, float, float] | None
+    table_phi: float  # angle for the footprint table, before rounding the path
 
 
 def _sides(phi: float) -> tuple[float, float]:
@@ -1586,25 +1616,41 @@ class _Run:
         phi = ang if self.eff["follow_path"] else ang + math.atan2(tx, -ty)
         side, phi = _sides(phi)
         axis = None
+        table_phi = phi
         if self._axis is not None:
-            # The grid stabilises the geometry, but rounding can put a
-            # centred pixel either side of the axis or turn an edge-on
-            # brush past 90 degrees. Keep the original line for these
-            # decisions, translated to the stage the step is painted on.
-            (u, v), (x, y) = self._axis[i - 1], self._axis[i]
-            dx, dy = x - u, y - v
+            # Keep the original axis for deciding which pixels and
+            # bristles lie to either side of the stroke. It is in the
+            # coordinates of the stage the step is painted on.
+            x, y, dx, dy = self._axis[i - 1]
             length = math.hypot(dx, dy)
             axis = (x - self.at[1], y - self.at[0], dx / length, dy / length)
-            # A step's displacement changes by at most a grid diagonal,
-            # turning it through less than two grid spacings over ds.
-            if not self.eff["follow_path"] and (
-                abs(phi) >= math.pi / 2 - eng.ROUND_ANGLE - 2 * _PATH_GRID / ds
-            ):
-                side, phi = _sides(ang + math.atan2(dx, -dy))
+            if not self.eff["follow_path"]:
+                # Rounding can turn a fixed brush past a quarter turn
+                # or into a different chord table on every other step.
+                side, table_phi = _sides(ang + math.atan2(dx, -dy))
+                # Keep the projected width on the grid except at a
+                # quarter turn, where its sign matters. Rounding changes
+                # the step by at most a grid diagonal.
+                if abs(phi) >= math.pi / 2 - eng.ROUND_ANGLE - 2 * _PATH_GRID / ds:
+                    phi = table_phi
+            # chord_table changes at each half-hundredth of a radian.
+            # Use the exact tie within ROUND_ANGLE, including the last
+            # places lost subtracting two interpolated offsets and
+            # folding the angle. Allow four ulps for each (two ends,
+            # two coordinates), converting lengths to radians, and at
+            # most one extra ROUND_ANGLE. Neither depends on position.
+            tie = (math.floor(100 * table_phi) + 0.5) / 100
+            if abs(table_phi - tie) <= 2.0 * eng.ROUND_ANGLE:
+                error = 4 * (
+                    math.ulp(self._arc[-1]) / length
+                    + math.ulp(max(abs(ang), 2 * math.pi))
+                )
+                if abs(table_phi - tie) <= eng.ROUND_ANGLE + error:
+                    table_phi = tie
         first, last = i == 1, i == len(pts) - 1
         return _Segment(
             i, ax, ay, cx, cy, tx, ty, ds, p, r0, r1, r, 2.0 * r, phi, side,
-            first, last, self._arc[i], axis,
+            first, last, self._arc[i], axis, table_phi,
         )  # fmt: skip
 
     def _parts(self, seg: _Segment) -> tuple[_Segment, ...]:
@@ -1707,7 +1753,7 @@ class _Run:
             tables, lmax, across, h_max, uscale = _NO_TABLES, 1.0, 1.0, 1.0, side
         else:
             grid, c_tab, h_tab, lmax, h_max = _chord_table(
-                self.bt.shape, self.aspect, seg.phi
+                self.bt.shape, self.aspect, seg.table_phi
             )
             tables = (grid, c_tab, h_tab)
             sf = _signed_floor(math.cos(seg.phi), self.aspect)

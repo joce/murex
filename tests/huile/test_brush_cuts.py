@@ -1357,6 +1357,52 @@ def test_a_split_load_stays_on_the_same_sides_edge_on(monkeypatch, cap, reverse)
             np.testing.assert_array_equal(a, b)
 
 
+@pytest.mark.parametrize(
+    "straight, offset, expected",
+    [
+        (True, None, -0.81),  # a six degree flat
+        (True, 0.0, -0.81),
+        (False, -eng.ROUND_ANGLE, -0.81),
+        (False, eng.ROUND_ANGLE, -0.81),
+        (True, -1.1 * eng.ROUND_ANGLE, -0.82),
+    ],
+)
+def test_a_fixed_flat_keeps_its_chord_table(monkeypatch, straight, offset, expected):
+    """Along (21, 16) a six degree brush used to alternate between
+    tables at -0.81 and -0.82 radians. Check the tie itself too, with
+    the ordinary two-point spline as well as a straight segment."""
+    cross = 90.0 + math.degrees(math.atan2(16, 21))
+    fixed = 6.0 if offset is None else 180.0 + math.degrees(-0.815 + offset) - cross
+    tables = []
+    chord = stm._chord_table
+
+    def record(shape, aspect, phi):
+        tables.append(round(phi, 2))
+        return chord(shape, aspect, phi)
+
+    monkeypatch.setattr(stm, "_chord_table", record)
+
+    def pull(follow, shift):
+        tables.clear()
+        points = [(14 + shift, 14), (35 + shift, 30)]
+        c = Canvas(49 + shift, 44, seed=1, texture=0)
+        brush = Brush(brushes.FLAT_HOG.sized(8)).load(P.CADMIUM_RED, 6)
+        c.stroke(
+            Polyline(points) if straight else points,
+            brush=brush,
+            pressure=0.5,
+            seed=3,
+            angle=fixed + cross if follow else fixed,
+            follow_path=follow,
+        )
+        assert set(tables) == {expected}
+        return c.wet_thickness[:, shift:]
+
+    mark = pull(False, 0)
+    np.testing.assert_array_equal(mark, pull(False, 128))
+    assert np.abs(mark - pull(True, 0)).sum() < 1e-5 * mark.sum()
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_a_flat_shares_paint_centred_on_its_axis(reverse):
     """A stroke of slope 1/3 passes through the middle of a wet spot.
