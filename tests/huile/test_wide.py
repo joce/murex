@@ -837,7 +837,7 @@ def test_a_ridge_s_cover_reaches_its_paint_by_the_footprint_s_width(w, angle):
 
 def test_a_clean_wide_brush_picks_up_and_leaves_the_rest_under_it():
     """A clean 120 px flat dragged hard down the bed meets again what
-    stays under it. It takes up 18,291 units with pickup by exposure
+    stays under it. It takes up 18,279 units with pickup by exposure
     (#96), about 21,000 before that and 16,000 when it threw everything
     it couldn't get out of the way aside. Taking the brush's share only
     from what it shifted gave it 14,600. Under its middle 2.39 units of

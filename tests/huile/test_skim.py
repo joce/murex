@@ -190,10 +190,10 @@ AS_IT_WAS = {
     (None, "knifed", 0.1): (66658.175, 66658.175),
     (None, "knifed", 0.3): (86404.498, 87080.103),
     (None, "knifed", 0.7): (54183.813, 54183.815),
-    ("LINEN_COARSE", "brushed", 0.07): (25207.837, 25219.957),
-    ("LINEN_COARSE", "brushed", 0.1): (64966.277, 64978.167),
-    ("LINEN_COARSE", "brushed", 0.3): (86352.723, 87899.705),
-    ("LINEN_COARSE", "brushed", 0.7): (51930.086, 51992.390),
+    ("LINEN_COARSE", "brushed", 0.07): (25206.031, 25218.154),
+    ("LINEN_COARSE", "brushed", 0.1): (64963.872, 64975.765),
+    ("LINEN_COARSE", "brushed", 0.3): (86353.004, 87900.619),
+    ("LINEN_COARSE", "brushed", 0.7): (51930.693, 51993.093),
 }
 
 
